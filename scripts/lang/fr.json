@@ -1078,6 +1078,8 @@
     "files": "Fichiers",
     "empty_folder": "Ce dossier est vide.",
     "files_more": "Afficher plus ({n} restants)",
+    "system_status": "État",
+    "system_version": "Version",
     "power_shutting_down": "Arrêt en cours",
     "power_restarting": "Redémarrage",
     "power_wait": "Ne débranchez pas encore",

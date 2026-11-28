@@ -2307,3 +2307,55 @@ button.wifi-row:active {
 	letter-spacing: .04em;
 	text-transform: uppercase;
 }
+
+/* System tab: Status | Drives | Settings | Power, one part at a time */
+#page-system {
+	gap: 6px;
+}
+
+.seg {
+	display: flex;
+	flex: none;
+	gap: 4px;
+	padding: 3px;
+	border-radius: 12px;
+	background: var(--surface);
+	border: 1px solid var(--border);
+}
+
+.seg-btn {
+	flex: 1;
+	min-height: 34px;
+	padding: 0 6px;
+	border: 0;
+	border-radius: 9px;
+	background: none;
+	color: var(--muted);
+	font: inherit;
+	font-size: 13px;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.seg-btn.active {
+	background: var(--accent);
+	color: var(--accent-text);
+}
+
+.sys-section[hidden] {
+	display: none;
+}
+
+/* the heading of a part is the tab above it */
+.sys-section > h3 {
+	display: none;
+}
+
+.power-row .btn {
+	min-height: 64px;
+	font-size: 16px;
+}
+
+.sys-section[data-section="settings"] .btn-row .btn {
+	flex: 1 1 45%;
+}

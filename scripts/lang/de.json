@@ -1078,6 +1078,8 @@
     "files": "Dateien",
     "empty_folder": "Dieser Ordner ist leer.",
     "files_more": "Mehr anzeigen ({n} übrig)",
+    "system_status": "Status",
+    "system_version": "Version",
     "power_shutting_down": "Fährt herunter",
     "power_restarting": "Startet neu",
     "power_wait": "Bitte noch nicht vom Strom trennen",
