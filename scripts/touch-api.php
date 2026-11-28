@@ -1460,6 +1460,7 @@
 				'mem_total'	=> isset($meminfo['MemTotal']) ? $meminfo['MemTotal'] : null,
 				'mem_avail'	=> isset($meminfo['MemAvailable']) ? $meminfo['MemAvailable'] : null,
 				'branch'	=> isset($constants['const_SOFTWARE_BRANCH']) ? $constants['const_SOFTWARE_BRANCH'] : '',
+				'version'	=> preg_match('/^[0-9a-f]{7}/', trim((string)@file_get_contents($WORKING_DIR . '/VERSION')), $versionMatch) ? $versionMatch[0] : '',
 				'storages'	=> touch_storages($constants),
 				# Wi-Fi settings: the box's Wi-Fi interface and its connection
 				'wifi'		=> (function() {

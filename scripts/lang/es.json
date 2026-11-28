@@ -1078,6 +1078,8 @@
     "files": "Archivos",
     "empty_folder": "Esta carpeta está vacía.",
     "files_more": "Mostrar más (quedan {n})",
+    "system_status": "Estado",
+    "system_version": "Versión",
     "power_shutting_down": "Apagando",
     "power_restarting": "Reiniciando",
     "power_wait": "No desconectes todavía",

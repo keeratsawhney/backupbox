@@ -1078,6 +1078,8 @@
     "files": "Files",
     "empty_folder": "This folder is empty.",
     "files_more": "Show more ({n} left)",
+    "system_status": "Status",
+    "system_version": "Version",
     "power_shutting_down": "Shutting down",
     "power_restarting": "Restarting",
     "power_wait": "Please do not unplug yet",

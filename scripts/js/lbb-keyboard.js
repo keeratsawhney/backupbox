@@ -73,6 +73,60 @@
 		else delete root.dataset.lbbKeyboard;
 	}
 
+	let lastInput = null;
+	// the field the keyboard types into: the last one focused or tapped
+	['focusin', 'click'].forEach((type) => document.addEventListener(type, (event) => { if (usable(event.target)) lastInput = event.target; }, true));
+
+	// Enter on the keyboard: the field's own Enter (a dialog confirms with it)
+	document.addEventListener('click', (event) => {
+		if (!(event.target instanceof Element) || !event.target.closest('.kioskboard-key-enter')) return;
+		const field = lastInput || document.activeElement;
+		if (!field || field.tagName === 'TEXTAREA') return;
+		['keydown', 'keyup'].forEach((type) => field.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true })));
+	}, true);
+
+	// Backspace held down: repeats (a name is corrected quickly); the tap that ends a hold is not one more delete
+	let holdTimer = null;
+	let holdRepeat = null;
+	let held = false;
+	const stopHold = () => {
+		clearTimeout(holdTimer);
+		clearInterval(holdRepeat);
+		holdTimer = holdRepeat = null;
+	};
+	document.addEventListener('pointerdown', (event) => {
+		const key = event.target instanceof Element ? event.target.closest('.kioskboard-key-backspace') : null;
+		if (!key) return;
+		held = false;
+		holdTimer = setTimeout(() => {
+			held = true;
+			holdRepeat = setInterval(() => key.click(), 70);
+		}, 450);
+	}, true);
+	['pointerup', 'pointercancel', 'pointerleave'].forEach((type) => document.addEventListener(type, stopHold, true));
+	document.addEventListener('click', (event) => {
+		if (held && event.isTrusted && event.target instanceof Element && event.target.closest('.kioskboard-key-backspace')) {
+			held = false;
+			event.stopPropagation();
+			event.preventDefault();
+		}
+	}, true);
+
+	// names: the first letter of every word is a capital (opt-in per field: data-lbb-capitalize, not for file names)
+	// (the keyboard tells the field about a key with a "change" event, a real keyboard with "input")
+	const capitalize = (event) => {
+		const field = event.target;
+		if (!(field instanceof HTMLInputElement) || !field.dataset.lbbCapitalize) return;
+		const text = field.value;
+		const fixed = text.replace(/(^|[\s(\-_/])(\p{Ll})/gu, (all, before, letter) => before + letter.toUpperCase());
+		if (fixed !== text) {
+			const caret = field.selectionStart;
+			field.value = fixed;
+			field.setSelectionRange(caret, caret);
+		}
+	};
+	['input', 'change'].forEach((type) => document.addEventListener(type, capitalize, true));
+
 	tree(document);
 	document.addEventListener('focusin', (event) => prepare(event.target), true);
 	new MutationObserver((mutations) => {
