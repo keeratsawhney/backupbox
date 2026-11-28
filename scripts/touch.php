@@ -175,10 +175,6 @@
 				</div>
 				<div class="transfer-card" id="transfer-card" hidden></div>
 				<div class="storage-strip" id="storage-strip"></div>
-				<div class="home-recent" id="home-recent" hidden>
-					<div class="home-recent-head"><span id="home-recent-title"></span><button class="btn" id="home-recent-all"></button></div>
-					<div class="home-recent-grid" id="home-recent-grid"></div>
-				</div>
 			</section>
 
 			<!-- BACKUP -->
@@ -191,17 +187,6 @@
 				<div class="wizard-body" id="wizard-body"></div>
 				<div class="wizard-foot" id="wizard-foot" hidden>
 					<button class="btn btn-primary btn-wide" id="wizard-start"><svg><use href="#i-play"/></svg><span id="wizard-start-label"></span></button>
-				</div>
-			</section>
-
-			<!-- PHOTOS -->
-			<section class="page" id="page-photos">
-				<div class="photo-media" id="photo-media"></div>
-				<div class="photo-grid" id="photo-grid"></div>
-				<div class="pager">
-					<button class="btn btn-icon" id="photos-prev"><svg><use href="#i-left"/></svg></button>
-					<span class="pager-info" id="photos-info"></span>
-					<button class="btn btn-icon" id="photos-next"><svg><use href="#i-right"/></svg></button>
 				</div>
 			</section>
 

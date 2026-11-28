@@ -1078,6 +1078,7 @@
     "files": "Files",
     "empty_folder": "This folder is empty.",
     "files_more": "Show more ({n} left)",
+    "files_new": "New",
     "theme_studio": "Studio (dark)",
     "battery": "Battery",
     "battery_charging": "charging",

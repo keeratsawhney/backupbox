@@ -6,6 +6,9 @@ Every entry is a merged pull request; the pull request has the full description.
 ## 2026-10-25
 
 ### Android app, Bluetooth, OLED
+- **#105 The Photos function is gone from the touch UI; a "New" tag in the Files tab**
+  - **Removed:** the Photos page and its tiles and pager, the list of the newest files on the home screen, the `recent` API with its helpers (`touch_media_files`, `touch_media_filter`). *Check files* after a backup now opens the Files tab. The file viewer works on the files of the folder of the Files tab only; *next* at the end of the files loaded so far loads the next page of the folder, so the last file of a folder of thousands is reached by the arrows too.
+  - **New tag:** the folder of the latest backup (and the folders leading to it: client, event, crew, card) carries a **NEW** tag in the Files tab. `backup.py` writes it to `data/last-backup.json` when a backup to the NVMe / USB drive starts; the next backup moves the tag.
 - **#103 README: the INA231 with a power bank module**: where it goes (between the battery pack and the battery input of the module, not on the USB-C cable), the wiring sketch, charging while powering, the 5 A note of the Pi 5.
 - **#101 The battery monitor works with an INA231** (and INA226 / INA230): these chips have an ID register (`0xFE` = `0x5449`), 1.25 mV / 2.5 µV steps and a shunt range of ±81.92 mV, the INA219 (10 µV steps, ±320 mV) still works; the chip is recognised by itself, addresses 0x40 … 0x4F are looked at. Set the shunt resistor printed on the module in `data/battery.json` (`shunt_ohm`, default 0.01 Ω for an INA231). README: wiring table for the INA231.
 - **#99 Battery monitor (INA219) and the Studio theme**
