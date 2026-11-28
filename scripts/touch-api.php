@@ -814,34 +814,6 @@
 		return(!str_starts_with($mountpoint, touch_browse_dir($constants) . '/'));
 	}
 
-	function touch_media_filter($constants, $files, $type, $query, $sort) {
-		# type: photo, raw, video ('' = all); query: part of the path;
-		# sort: '' added to the drive (newest first, as listed), new / old: date of the file, name
-		$lists	= array(
-			'raw'	=> explode(';', $constants['const_FILE_EXTENSIONS_LIST_RAW']),
-			'video'	=> array_merge(explode(';', $constants['const_FILE_EXTENSIONS_LIST_VIDEO']), array('mov', 'mts', 'm4v', 'mkv', '3gp')),
-		);
-		$query	= trim((string)$query);
-
-		if ($type !== '' or $query !== '') {
-			$files	= array_values(array_filter($files, function($file) use ($lists, $type, $query) {
-				$ext	= strtolower(pathinfo($file['path'], PATHINFO_EXTENSION));
-				if ($type == 'raw' and !in_array($ext, $lists['raw'], true)) {return(false);}
-				if ($type == 'video' and !in_array($ext, $lists['video'], true)) {return(false);}
-				if ($type == 'photo' and (in_array($ext, $lists['raw'], true) or in_array($ext, $lists['video'], true))) {return(false);}
-				return($query === '' or stripos($file['path'], $query) !== false);
-			}));
-		}
-
-		if ($sort == 'new' or $sort == 'old') {
-			usort($files, function($a, $b) use ($sort) {return($sort == 'new' ? $b['time'] <=> $a['time'] : $a['time'] <=> $b['time']);});
-		} elseif ($sort == 'name') {
-			usort($files, function($a, $b) {return(strnatcasecmp(basename($a['path']), basename($b['path'])));});
-		}
-
-		return($files);
-	}
-
 	function touch_is_video($ext, $constants) {
 		$videos	= array_merge(explode(';', $constants['const_FILE_EXTENSIONS_LIST_VIDEO']), array('mov', 'mts', 'm4v', 'mkv', '3gp'));
 		return(in_array(strtolower($ext), $videos, true));
@@ -892,51 +864,6 @@
 		}
 		$path	= $constants['const_MEDIA_DIR'] . '/' . $mountpoints[$key];
 		return(str_contains((string)@file_get_contents('/proc/mounts'), ' ' . $path . ' ') ? $path : false);
-	}
-
-	function touch_media_files($constants, $key, $path, $refresh = false) {
-		# photos and videos on a drive, the ones added to the drive last first, read from the file system (just copied
-		# files show at once). 'time': date of the file (kept from the camera by the backup), 'added': when it was written
-		# to the drive (birth time; rsync writes every file new), the date of the file where the drive does not know it.
-		# Cached briefly per mounted file system: paging through a big drive should not list it again and again.
-		$stat	= @stat($path);
-		$id		= $stat ? $stat['dev'] . '-' . $stat['ino'] : '';
-		$cache	= $constants['const_WEB_ROOT_LBB'] . '/tmp/touch-files-' . preg_replace('/[^A-Za-z0-9_-]/', '', str_replace(':', '-', $key)) . '.json';
-		$cached	= $refresh ? null : @json_decode((string)@file_get_contents($cache), true);
-		if (is_array($cached) and $cached['id'] === $id and time() - $cached['time'] < 15 and isset($cached['version'])) {
-			return($cached['files']);
-		}
-
-		$names	= array();
-		foreach (touch_media_extensions($constants) as $ext) {
-			$names[]	= '-iname ' . escapeshellarg('*.' . $ext);
-		}
-		$banned	= array();
-		foreach (explode(';', $constants['const_VIEW_BANNED_PATHS']) as $pattern) {
-			if ($pattern !== '') {
-				$banned[]	= '-not -ipath ' . escapeshellarg($pattern);
-			}
-		}
-
-		$lines	= array();
-		# without hidden files and folders (macOS "._name" metadata files, .Spotlight-V100, .Trashes, ...)
-		# stat in batches: find can not print the birth time
-		exec('find ' . escapeshellarg($path) . ' -type f \\( ' . implode(' -o ', $names) . ' \\) -not -path ' . escapeshellarg('*/tims/*') . ' -not -path ' . escapeshellarg('*/.*') . ' -not -path ' . escapeshellarg('*/_replaced/*') . ' ' . implode(' ', $banned) . " -print0 2>/dev/null | xargs -0 -r stat -c '%Y\t%W\t%n' 2>/dev/null", $lines);
-
-		$prefix	= rtrim($path, '/') . '/';
-		$files	= array();
-		foreach ($lines as $line) {
-			$parts	= explode("\t", $line, 3);
-			if (count($parts) == 3 and str_starts_with($parts[2], $prefix)) {
-				$time	= (int)$parts[0];
-				$born	= (int)$parts[1];
-				$files[]	= array('path' => substr($parts[2], strlen($prefix)), 'time' => $time, 'added' => $born > 0 ? $born : $time);
-			}
-		}
-		usort($files, function($a, $b) {return(($b['added'] <=> $a['added']) ?: ($b['time'] <=> $a['time']));});
-
-		@file_put_contents($cache, json_encode(array('id' => $id, 'time' => time(), 'version' => 2, 'files' => $files)));
-		return($files);
 	}
 
 	function touch_file_url($action, $medium, $relative) {
@@ -1290,86 +1217,6 @@
 				),
 			));
 
-		case 'recent':
-			$limit		= isset($_GET['limit']) ? max(1, min(96, (int)$_GET['limit'])) : 12;
-			$offset		= isset($_GET['offset']) ? max(0, (int)$_GET['offset']) : 0;
-			$medium		= isset($_GET['medium']) && $_GET['medium'] !== '' ? (string)$_GET['medium'] : null;
-			$refresh	= !empty($_GET['refresh']);
-
-			$media	= lbb_dashboard_media($constants);
-			if ($offset == 0 and lbb_dashboard_automount($constants, $media)) {
-				$media	= lbb_dashboard_media($constants);
-			}
-
-			# mounted drives: default backup target first, then targets, sources, internal storage
-			# (internal storage is not shown in the touch UI)
-			$order	= array('target_usb', 'target_nvme', 'source_usb', 'source_nvme');
-			$available	= array();
-			$paths		= array();
-			$labels		= array();
-			foreach ($order as $media_key) {
-				if (isset($media[$media_key]) and $media[$media_key]['mounted']) {
-					$paths[$media_key]		= $media[$media_key]['path'];
-					$labels[$media_key]		= touch_medium_role_label($media_key);
-					$available[$media_key]	= touch_media_files($constants, $media_key, $paths[$media_key], $refresh and ($medium === null or $medium == $media_key));
-				}
-			}
-
-			# drives opened read only (here or in Files) and drives that can be opened, by their name
-			$openable	= array();
-			foreach (touch_attached_drives() as $drive) {
-				$browse_key	= touch_browse_key($drive);
-				$browse_path	= touch_medium_path($constants, $browse_key);
-				if ($browse_path !== false) {
-					$paths[$browse_key]		= $browse_path;
-					$labels[$browse_key]	= $drive['name'];
-					$available[$browse_key]	= touch_media_files($constants, $browse_key, $browse_path, $refresh and ($medium === null or $medium == $browse_key));
-				} elseif (touch_drive_openable($constants, $drive)) {
-					$openable[]	= array('path' => $drive['path'], 'name' => $drive['name'], 'size' => $drive['size']);
-				}
-			}
-
-			# shown drive: the one asked for, else the first with files, else the first drive
-			$key	= ($medium !== null and isset($available[$medium])) ? $medium : null;
-			foreach ($available as $media_key => $files) {
-				if ($key === null and count($files) > 0) {
-					$key	= $media_key;
-				}
-			}
-			$key	= $key === null ? array_key_first($available) : $key;
-
-			# optional filters of the gallery of the web UI: file type, name search, order
-			$list	= $key === null ? array() : touch_media_filter($constants, $available[$key], $_GET['type'] ?? '', $_GET['q'] ?? '', $_GET['sort'] ?? '');
-			$offset	= min($offset, max(0, count($list) - 1));
-
-			$items	= array();
-			foreach (array_slice($list, $offset, $limit) as $file) {
-				$items[]	= touch_media_item($constants, $key, $paths[$key], $file['path'], array(
-					'date'		=> date('Y-m-d H:i', $file['time']),
-					'time'		=> $file['time'],
-					'path'		=> $file['path'],
-					'size'		=> (int)@filesize($paths[$key] . '/' . $file['path']),
-				));
-			}
-
-			$tabs	= array();
-			foreach ($available as $media_key => $files) {
-				$tabs[]	= array('id' => $media_key, 'label' => $labels[$media_key], 'count' => count($files));
-			}
-
-			touch_respond(array(
-				'ok'				=> true,
-				'medium'			=> $key,
-				'medium_label'		=> $key === null ? '' : $labels[$key],
-				'media'				=> $tabs,
-				# plugged-in drives not shown yet: opened read only on request (action open_drive), several at once
-				'openable'			=> touch_backup_running() ? array() : $openable,
-				'total'				=> count($list),
-				'all'				=> $key === null ? 0 : count($available[$key]),
-				'offset'			=> $offset,
-				'items'				=> $items,
-			));
-
 		case 'files':
 			# file browser of the touch UI: folders and files of a mounted drive, hidden and technical files left out
 			# every attached drive: mounted ones (target, source) can be browsed, the others are mounted on request
@@ -1429,13 +1276,17 @@
 			$offset	= isset($_GET['offset']) ? max(0, (int)$_GET['offset']) : 0;
 			$limit	= isset($_GET['limit']) ? max(1, min(1000, (int)$_GET['limit'])) : 400;
 
+			# the folder of the latest backup (written by backup.py), tagged "New" with the folders that lead to it
+			$last	= @json_decode((string)@file_get_contents($WORKING_DIR . '/data/last-backup.json'), true);
+			$lastPath	= is_array($last) && ($last['medium'] ?? '') === $key ? trim((string)($last['path'] ?? ''), '/') : '';
+
 			$entries	= array();
 			foreach (array_slice($names, $offset, $limit) as $item) {
 				$name		= $item['name'];
 				$full		= $dir . '/' . $name;
 				$relative	= ($sub === '' ? '' : $sub . '/') . $name;
 				if ($item['dir']) {
-					$entries[]	= array('type' => 'dir', 'name' => $name, 'path' => $relative);
+					$entries[]	= array('type' => 'dir', 'name' => $name, 'path' => $relative, 'new' => $lastPath !== '' and ($lastPath === $relative or str_starts_with($lastPath, $relative . '/')));
 					continue;
 				}
 				$ext	= strtolower(pathinfo($name, PATHINFO_EXTENSION));

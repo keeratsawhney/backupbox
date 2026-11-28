@@ -9,7 +9,6 @@
 	// the box's small screens show one page without scrolling, phones and tablets a scrolling grid
 	// a folder of the Files tab comes in pages of this size; the next one loads by itself at the end of the list
 	const FILES_PER_PAGE = 300;
-	const PHOTOS_PER_PAGE = window.matchMedia('(min-height: 600px)').matches ? 24 : 8;
 	const STATUS_INTERVAL_MS = 2000;
 	const STATUS_IDLE_INTERVAL_MS = 5000;
 
@@ -21,7 +20,7 @@
 		services: null,
 		wizard: { step: 0, source: null, target: null, options: {} },
 		// medium: storage picked by the user; empty lets the box choose (attached NVMe/USB first)
-		photos: { offset: 0, total: 0, items: [], viewer: -1, medium: '' },
+		viewerIndex: -1,
 		files: { medium: '', path: '', entries: [], selecting: false, selected: new Set() },
 		failures: 0,
 		powering: false,
@@ -277,8 +276,6 @@
 	// ---------- navigation ----------
 
 	function showPage(page, push) {
-		// the Photos tab is gone: its links (check the files after a backup, all newest files) lead to the Files tab
-		if (page === 'photos') page = 'files';
 		if (!$('page-' + page)) page = 'home';
 		const changed = page !== state.page;
 		state.page = page;
@@ -288,10 +285,7 @@
 			if (push && changed) history.pushState(null, '', '#' + page);
 			else history.replaceState(null, '', '#' + page);
 		}
-		if (page === 'home') loadHomeRecent();
-
 		if (page === 'backup') loadServices().then(renderWizard);
-		if (page === 'photos') loadPhotos(state.photos.offset);
 		if (page === 'log') loadLog(true);
 		if (page === 'files') {
 			loadFiles();
@@ -421,7 +415,6 @@
 		// backup just finished: offer to look at the newest files on the target
 		if (state.wasRunning && !data.running) {
 			state.finished = true;
-			loadHomeRecent();
 		}
 		if (data.running) state.finished = false;
 		state.wasRunning = data.running;
@@ -819,87 +812,12 @@
 		}
 	}
 
-	// ---------- photos ----------
-
-	async function loadPhotos(offset) {
-		const grid = $('photo-grid');
-		try {
-			const data = await api('recent', { limit: PHOTOS_PER_PAGE, offset: Math.max(0, offset), medium: state.photos.medium, refresh: state.photos.refresh ? 1 : '' });
-			state.photos.refresh = false;
-			state.photos.offset = data.offset;
-			state.photos.total = data.total;
-			state.photos.items = data.items;
-			renderMedia(data);
-		} catch (e) {
-			toast(e.message, true);
-			return;
-		}
-
-		grid.replaceChildren();
-		const p = state.photos;
-		if (!p.items.length) {
-			grid.append(el('div', { class: 'empty' }, [icon('photos'), el('span', { text: T.no_photos })]));
-		}
-		p.items.forEach((item, index) => {
-			let preview = typeTile(item);
-			if (item.thumb) {
-				// a preview that can not be made (unknown format) falls back to the file type
-				preview = el('img', { src: item.thumb, alt: item.name, loading: 'lazy', draggable: 'false' });
-				preview.addEventListener('error', () => preview.replaceWith(typeTile(item)), { once: true });
-			}
-			grid.append(el('button', { class: 'photo', onclick: () => openViewer(index) }, [
-				preview,
-				item.video ? el('span', { class: 'badge' }, icon('play')) : (item.rating > 0 ? el('span', { class: 'badge', text: '★'.repeat(item.rating) }) : null),
-			]));
-		});
-
-		const pages = Math.max(1, Math.ceil(p.total / PHOTOS_PER_PAGE));
-		const current = Math.floor(p.offset / PHOTOS_PER_PAGE) + 1;
-		$('photos-info').textContent = p.total ? current + ' / ' + pages + '  ·  ' + p.total : '';
-		$('photos-prev').disabled = p.offset <= 0;
-		$('photos-next').disabled = p.offset + PHOTOS_PER_PAGE >= p.total;
-	}
-
-	function renderMedia(data) {
-		// a tab for every open drive (backup drive, card / source drive, drives opened read only)
-		const row = $('photo-media');
-		row.replaceChildren();
-		const media = data.media.length ? data.media : [{ id: data.medium, label: data.medium_label, count: data.total }];
-		media.forEach((medium) => {
-			const button = el('button', { class: 'btn' + (medium.id === data.medium ? ' selected' : '') }, [
-				el('span', { text: medium.label }),
-				el('small', { class: 'media-count', text: medium.count + ' ' + T.files_count }),
-			]);
-			button.addEventListener('click', () => {
-				state.photos.medium = medium.id;
-				loadPhotos(0);
-			});
-			row.append(button);
-		});
-		// every other plugged-in drive, by its name: opened read only, several at once, backup roles unchanged
-		(data.openable || []).forEach((drive) => {
-			const button = el('button', { class: 'btn btn-add' }, [icon('plus'), el('span', { text: drive.name })]);
-			button.addEventListener('click', () => busy(button, async () => {
-				const result = await api('open_drive', { path: drive.path }, 'POST');
-				state.photos.medium = result.medium;
-				state.photos.refresh = true;
-				await loadPhotos(0);
-			}));
-			row.append(button);
-		});
-	}
-
-	function typeTile(item) {
-		return el('span', { class: 'nothumb' }, [el('b', { text: item.ext }), el('span', { text: item.name })]);
-	}
-
 	function openViewer(index) {
-		// items of the photos page, or (state.viewerFiles) the photos and videos of a folder
-		const p = state.photos;
-		const list = state.viewerFiles || p.items;
+		// the photos and videos of the folder of the Files tab (state.viewerFiles)
+		const list = state.viewerFiles || [];
 		const item = list[index];
 		if (!item) return;
-		p.viewer = index;
+		state.viewerIndex = index;
 		if ($('viewer').hidden) openOverlay(hideViewer);
 		$('viewer-download').hidden = !item.url;
 		if (item.url) {
@@ -948,7 +866,7 @@
 					const source = 'touch-api.php?action=thumb&medium=' + encodeURIComponent(state.files.medium) + '&path=' + encodeURIComponent(item.path) + '&large=1';
 					const big = new Image();
 					big.onload = () => {
-						if (state.photos.viewer === index && !$('viewer').hidden && img.dataset.sharp === item.name) img.src = source;
+						if (state.viewerIndex === index && !$('viewer').hidden && img.dataset.sharp === item.name) img.src = source;
 					};
 					big.src = source;
 				};
@@ -976,13 +894,8 @@
 		if (item.video && item.file) $('viewer-caption').textContent = caption;
 		$('viewer').hidden = false;
 		jslog('viewer open: ' + item.name + ' ' + img.hidden + ' ' + (img.getAttribute('src') || ''));
-		if (state.viewerFiles) {
-			$('viewer-prev').disabled = index <= 0;
-			$('viewer-next').disabled = index >= list.length - 1;
-		} else {
-			$('viewer-prev').disabled = p.offset + index <= 0;
-			$('viewer-next').disabled = p.offset + index >= p.total - 1;
-		}
+		$('viewer-prev').disabled = index <= 0;
+		$('viewer-next').disabled = index >= list.length - 1 && !filesHaveMore();
 	}
 
 	function stopVideo() {
@@ -1006,56 +919,22 @@
 		state.viewerFiles = null;
 	}
 
-	// ---------- newest files on the home page (phones, tablets: screens with room for them) ----------
-
-	const roomForRecent = window.matchMedia('(min-height: 600px)');
-	let homeRecentTimer;
-
-	async function loadHomeRecent() {
-		clearTimeout(homeRecentTimer);
-		// the list of the newest files is gone (Files tab only): nothing is made for it
-		return;
-		if (state.page !== 'home' || !roomForRecent.matches) return;
-		homeRecentTimer = setTimeout(loadHomeRecent, 20000);
-		if (document.hidden || !$('viewer').hidden) return;
-		let data;
-		try {
-			data = await api('recent', { limit: 15 });
-		} catch (e) {
-			return;
-		}
-		const items = data.items || [];
-		$('home-recent').hidden = !items.length;
-		$('home-recent-title').textContent = T.latest_files + (data.medium_label ? ' · ' + data.medium_label : '');
-		const grid = $('home-recent-grid');
-		grid.replaceChildren();
-		items.forEach((item, index) => {
-			let preview = typeTile(item);
-			if (item.thumb) {
-				preview = el('img', { src: item.thumb, alt: item.name, loading: 'lazy', draggable: 'false' });
-				preview.addEventListener('error', () => preview.replaceWith(typeTile(item)), { once: true });
-			}
-			grid.append(el('button', { class: 'photo', onclick: () => {
-				state.viewerFiles = items;
-				openViewer(index);
-			} }, [preview, item.video ? el('span', { class: 'badge' }, icon('play')) : null]));
-		});
-	}
-
 	async function stepViewer(delta) {
-		const p = state.photos;
-		let index = p.viewer + delta;
-		if (state.viewerFiles) {
-			if (index >= 0 && index < state.viewerFiles.length) openViewer(index);
-			return;
-		}
-		if (index < 0 || index >= p.items.length) {
-			const newOffset = p.offset + (delta > 0 ? PHOTOS_PER_PAGE : -PHOTOS_PER_PAGE);
-			if (newOffset < 0 || newOffset >= p.total) return;
-			await loadPhotos(newOffset);
-			index = delta > 0 ? 0 : p.items.length - 1;
+		// previous / next file of the folder; at the end of the files loaded so far the next page of the folder comes in
+		const list = state.viewerFiles || [];
+		const index = state.viewerIndex + delta;
+		if (index < 0) return;
+		if (index >= list.length) {
+			if (!filesHaveMore()) return;
+			await loadFiles(true);
+			state.viewerFiles = state.files.entries.filter((x) => x.type === 'file' && x.media);
+			if (index >= state.viewerFiles.length) return;
 		}
 		openViewer(index);
+	}
+
+	function filesHaveMore() {
+		return (state.files.start || 0) + state.files.entries.length < (state.files.total || 0);
 	}
 
 	// ---------- files ----------
@@ -1151,7 +1030,9 @@
 			const row = el('button', { class: 'file-row', 'data-path': entry.path }, [
 				el('span', { class: 'file-check' }, icon('check')),
 				preview,
+				// the folder of the latest backup (and the folders that lead to it) carries the tag
 				el('span', { class: 'file-text' }, [el('b', { text: entry.name }), sub ? el('small', { text: sub }) : null]),
+				entry.new ? el('span', { class: 'new-tag', text: T.files_new }) : null,
 				entry.type === 'dir' ? icon('right') : null,
 			]);
 			onLongPress(row, () => startSelection(entry.path));
@@ -1898,7 +1779,7 @@
 	// ---------- init ----------
 
 	function initLabels() {
-		const tabLabels = { home: T.home, backup: T.backup, photos: T.photos, log: T.log, files: T.files, system: T.system };
+		const tabLabels = { home: T.home, backup: T.backup, log: T.log, files: T.files, system: T.system };
 		document.querySelectorAll('.tab').forEach((tab) => {
 			tab.querySelector('span').textContent = tabLabels[tab.dataset.page];
 			tab.addEventListener('click', () => {
@@ -1909,7 +1790,6 @@
 		$('new-backup-label').textContent = T.new_backup;
 		$('stop-label').textContent = T.stop;
 		$('check-label').textContent = T.check_files;
-		$('home-recent-all').textContent = T.photos + ' →';
 		$('wizard-start-label').textContent = T.start;
 		$('log-refresh-label').textContent = T.refresh;
 		$('log-clear-label').textContent = T.clear_log;
@@ -1998,12 +1878,10 @@
 		}));
 
 		$('btn-check').addEventListener('click', () => {
-			// newest files of the backup drive, listed again so the files just copied are included
+			// the files just copied: the Files tab (the latest copied folder carries the "New" tag)
 			state.finished = false;
 			$('btn-check').hidden = true;
-			state.photos.medium = '';
-			state.photos.refresh = true;
-			showPage('photos', true);
+			showPage('files', true);
 		});
 
 		$('btn-stop').addEventListener('click', (event) => busy(event.currentTarget, async () => {
@@ -2023,14 +1901,6 @@
 		$('wizard-start').addEventListener('click', (event) => busy(event.currentTarget, () =>
 			startBackup(state.wizard.source, state.wizard.target, state.wizard.options)));
 
-		$('home-recent-all').addEventListener('click', () => {
-			state.photos.medium = '';
-			showPage('photos', true);
-		});
-		roomForRecent.addEventListener('change', loadHomeRecent);
-
-		$('photos-prev').addEventListener('click', () => loadPhotos(state.photos.offset - PHOTOS_PER_PAGE));
-		$('photos-next').addEventListener('click', () => loadPhotos(state.photos.offset + PHOTOS_PER_PAGE));
 		$('viewer-close').addEventListener('click', () => {
 			hideViewer();
 			closeOverlay(hideViewer);

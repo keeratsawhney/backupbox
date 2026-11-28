@@ -1078,6 +1078,7 @@
     "files": "Archivos",
     "empty_folder": "Esta carpeta está vacía.",
     "files_more": "Mostrar más (quedan {n})",
+    "files_new": "Nuevo",
     "theme_studio": "Estudio (oscuro)",
     "battery": "Batería",
     "battery_charging": "cargando",
