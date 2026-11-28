@@ -57,6 +57,28 @@
 		return('usb');
 	}
 
+	function touch_camera_connected($constants) {
+		# a camera that gphoto2 can talk to (connected by USB, switched on, PTP / MTP mode); asked at most every 8 s
+		$cache	= $constants['const_WEB_ROOT_LBB'] . '/tmp/camera-detect.json';
+		$saved	= @json_decode((string)@file_get_contents($cache), true);
+		if (is_array($saved) and time() - (int)($saved['time'] ?? 0) < 8) {
+			return((bool)$saved['found']);
+		}
+		$found	= false;
+		if (is_executable('/usr/bin/gphoto2')) {
+			$lines	= preg_split('/\R/', trim((string)shell_exec('timeout 4 /usr/bin/gphoto2 --auto-detect 2>/dev/null')));
+			# two header lines (Model / Port, the dashes), then one line per camera
+			$found	= count(array_filter(array_slice($lines, 2), function($line) {return(trim($line) !== '');})) > 0;
+		}
+		@file_put_contents($cache, json_encode(array('time' => time(), 'found' => $found)));
+		return($found);
+	}
+
+	function touch_ftp_ready() {
+		# the FTP server the cameras upload to is running
+		return(trim((string)shell_exec('systemctl is-active proftpd 2>/dev/null')) === 'active');
+	}
+
 	function touch_get_services($config, $constants, $WORKING_DIR) {
 		# same service lists as the classic start page (index.php)
 		$NVMe_available	= get_nvme_available(WORKING_DIR: $WORKING_DIR, constants: $constants, ignore_fs: false);
@@ -89,14 +111,27 @@
 		$Sources	= array_values(array_diff($Sources, array('internal')));
 		$Targets	= array_values(array_diff($Targets, array('internal')));
 
-		$format	= function($list) {
+		# sources that need something first: a camera that is connected, an FTP server that is running
+		$needs	= array();
+		if (in_array('camera', $Sources, true) and !touch_camera_connected($constants)) {
+			$needs['camera']	= touch_text(L::touch_needs_camera);
+		}
+		if (in_array('ftp', $Sources, true) and !touch_ftp_ready()) {
+			$needs['ftp']		= touch_text(L::touch_needs_ftp);
+		}
+
+		$format	= function($list) use ($needs) {
 			$result	= array();
 			foreach ($list as $Storage) {
-				$result[]	= array(
+				$entry	= array(
 					'id'	=> $Storage,
 					'label'	=> touch_service_label($Storage),
 					'kind'	=> touch_service_kind($Storage),
 				);
+				if (isset($needs[$Storage])) {
+					$entry['needs']	= $needs[$Storage];
+				}
+				$result[]	= $entry;
 			}
 			return($result);
 		};
