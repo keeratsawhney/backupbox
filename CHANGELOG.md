@@ -6,6 +6,9 @@ Every entry is a merged pull request; the pull request has the full description.
 ## 2026-10-25
 
 ### Android app, Bluetooth, OLED
+- **#107 Restart / power off screen without a name; folders only when data is copied**
+  - **Power off and restart:** the screen shows the logo in a turning ring, *Shutting down …* / *Restarting …* and *Please do not unplug yet*; when the box has stopped answering and the drives are written, the ring closes: *Powered off – You can unplug the power now*. After a restart the page reloads by itself. The name "Little Backup Box" (the message and the two questions) is gone; the questions are *Restart now?* / *Shut down now?*.
+  - **Client, event and crew:** adding a name only **saves the name** for the next time (the lists). The folders are made by the backup, when data is copied into them: no empty folders on the drive. (Replaces "its folder at once" of #89 / #91.)
 - **#105 The Photos function is gone from the touch UI; a "New" tag in the Files tab**
   - **Removed:** the Photos page and its tiles and pager, the list of the newest files on the home screen, the `recent` API with its helpers (`touch_media_files`, `touch_media_filter`). *Check files* after a backup now opens the Files tab. The file viewer works on the files of the folder of the Files tab only; *next* at the end of the files loaded so far loads the next page of the folder, so the last file of a folder of thousands is reached by the arrows too.
   - **New tag:** the folder of the latest backup (and the folders leading to it: client, event, crew, card) carries a **NEW** tag in the Files tab. `backup.py` writes it to `data/last-backup.json` when a backup to the NVMe / USB drive starts; the next backup moves the tag.
