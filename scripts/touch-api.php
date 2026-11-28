@@ -406,6 +406,28 @@
 		return(null);
 	}
 
+	function touch_backlight() {
+		# the screen's backlight (DSI / official displays): its folder below /sys/class/backlight, the largest value and the
+		# value now, or null (an HDMI monitor has none)
+		$base	= getenv('LBB_BACKLIGHT_DIR') ?: '/sys/class/backlight';
+		foreach (glob($base . '/*') ?: array() as $device) {
+			$max	= (int)@file_get_contents($device . '/max_brightness');
+			if ($max > 0 and is_file($device . '/brightness')) {
+				return(array('path' => $device . '/brightness', 'max' => $max, 'value' => (int)@file_get_contents($device . '/brightness')));
+			}
+		}
+		return(null);
+	}
+
+	function touch_backlight_set($backlight, $percent) {
+		$percent	= max(5, min(100, (int)$percent));
+		$value		= max(1, (int)round($backlight['max'] * $percent / 100));
+		if (@file_put_contents($backlight['path'], (string)$value) === false) {
+			shell_exec('echo ' . (int)$value . ' | sudo tee ' . escapeshellarg($backlight['path']) . ' > /dev/null 2>&1');
+		}
+		return($percent);
+	}
+
 	function touch_battery() {
 		# the battery monitor (INA231 / INA219, lib_battery.py writes /run/lbb-battery.json every 2 s): null without a sensor
 		$data	= @json_decode((string)@file_get_contents('/run/lbb-battery.json'), true);
@@ -1129,6 +1151,30 @@
 			}
 			touch_mount_target($WORKING_DIR, $drive);
 			touch_respond(array('ok' => true, 'mounted' => true));
+
+		case 'brightness':
+			# the brightness of the screen in percent (the saved value is set again after a start, by the box's own screen)
+			$backlight	= touch_backlight();
+			if (!$backlight) {
+				touch_respond(array('ok' => true, 'available' => false));
+			}
+			$file	= $WORKING_DIR . '/data/brightness.json';
+			$saved	= @json_decode((string)@file_get_contents($file), true);
+			$now	= (int)round(100 * $backlight['value'] / $backlight['max']);
+			if (is_array($saved) and isset($saved['percent']) and in_array($_SERVER['REMOTE_ADDR'], array('127.0.0.1', '::1'), true) and abs($now - (int)$saved['percent']) > 2) {
+				$now	= touch_backlight_set($backlight, (int)$saved['percent']);
+			}
+			touch_respond(array('ok' => true, 'available' => true, 'percent' => max(5, $now)));
+
+		case 'set_brightness':
+			$backlight	= touch_backlight();
+			if (!$backlight) {
+				touch_fail('no adjustable screen brightness');
+			}
+			$percent	= touch_backlight_set($backlight, isset($_POST['percent']) ? (int)$_POST['percent'] : 100);
+			@mkdir($WORKING_DIR . '/data', 0775, true);
+			@file_put_contents($WORKING_DIR . '/data/brightness.json', json_encode(array('percent' => $percent)), LOCK_EX);
+			touch_respond(array('ok' => true, 'percent' => $percent));
 
 		case 'jslog':
 			# errors of the page in the box's own browser (it has no console): tmp/touch-js.log, short, for support

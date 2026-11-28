@@ -778,11 +778,19 @@
 			$('wizard-title').textContent = T.choose_source;
 			const grid = el('div', { class: 'tile-grid' });
 			s.sources.forEach((service) => {
+				// a camera that is not connected, an FTP server that is not running: the tile says so (tap: what to do)
+				const blocked = !!service.needs;
 				grid.append(el('button', {
-					class: 'tile' + (w.source === service.id ? ' selected' : ''),
-					disabled: !(s.allowed[service.id] || []).length,
-					onclick: () => { w.source = service.id; w.target = null; w.step = 1; renderWizard(); },
-				}, [icon(service.kind), el('span', { text: service.label })]));
+					class: 'tile' + (w.source === service.id ? ' selected' : '') + (blocked ? ' needs' : ''),
+					disabled: !blocked && !(s.allowed[service.id] || []).length,
+					onclick: () => {
+						if (blocked) {
+							toast(service.needs, true);
+							return;
+						}
+						w.source = service.id; w.target = null; w.step = 1; renderWizard();
+					},
+				}, [icon(service.kind), el('span', { text: service.label }), blocked ? el('small', { class: 'tile-hint', text: T.needs_setup }) : null]));
 			});
 			body.append(grid);
 		}
@@ -1333,6 +1341,31 @@
 		$('system-scroll').scrollTop = 0;
 	}
 
+	// brightness of the screen (settings): the saved value is set again by the box's own screen after a start
+	let brightnessTimer = null;
+
+	function showBrightness(percent) {
+		$('brightness-range').value = String(percent);
+		$('brightness-value').textContent = percent + '%';
+	}
+
+	async function loadBrightness() {
+		try {
+			const data = await api('brightness');
+			$('brightness-row').hidden = !data.available;
+			if (data.available) showBrightness(data.percent);
+		} catch (e) {
+			$('brightness-row').hidden = true;
+		}
+	}
+
+	function setBrightness(percent) {
+		percent = Math.max(5, Math.min(100, Math.round(percent / 5) * 5));
+		showBrightness(percent);
+		clearTimeout(brightnessTimer);
+		brightnessTimer = setTimeout(() => api('set_brightness', { percent: percent }, 'POST').catch((e) => toast(e.message, true)), 120);
+	}
+
 	async function loadSystem() {
 		let data;
 		try {
@@ -1371,6 +1404,7 @@
 		$('btn-wifi').hidden = !data.wifi;
 		$('wifi-label').textContent = data.wifi && data.wifi.connection ? T.wifi + ': ' + (data.wifi.ssid || data.wifi.connection) : T.wifi;
 
+		loadBrightness();
 		loadDrives();
 	}
 
@@ -1978,6 +2012,12 @@
 			const themes = Object.keys(T.themes);
 			applyTheme(themes[(themes.indexOf(document.documentElement.dataset.theme) + 1) % themes.length], true);
 		});
+		$('brightness-label').textContent = T.brightness;
+		$('brightness-range').addEventListener('input', (event) => setBrightness(Number(event.target.value)));
+		$('brightness-down').addEventListener('click', () => setBrightness(Number($('brightness-range').value) - 10));
+		$('brightness-up').addEventListener('click', () => setBrightness(Number($('brightness-range').value) + 10));
+		// the saved brightness is applied at the start of the box's own screen (the server sets it for a local browser)
+		loadBrightness();
 		$('btn-reboot').addEventListener('click', () => power('reboot'));
 		$('btn-shutdown').addEventListener('click', () => power('poweroff'));
 

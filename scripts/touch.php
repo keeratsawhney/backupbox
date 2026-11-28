@@ -249,6 +249,13 @@
 						<button class="btn" id="btn-wifi" hidden><svg><use href="#i-wifi"/></svg><span id="wifi-label"></span></button>
 						<button class="btn" id="btn-update"><svg><use href="#i-reboot"/></svg><span id="update-label"></span></button>
 					</div>
+					<div class="brightness" id="brightness-row" hidden>
+						<span class="brightness-label"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span id="brightness-label"></span></span>
+						<button class="btn btn-icon" id="brightness-down" aria-label="-"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+						<input type="range" id="brightness-range" min="5" max="100" step="5" value="100">
+						<button class="btn btn-icon" id="brightness-up" aria-label="+"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+						<b id="brightness-value"></b>
+					</div>
 					</div>
 
 					<div class="sys-section" data-section="power" hidden>
