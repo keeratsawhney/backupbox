@@ -6,6 +6,9 @@ Every entry is a merged pull request; the pull request has the full description.
 ## 2026-10-25
 
 ### Android app, Bluetooth, OLED
+- **#113 The keyboard in the theme's colours; the start screen in the studio colours**
+  - **Keyboard:** takes the colours of the theme in use (the Studio theme: warm black keys, ivory letters, Enter in the sage of the logo; every other theme its own colours, also on the classic pages). Rounded keys, one height for every key (the symbols key was taller), labels in the middle.
+  - **Start (boot) screen:** the sage logo of Your Wedding Saga on the warm black of the Studio theme (was the white logo on blue-grey). It **fades in** and breathes slowly, with a **thin progress line** under it while the box starts (not when it shuts down or restarts). The kiosk session (swaybg) and the browser start in the same colour, so there is no change of colour on the way to the app; a box set up before has its colours changed by the update. The animation is a Plymouth script that could not be run in the build environment: if the boot screen stays plain, `install-boot-splash.sh` can be run again and `/usr/share/plymouth/themes/backupbox/` holds the files.
 - **#111 Brightness in the settings; camera and FTP say what they need first**
   - **Brightness:** *System › Settings* has a brightness bar (−, slider, +; 5 – 100 %) for the screen's backlight (`/sys/class/backlight`, the Waveshare / official DSI displays). The value is saved and set again after a start by the box's own screen. The row is hidden when the screen has no adjustable backlight (an HDMI monitor).
   - **Backup tab:** the sources that need something first show **Set up first** and, tapped, what to do: *Cameras* needs a camera that is connected and switched on (USB, PTP / MTP mode; asked from `gphoto2`), *FTP server* needs the FTP server (`proftpd`) running. Before, they were offered as if they worked.

@@ -14,8 +14,10 @@ INSTALLER_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT="${LBB_ROOT:-}"
 BOOT="${ROOT}/boot/firmware"
 KIOSK_USER="lbb-desktop"
-COLOR="#12161c"
-LOGO_SOURCE="${INSTALLER_DIR}/scripts/img/brand/logo-white.png"
+# the studio theme: warm black, the sage of the logo (the touch UI's Studio theme)
+COLOR="#0b0c09"
+OLD_COLOR="#12161c"
+LOGO_SOURCE="${INSTALLER_DIR}/scripts/img/brand/logo-sage.png"
 SHARE="${ROOT}/usr/share/backupbox"
 THEME="${ROOT}/usr/share/plymouth/themes/backupbox"
 AUTOSTART="${ROOT}/home/${KIOSK_USER}/.config/labwc/autostart"
@@ -52,6 +54,12 @@ fi
 ${SUDO} mkdir -p "${SHARE}" "${THEME}"
 ${SUDO} convert "${LOGO_SOURCE}" -resize "${SIZE}x${SIZE}" "${SHARE}/splash-logo.png"
 ${SUDO} cp -f "${SHARE}/splash-logo.png" "${THEME}/logo.png"
+# the progress line under the logo while the box starts: a dark track and the sage that grows (Plymouth scales it)
+BAR_W=$(( SIZE * 60 / 100 ))
+BAR_H=$(( SIZE / 90 ))
+(( BAR_H < 3 )) && BAR_H=3
+${SUDO} convert -size "${BAR_W}x${BAR_H}" "xc:#2c3025" "${THEME}/bar-track.png"
+${SUDO} convert -size "${BAR_W}x${BAR_H}" "xc:#a9af90" "${THEME}/bar-fill.png"
 ${SUDO} cp -f "${INSTALLER_DIR}/boot-splash/backupbox.plymouth" "${INSTALLER_DIR}/boot-splash/backupbox.script" "${THEME}/"
 
 # Plymouth: this theme (the initramfs is made again for it)
@@ -105,6 +113,13 @@ if ${AS_USER} test -f "${AUTOSTART}" && ! ${AS_USER} grep -q "splash-logo.png" "
 	fi
 	rm -f "${BLOCK}"
 fi
+
+# a box set up before: the old colour (blue-grey) becomes the studio's
+for FILE in "${AUTOSTART}" "${FIREFOX_PREFS}"; do
+	if ${AS_USER} test -f "${FILE}" && ${AS_USER} grep -q "${OLD_COLOR}" "${FILE}"; then
+		${AS_USER} sed -i "s/${OLD_COLOR}/${COLOR}/g" "${FILE}"
+	fi
+done
 
 # the browser window: dark from the start
 if ${AS_USER} test -f "${FIREFOX_PREFS}" && ! ${AS_USER} grep -q "browser.display.background_color" "${FIREFOX_PREFS}"; then

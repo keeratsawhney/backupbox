@@ -1,12 +1,54 @@
-# Backup Box boot screen: the logo, centred, on the colour of the touch UI.
-# The logo (logo.png) is made by install-boot-splash.sh in the size of the screen; the kiosk session shows the
-# same picture in the same place (swaybg) until the browser is up, so the two screens are one.
+# Backup Box boot screen: the logo (the sage of Your Wedding Saga) on the warm black of the studio theme, centred, that
+# fades in and breathes slowly, with a thin progress line under it while the box starts.
+# The logo (logo.png) is made by install-boot-splash.sh in the size of the screen; the kiosk session shows the same picture
+# in the same place (swaybg) until the browser is up, so the two screens are one.
 
-Window.SetBackgroundTopColor(0.07, 0.086, 0.11);
-Window.SetBackgroundBottomColor(0.07, 0.086, 0.11);
+Window.SetBackgroundTopColor(0.043, 0.047, 0.035);
+Window.SetBackgroundBottomColor(0.043, 0.047, 0.035);
 
 logo.image = Image("logo.png");
 logo.sprite = Sprite(logo.image);
-logo.sprite.SetX(Window.GetX() + (Window.GetWidth() - logo.image.GetWidth()) / 2);
-logo.sprite.SetY(Window.GetY() + (Window.GetHeight() - logo.image.GetHeight()) / 2);
-logo.sprite.SetOpacity(1);
+logo.x = Window.GetX() + (Window.GetWidth() - logo.image.GetWidth()) / 2;
+logo.y = Window.GetY() + (Window.GetHeight() - logo.image.GetHeight()) / 2;
+logo.sprite.SetX(logo.x);
+logo.sprite.SetY(logo.y);
+logo.sprite.SetOpacity(0);
+
+# fade in (about 0.8 s), then a slow breathing
+global.frame = 0;
+fun refresh_callback ()
+  {
+    global.frame = global.frame + 1;
+    if (global.frame < 40)
+      opacity = global.frame / 40;
+    else
+      opacity = 0.9 + 0.1 * Math.Sin(global.frame / 22);
+    logo.sprite.SetOpacity(opacity);
+  }
+Plymouth.SetRefreshFunction(refresh_callback);
+
+# the progress line: only while the box starts (not when it shuts down or restarts)
+if (Plymouth.GetMode() == "boot")
+  {
+    track.image = Image("bar-track.png");
+    track.sprite = Sprite(track.image);
+    track.x = Window.GetX() + (Window.GetWidth() - track.image.GetWidth()) / 2;
+    track.y = logo.y + logo.image.GetHeight() + 18;
+    track.sprite.SetX(track.x);
+    track.sprite.SetY(track.y);
+
+    fill.image = Image("bar-fill.png");
+    fill.sprite = Sprite();
+    fill.sprite.SetX(track.x);
+    fill.sprite.SetY(track.y);
+    fill.sprite.SetZ(1);
+
+    fun progress_callback (duration, progress)
+      {
+        width = Math.Int(track.image.GetWidth() * progress);
+        if (width < 2)
+          width = 2;
+        fill.sprite.SetImage(fill.image.Scale(width, fill.image.GetHeight()));
+      }
+    Plymouth.SetBootProgressFunction(progress_callback);
+  }
