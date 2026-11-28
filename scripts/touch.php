@@ -296,7 +296,13 @@
 	</div>
 
 	<!-- full screen message (power off, reboot) -->
-	<div class="overlay" id="overlay" hidden><p id="overlay-text"></p></div>
+	<div class="overlay power-overlay" id="overlay" hidden role="status" aria-live="polite">
+		<div class="power-box">
+			<div class="power-ring" id="power-ring"><img src="img/brand/mark-sage.png" alt=""></div>
+			<div class="power-title" id="power-title"></div>
+			<div class="power-sub" id="power-sub"></div>
+		</div>
+	</div>
 
 	<div class="power-note" id="power-note" role="status" hidden><span id="power-note-text"></span><button class="btn btn-icon" id="power-note-close"><svg><use href="#i-close"/></svg></button></div>
 	<div class="toast" id="toast" hidden></div>

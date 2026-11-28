@@ -1739,14 +1739,17 @@
 		if (!ok) return;
 		state.powering = true;
 		clearTimeout(statusTimer);
-		let message = mode === 'reboot' ? T.reboot : T.shutdown;
+		// the screen at once: the logo in a turning ring, what happens and what to do (no name, no page to click)
+		const overlay = $('overlay');
+		overlay.classList.remove('done');
+		$('power-title').textContent = (mode === 'reboot' ? T.power_restarting : T.power_shutting_down) + ' …';
+		$('power-sub').textContent = mode === 'reboot' ? T.power_back_soon : T.power_wait;
+		overlay.hidden = false;
 		try {
-			message = (await api('power', { mode: mode }, 'POST')).message;
+			await api('power', { mode: mode }, 'POST');
 		} catch (e) {
 			// the box may already be going down
 		}
-		$('overlay-text').textContent = message;
-		$('overlay').hidden = false;
 
 		if (mode === 'reboot') {
 			// wait until the box answers again, then reload
@@ -1755,10 +1758,30 @@
 					await api('status');
 					location.reload();
 				} catch (e) {
-					setTimeout(waitForBox, 5000);
+					setTimeout(waitForBox, 3000);
 				}
 			};
-			setTimeout(waitForBox, 20000);
+			setTimeout(waitForBox, 15000);
+		} else {
+			// shut down: when the box has stopped answering and some seconds have passed (the drives are written),
+			// the ring stops: powered off, the power can be unplugged
+			let silentSince = 0;
+			const watch = async () => {
+				try {
+					await api('status');
+					silentSince = 0;
+				} catch (e) {
+					silentSince = silentSince || Date.now();
+				}
+				if (silentSince && Date.now() - silentSince > 15000) {
+					overlay.classList.add('done');
+					$('power-title').textContent = T.power_off_done;
+					$('power-sub').textContent = T.power_unplug_now;
+					return;
+				}
+				setTimeout(watch, 2000);
+			};
+			setTimeout(watch, 4000);
 		}
 	}
 
