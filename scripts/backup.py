@@ -20,6 +20,7 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 from datetime import datetime, timedelta
+import json
 import os
 import pathlib
 import random
@@ -686,6 +687,16 @@ class backup(object):
 				if self.TargetFolder and self.TargetDevice.isLocal:
 					self.SourceDevice.SubPathAtTarget	= self.TargetFolder
 					self.__log.message(f"{self.TargetFolder}", 1)
+				# the folder of this backup: the Files tab of the touch UI tags it "New"
+				try:
+					if self.TargetDevice.isLocal and self.TargetDevice.StorageType in ['usb', 'nvme']:
+						LastFolder	= os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
+						os.makedirs(LastFolder, exist_ok=True)
+						with open(os.path.join(LastFolder, 'last-backup.json'), 'w') as f:
+							json.dump({'medium': f'target_{self.TargetDevice.StorageType}', 'path': os.path.join(self.TargetDevice.CloudBaseDir, self.SourceDevice.SubPathAtTarget).strip('/'), 'time': int(time.time())}, f)
+						os.chmod(os.path.join(LastFolder, 'last-backup.json'), 0o644)
+				except Exception as e:
+					self.__log.message(f"last backup: {e}")
 			elif SourceStorageType in ['thumbnails', 'database', 'exif']:
 				pass
 			else:
