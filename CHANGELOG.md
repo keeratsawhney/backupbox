@@ -6,6 +6,9 @@ Every entry is a merged pull request; the pull request has the full description.
 ## 2026-10-25
 
 ### Android app, Bluetooth, OLED
+- **#109 A better keyboard and a System tab in four parts**
+  - **Keyboard:** opens by itself when a dialog with a field appears (no tap on the field needed); **Enter** confirms the dialog; **Backspace held down repeats**; the names of clients, events and crews get a **capital letter at the start of every word** while typing (not file names: renaming a file keeps what is typed). The slim keys and the dialog at the top stay.
+  - **System tab:** *Status | Drives | Settings | Power* as four parts, one at a time, each fits the small screen without scrolling. The status shows the version (the installed commit) as well. The tab remembers the part you were on. Restart and Shut down are big buttons in their own part, with the question as before.
 - **#107 Restart / power off screen without a name; folders only when data is copied**
   - **Power off and restart:** the screen shows the logo in a turning ring, *Shutting down …* / *Restarting …* and *Please do not unplug yet*; when the box has stopped answering and the drives are written, the ring closes: *Powered off – You can unplug the power now*. After a restart the page reloads by itself. The name "Little Backup Box" (the message and the two questions) is gone; the questions are *Restart now?* / *Shut down now?*.
   - **Client, event and crew:** adding a name only **saves the name** for the next time (the lists). The folders are made by the backup, when data is copied into them: no empty folders on the drive. (Replaces "its folder at once" of #89 / #91.)

@@ -147,13 +147,15 @@
 		toastTimer = setTimeout(() => { node.hidden = true; }, isError ? 5000 : 3000);
 	}
 
-	function confirmDialog(text, sub, okLabel, okClass, inputValue) {
-		// with inputValue (a string): a text field, the promise gives its value (null when cancelled)
+	function confirmDialog(text, sub, okLabel, okClass, inputValue, capitalize) {
+		// with inputValue (a string): a text field, the promise gives its value (null when cancelled);
+		// capitalize: the first letter of every word is made a capital while typing (names of clients, events, crews)
 		const withInput = typeof inputValue === 'string';
 		return new Promise((resolve) => {
 			const input = $('modal-input');
 			input.hidden = !withInput;
 			input.value = withInput ? inputValue : '';
+			input.dataset.lbbCapitalize = withInput && capitalize ? '1' : '';
 			$('modal-text').textContent = text;
 			$('modal-sub').textContent = sub || '';
 			$('modal-sub').hidden = !sub;
@@ -175,10 +177,18 @@
 			input.onkeydown = (event) => { if (event.key === 'Enter') $('modal-ok').click(); };
 			openOverlay(onBack);
 			if (withInput) {
-				input.focus();
 				// the name without its extension is selected: typing replaces it
 				const dot = inputValue.lastIndexOf('.');
-				input.setSelectionRange(0, dot > 0 ? dot : inputValue.length);
+				const select = () => {
+					input.focus();
+					input.setSelectionRange(0, dot > 0 ? dot : inputValue.length);
+				};
+				select();
+				// the on-screen keyboard of the box's screen opens by itself (it opens on a tap on the field)
+				setTimeout(() => {
+					select();
+					if (!$('modal').hidden) input.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+				}, 120);
 			}
 		});
 	}
@@ -603,7 +613,7 @@
 				}
 			};
 			const askName = async (label) => {
-				const name = await confirmDialog(label, '', T.ok, 'btn-primary', '');
+				const name = await confirmDialog(label, '', T.ok, 'btn-primary', '', true);
 				return name || null;
 			};
 			const fail = (e) => {
@@ -658,7 +668,7 @@
 				const stamp = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
 				body.replaceChildren(
 					sheetButton('plus', T.project_new_event, 'btn-primary btn-wide', async () => {
-						const name = await confirmDialog(T.project_event_name, '', T.ok, 'btn-primary', stamp + ' ');
+						const name = await confirmDialog(T.project_event_name, '', T.ok, 'btn-primary', stamp + ' ', true);
 						if (!name) return;
 						pick.event = (await api('project_create', { target: targetKind, client: pick.client, event: name }, 'POST')).event;
 						await stepCrew();
@@ -1312,6 +1322,17 @@
 
 	// ---------- system ----------
 
+	function showSystemSection(name) {
+		state.systemSection = name;
+		document.querySelectorAll('#system-seg .seg-btn').forEach((button) => {
+			const on = button.dataset.section === name;
+			button.classList.toggle('active', on);
+			button.setAttribute('aria-selected', String(on));
+		});
+		document.querySelectorAll('.sys-section').forEach((section) => { section.hidden = section.dataset.section !== name; });
+		$('system-scroll').scrollTop = 0;
+	}
+
 	async function loadSystem() {
 		let data;
 		try {
@@ -1343,6 +1364,7 @@
 		add(T.uptime, formatUptime(data.uptime));
 		if (data.mem_total) add(T.memory, formatBytes(data.mem_total - data.mem_avail) + ' / ' + formatBytes(data.mem_total));
 		if (data.model) add(T.model, data.model);
+		if (data.version) add(T.system_version, data.version);
 		if (data.branch && data.branch !== 'main') add('Branch', data.branch);
 
 		// Wi-Fi settings: the button names the network the box is on
@@ -1816,6 +1838,12 @@
 		$('wizard-start-label').textContent = T.start;
 		$('log-refresh-label').textContent = T.refresh;
 		$('log-clear-label').textContent = T.clear_log;
+		// the parts of the System tab
+		const sections = { status: T.system_status, drives: T.drives, settings: T.settings, power: T.power };
+		document.querySelectorAll('#system-seg .seg-btn').forEach((button) => {
+			button.textContent = sections[button.dataset.section];
+			button.addEventListener('click', () => showSystemSection(button.dataset.section));
+		});
 		$('h-storage').textContent = T.drives;
 		[['sel-all', T.select_all], ['sel-copy', T.copy_to], ['sel-rename', T.rename], ['sel-delete', T.delete], ['sel-cancel', T.cancel], ['sheet-close', T.close]].forEach(([id, label]) => {
 			$(id).setAttribute('aria-label', label);

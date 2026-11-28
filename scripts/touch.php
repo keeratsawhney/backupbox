@@ -224,12 +224,24 @@
 			</section>
 
 			<section class="page" id="page-system">
+				<!-- the four parts of the System tab: one at a time, so that each fits the small screen without scrolling far -->
+				<div class="seg" id="system-seg" role="tablist">
+					<button class="seg-btn active" data-section="status" role="tab"></button>
+					<button class="seg-btn" data-section="drives" role="tab"></button>
+					<button class="seg-btn" data-section="settings" role="tab"></button>
+					<button class="seg-btn" data-section="power" role="tab"></button>
+				</div>
 				<div class="scroll" id="system-scroll">
-					<div class="info-grid" id="sysinfo"></div>
+					<div class="sys-section" data-section="status">
+						<div class="info-grid" id="sysinfo"></div>
+					</div>
 
-					<h3 id="h-storage"></h3>
-					<div class="list" id="drive-list"></div>
+					<div class="sys-section" data-section="drives" hidden>
+						<h3 id="h-storage"></h3>
+						<div class="list" id="drive-list"></div>
+					</div>
 
+					<div class="sys-section" data-section="settings" hidden>
 					<h3 id="h-settings"></h3>
 					<div class="btn-row">
 						<button class="btn" id="btn-theme"><svg><use href="#i-theme"/></svg><span id="theme-label"></span></button>
@@ -237,11 +249,14 @@
 						<button class="btn" id="btn-wifi" hidden><svg><use href="#i-wifi"/></svg><span id="wifi-label"></span></button>
 						<button class="btn" id="btn-update"><svg><use href="#i-reboot"/></svg><span id="update-label"></span></button>
 					</div>
+					</div>
 
-					<h3 id="h-power"></h3>
-					<div class="btn-row">
-						<button class="btn btn-warn" id="btn-reboot"><svg><use href="#i-reboot"/></svg><span id="reboot-label"></span></button>
-						<button class="btn btn-danger" id="btn-shutdown"><svg><use href="#i-power"/></svg><span id="shutdown-label"></span></button>
+					<div class="sys-section" data-section="power" hidden>
+						<h3 id="h-power"></h3>
+						<div class="btn-row power-row">
+							<button class="btn btn-warn" id="btn-reboot"><svg><use href="#i-reboot"/></svg><span id="reboot-label"></span></button>
+							<button class="btn btn-danger" id="btn-shutdown"><svg><use href="#i-power"/></svg><span id="shutdown-label"></span></button>
+						</div>
 					</div>
 				</div>
 			</section>
