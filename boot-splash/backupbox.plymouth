@@ -1,6 +1,6 @@
 [Plymouth Theme]
 Name=Backup Box
-Description=The logo on a plain background
+Description=The logo on the studio's warm black, with a progress line
 ModuleName=script
 
 [script]
