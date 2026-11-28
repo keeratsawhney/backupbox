@@ -1668,7 +1668,8 @@
 			touch_respond(array('ok' => true, 'client' => $client, 'event' => $event, 'crews' => $crews, 'saved_crews' => $data['crews']));
 
 		case 'project_create':
-			# a new client (and event, crew): saved, and its folder is made at once when the backup drive is connected
+			# a new client (and event, crew): only the name is saved for the next time; the folders are made when data is
+			# copied into them (a name without a copy leaves no empty folder on the drive)
 			$client	= touch_project_name($_POST['client'] ?? '');
 			$event	= touch_project_name($_POST['event'] ?? '');
 			$crew	= touch_project_name($_POST['crew'] ?? '');
@@ -1678,16 +1679,7 @@
 			if (!touch_projects_add($client, $event, $crew)) {
 				touch_fail('could not save');
 			}
-			$root	= touch_projects_root($constants, isset($_POST['target']) ? (string)$_POST['target'] : '');
-			$made	= false;
-			if ($root !== false) {
-				$folder	= $root . '/' . implode('/', array_filter(array($client, $event, $crew), function($part) {return($part !== null);}));
-				if (!is_dir($folder)) {
-					shell_exec('sudo mkdir -p ' . escapeshellarg($folder) . ' 2>/dev/null');
-				}
-				$made	= is_dir($folder);
-			}
-			touch_respond(array('ok' => true, 'client' => $client, 'event' => $event, 'crew' => $crew, 'folder_made' => $made));
+			touch_respond(array('ok' => true, 'client' => $client, 'event' => $event, 'crew' => $crew));
 
 		case 'clearlog':
 			# same as "Delete log" of the classic UI

@@ -1360,6 +1360,84 @@ svg {
 	text-align: center;
 }
 
+/* power off / restart: the logo in a turning ring, what happens, what to do */
+.power-box {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 10px;
+	max-width: 90vw;
+}
+
+.power-ring {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 92px;
+	height: 92px;
+	margin-bottom: 6px;
+}
+
+.power-ring::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border: 3px solid var(--border);
+	border-top-color: var(--accent);
+	border-radius: 50%;
+	animation: power-spin 1.1s linear infinite;
+}
+
+.power-ring img {
+	width: 52px;
+	height: 52px;
+	object-fit: contain;
+	animation: power-breathe 2.2s ease-in-out infinite;
+}
+
+.power-title {
+	font-size: 22px;
+	font-weight: 800;
+}
+
+.power-sub {
+	font-size: 14px;
+	font-weight: 500;
+	color: var(--muted);
+}
+
+/* powered off: the ring stops and closes, the logo rests */
+.power-overlay.done .power-ring::before {
+	border-color: var(--accent);
+	animation: none;
+}
+
+.power-overlay.done .power-ring img {
+	animation: none;
+	opacity: .9;
+}
+
+.power-overlay.done .power-sub {
+	color: var(--ok);
+	font-weight: 700;
+}
+
+@keyframes power-spin {
+	to { transform: rotate(360deg); }
+}
+
+@keyframes power-breathe {
+	50% { opacity: .55; transform: scale(.94); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.power-ring::before,
+	.power-ring img {
+		animation-duration: 6s;
+	}
+}
+
 .toast {
 	position: fixed;
 	left: 50%;
