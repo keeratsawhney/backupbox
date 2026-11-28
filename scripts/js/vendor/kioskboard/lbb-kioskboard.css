@@ -35,12 +35,15 @@
 
 	html .kioskboard-wrapper .kioskboard-row-bottom .kioskboard-key,
 	html .kioskboard-wrapper .kioskboard-row-bottom .kioskboard-key-capslock,
+	html .kioskboard-wrapper .kioskboard-row-bottom .kioskboard-key-specialcharacter,
 	html .kioskboard-wrapper .kioskboard-row-bottom .kioskboard-key-specialcharacters,
 	html .kioskboard-wrapper .kioskboard-row-bottom .kioskboard-key-space,
 	html .kioskboard-wrapper .kioskboard-row-bottom .kioskboard-key-enter,
 	html .kioskboard-wrapper .kioskboard-row-bottom .kioskboard-key-backspace {
 		height: 26px !important;
 		min-height: 0 !important;
+		padding: 2px 0 !important;
+		margin: 1px 2px !important;
 	}
 
 	html .kioskboard-wrapper .kioskboard-row .kioskboard-key {
@@ -85,4 +88,98 @@
 	html[data-lbb-keyboard] .modal-buttons {
 		margin-top: 6px;
 	}
+}
+
+/* the colours of the theme in use (touch UI: --surface ..., classic pages: --m-surface ...; the studio colours without) */
+#KioskBoard-VirtualKeyboard {
+	background: var(--surface, var(--m-surface, #141611)) !important;
+	border-top: 1px solid var(--border, var(--m-border, #2c3025)) !important;
+	box-shadow: 0 -10px 28px rgba(0, 0, 0, .45) !important;
+	border-radius: 14px 14px 0 0 !important;
+}
+
+#KioskBoard-VirtualKeyboard .kioskboard-wrapper,
+#KioskBoard-VirtualKeyboard .kioskboard-row-specialcharacters {
+	background: transparent !important;
+}
+
+#KioskBoard-VirtualKeyboard .kioskboard-row-specialcharacters {
+	background: var(--surface, var(--m-surface, #141611)) !important;
+}
+
+#KioskBoard-VirtualKeyboard .kioskboard-row {
+	border-color: var(--border, var(--m-border, #2c3025)) !important;
+}
+
+#KioskBoard-VirtualKeyboard .kioskboard-key,
+#KioskBoard-VirtualKeyboard .kioskboard-key-capslock,
+#KioskBoard-VirtualKeyboard .kioskboard-key-specialcharacter,
+#KioskBoard-VirtualKeyboard .kioskboard-key-enter,
+#KioskBoard-VirtualKeyboard .kioskboard-key-backspace,
+#KioskBoard-VirtualKeyboard .kioskboard-key-space {
+	background: var(--surface-2, var(--m-surface-2, #1e211a)) !important;
+	color: var(--text, var(--m-fg, #ece9df)) !important;
+	border: 1px solid var(--border, var(--m-border, #2c3025)) !important;
+	border-radius: 9px !important;
+	box-shadow: 0 2px 0 rgba(0, 0, 0, .35) !important;
+	font-weight: 600 !important;
+	text-shadow: none !important;
+}
+
+#KioskBoard-VirtualKeyboard .kioskboard-key:active,
+#KioskBoard-VirtualKeyboard .kioskboard-key-capslock:active,
+#KioskBoard-VirtualKeyboard .kioskboard-key-specialcharacter:active,
+#KioskBoard-VirtualKeyboard .kioskboard-key-enter:active,
+#KioskBoard-VirtualKeyboard .kioskboard-key-backspace:active,
+#KioskBoard-VirtualKeyboard .kioskboard-key-space:active,
+#KioskBoard-VirtualKeyboard .kioskboard-key:hover,
+#KioskBoard-VirtualKeyboard .kioskboard-key-capslock:hover,
+#KioskBoard-VirtualKeyboard .kioskboard-key-specialcharacter:hover,
+#KioskBoard-VirtualKeyboard .kioskboard-key-enter:hover,
+#KioskBoard-VirtualKeyboard .kioskboard-key-backspace:hover,
+#KioskBoard-VirtualKeyboard .kioskboard-key-space:hover {
+	background: var(--accent, var(--m-accent, #a9af90)) !important;
+	color: var(--accent-text, #14170e) !important;
+}
+
+/* Enter in the accent colour, the caps lock and the symbols key marked while they are on */
+#KioskBoard-VirtualKeyboard .kioskboard-key-enter {
+	background: var(--accent, var(--m-accent, #a9af90)) !important;
+	color: var(--accent-text, #14170e) !important;
+	border-color: transparent !important;
+}
+
+#KioskBoard-VirtualKeyboard .kioskboard-key-backspace,
+#KioskBoard-VirtualKeyboard .kioskboard-key-capslock,
+#KioskBoard-VirtualKeyboard .kioskboard-key-specialcharacter {
+	color: var(--muted, var(--m-muted, #8f9482)) !important;
+}
+
+#KioskBoard-VirtualKeyboard .kioskboard-key svg,
+#KioskBoard-VirtualKeyboard .kioskboard-key svg * {
+	fill: currentColor !important;
+}
+
+#KioskBoard-VirtualKeyboard .kioskboard-key-capslock.capslock-active,
+#KioskBoard-VirtualKeyboard .kioskboard-key-capslock.active {
+	background: var(--accent-soft, var(--m-accent-soft, rgba(169, 175, 144, .2))) !important;
+	color: var(--accent, var(--m-accent, #a9af90)) !important;
+	border-color: var(--accent, var(--m-accent, #a9af90)) !important;
+}
+
+#KioskBoard-VirtualKeyboard .kioskboard-key-space {
+	color: var(--muted, var(--m-muted, #8f9482)) !important;
+}
+
+/* the label or the icon of every key in the middle of it */
+#KioskBoard-VirtualKeyboard .kioskboard-key,
+#KioskBoard-VirtualKeyboard .kioskboard-key-capslock,
+#KioskBoard-VirtualKeyboard .kioskboard-key-specialcharacter,
+#KioskBoard-VirtualKeyboard .kioskboard-key-enter,
+#KioskBoard-VirtualKeyboard .kioskboard-key-backspace,
+#KioskBoard-VirtualKeyboard .kioskboard-key-space {
+	display: flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+	line-height: 1 !important;
 }
