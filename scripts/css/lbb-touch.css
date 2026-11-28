@@ -2359,3 +2359,66 @@ button.wifi-row:active {
 .sys-section[data-section="settings"] .btn-row .btn {
 	flex: 1 1 45%;
 }
+
+/* a source that needs something first (camera not connected, FTP server not running) */
+.tile.needs {
+	opacity: .65;
+}
+
+.tile-hint {
+	display: block;
+	margin-top: 2px;
+	color: var(--warn);
+	font-size: 11px;
+	font-weight: 700;
+}
+
+/* brightness of the screen (Settings) */
+.brightness {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 8px;
+	padding: 6px 10px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--surface);
+}
+
+.brightness[hidden] {
+	display: none;
+}
+
+.brightness-label {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-weight: 700;
+	white-space: nowrap;
+}
+
+.brightness svg {
+	width: 20px;
+	height: 20px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2;
+}
+
+.brightness .btn-icon {
+	flex: none;
+	width: 40px;
+	min-height: 40px;
+}
+
+.brightness input[type="range"] {
+	flex: 1;
+	min-width: 0;
+	height: 36px;
+	accent-color: var(--accent);
+}
+
+.brightness b {
+	min-width: 3.2em;
+	text-align: right;
+}
