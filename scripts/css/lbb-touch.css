@@ -2625,3 +2625,14 @@ button.wifi-row:active {
 .when-folder:empty {
 	display: none;
 }
+
+/* health of a drive (SMART) */
+.drive-health {
+	display: block;
+	color: var(--ok);
+}
+
+.drive-health.warn {
+	color: var(--warn);
+	font-weight: 700;
+}

@@ -61,6 +61,7 @@ def verify(SourceRoot, TargetRoot, DatabaseName='images.db', Everything=False):
 		'target':		TargetRoot,
 		'files':		0,
 		'ok':			0,
+		'bytes':		0,
 		'missing':		[],
 		'different':	[],
 		'empty':		[],
@@ -108,6 +109,7 @@ def verify(SourceRoot, TargetRoot, DatabaseName='images.db', Everything=False):
 				note('different', Relative)
 			else:
 				Result['ok']	+= 1
+				Result['bytes']	+= SourceStat.st_size
 
 	return(Result)
 
