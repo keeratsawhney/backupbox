@@ -410,6 +410,7 @@
 			state.copyingTimer = null;
 		}
 
+		state.lastProject = data.last_project || null;
 		renderFlow(data.flow, data.running);
 
 		// drives plugged in or removed: the possible sources and targets change (e.g. NVMe becomes available)
@@ -442,10 +443,17 @@
 		node.hidden = running || !flow;
 		const start = $('btn-default-backup');
 		start.hidden = node.hidden || flow.target.state !== 'ready' || !flow.sources.length;
+		// the project of the last backup is the suggestion: its next card is on the start button, one tap starts it
+		const last = state.lastProject;
+		$('btn-default-change').hidden = start.hidden || !last;
+		if (!start.hidden && last) {
+			$('default-label').textContent = T.start;
+			$('default-sub').textContent = last.next;
+		}
 		if (node.hidden) return;
 
 		// only redraw on changes, buttons must not be replaced while they are tapped
-		const signature = JSON.stringify([flow, Math.round((flow.target.free || 0) / 1e8)]);
+		const signature = JSON.stringify([flow, Math.round((flow.target.free || 0) / 1e8), state.lastProject]);
 		if (signature === flowSignature) return;
 		flowSignature = signature;
 
@@ -489,11 +497,13 @@
 			// step 2: the card or drive to back up
 			const sourceText = flow.sources.length ? flow.sources.map((x) => x.name + ' · ' + formatBytes(x.size)).join(', ') : T.insert_source;
 			rows.push(row(flow.sources.length > 0, flow.sources.length === 0, '2 · ' + T.drive_source, sourceText, 'usb'));
+			// where the card goes: the project of the last backup with its next card (the start button takes it)
+			if (ready && flow.sources.length && last) rows.push(row(true, false, '3 · ' + T.project_folder, [last.client, last.event, last.crew, last.next].join(' / '), 'folder'));
 		}
 		node.replaceChildren(...rows);
 
 		// step 3
-		if (target.state === 'ready' && flow.sources.length) {
+		if (target.state === 'ready' && flow.sources.length && !last) {
 			$('default-label').textContent = T.start;
 			$('default-sub').textContent = flow.sources[0].name + ' → ' + target.name;
 		}
@@ -715,7 +725,9 @@
 					pick.client = name;
 					await stepEvent();
 				})));
-				body.replaceChildren(
+				const last = data.last;
+				body.replaceChildren(...[
+					last ? sheetButton('right', T.project_same.replace('{name}', [last.client, last.event, last.crew, last.next].join(' · ')), 'btn-primary btn-wide same-project', async () => finish({ client: last.client, event: last.event, crew: last.crew, card: last.next })) : null,
 					sheetButton('plus', T.project_new_client, 'btn-primary btn-wide', async () => {
 						const name = await askName(T.project_client_name);
 						if (!name) return;
@@ -724,7 +736,7 @@
 					}),
 					data.clients.length ? list : el('p', { class: 'sheet-note', text: T.project_none }),
 					sheetButton('right', T.project_skip, 'btn-wide', async () => finish({})),
-				);
+				].filter(Boolean));
 			}
 
 			async function stepEvent() {
@@ -779,7 +791,8 @@
 					if (!crews.some((crew) => crew.name === name)) crews.push({ name: name, cards: [], other: true });
 				});
 				const list = el('div', { class: 'list' });
-				crews.forEach((crew) => list.append(sheetButton('folder', crew.name, 'btn-wide' + (crew.other ? ' muted' : ''), async () => {
+				const count = (n) => (n === 1 ? T.project_card_one : T.project_card_many).replace('{n}', String(n));
+				crews.forEach((crew) => list.append(sheetButton('folder', crew.name + (crew.cards.length ? '  ·  ' + count(crew.cards.length) : ''), 'btn-wide' + (crew.other ? ' muted' : ''), async () => {
 					pick.crew = crew.name;
 					await stepCard(crew.cards);
 				})));
@@ -2200,14 +2213,19 @@
 			showPage('backup', true);
 		});
 
-		$('btn-default-backup').addEventListener('click', (event) => busy(event.currentTarget, async () => {
-			const project = await chooseProject('flow');
+		const startDefault = async (project) => {
 			if (project === null) return;
 			const result = await api('start', project, 'POST');
 			toast(result.message);
 			state.running = true;
 			refreshStatusSoon();
+		};
+		// one tap: the next card of the last project (shown on the button); the pencil picks another
+		$('btn-default-backup').addEventListener('click', (event) => busy(event.currentTarget, async () => {
+			const last = state.lastProject;
+			await startDefault(last ? { client: last.client, event: last.event, crew: last.crew, card: last.next } : await chooseProject('flow'));
 		}));
+		$('btn-default-change').addEventListener('click', (event) => busy(event.currentTarget, async () => startDefault(await chooseProject('flow'))));
 
 		$('btn-check').addEventListener('click', () => {
 			// the files just copied: the Files tab (the latest copied folder carries the "New" tag)
