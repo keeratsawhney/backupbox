@@ -6,6 +6,10 @@ Every entry is a merged pull request; the pull request has the full description.
 ## 2026-10-25
 
 ### Android app, Bluetooth, OLED
+- **#127 What the last backup was, and whether the card may be formatted**
+  - **Home:** after a backup (for a day) a row *Last backup · all verified: the card is safe to format* with the folder (`Photo Team / Card 3`), the number of files and the size; if files are missing it turns red: *3 files are missing: do not format the card*. It comes from the verification of the backup (every file of the card looked up on the backup drive).
+  - **Mail:** the mail of a finished backup starts with the folder, the files and the size (and a red *missing!* if some are); its subject is *Backup Box: …*.
+  - **Events:** the event list shows how many cards each event has.
 - **#125 Space left in cards and the health of the drives**
   - **Cards left:** the home screen says how many cards still fit on the backup drive (*320 GB free · about 9 cards left*), worked out from the size of the last backups. `backup.py` records the size of every verified backup in `data/backup-history.jsonl` (the verification now counts the bytes).
   - **Drive health:** *System › Drives* shows under every drive of 100 GB or more its health from the SMART data (`smartmontools`, installed by the update): *OK / Check the drive*, the wear (`86% used`) and the temperature. *Check the drive* shows at 80 % wear, a spare below 10 %, a SMART warning or 70 °C. Cached for 5 minutes.

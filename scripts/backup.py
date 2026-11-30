@@ -287,6 +287,8 @@ class backup(object):
 
 			Missing	= Totals['missing_count'] + Totals['different_count']
 			Lines	= []
+			# the first lines of the mail: where the card went, how many files, how big, whether all of it is there
+			self.__reporter.project_html	= f"\n<p><b>{self.SourceDevice.SubPathAtTarget}</b><br />{Totals['ok']} / {Totals['files'] - Totals['empty_count']} files, {Totals['bytes'] / 1e9:.1f} GB{'' if not Missing else f', <b style=\"color:#ff0000\">{Missing} missing!</b>'}</p>\n"
 			if Missing:
 				Lines.append(f":{Missing} {self.__lan.l('box_backup_of')} {Totals['files'] - Totals['empty_count']} {self.__lan.l('box_backup_verify_missing')}")
 				self.__reporter.add_error('Err.: Files missing!')
