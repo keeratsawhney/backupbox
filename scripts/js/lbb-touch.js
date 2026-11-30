@@ -1755,9 +1755,61 @@
 			const data = await api('brightness');
 			$('brightness-row').hidden = !data.available;
 			if (data.available) showBrightness(data.percent);
+			showSleep(data.sleep, data.local);
 		} catch (e) {
 			$('brightness-row').hidden = true;
 		}
+	}
+
+	// ---- the screen goes off after some minutes without a touch (the box's own screen only); a touch wakes it
+	const sleepState = { minutes: 0, local: false, last: Date.now(), asleep: false, timer: null };
+
+	function showSleep(minutes, local) {
+		sleepState.minutes = minutes || 0;
+		sleepState.local = !!local;
+		// the choice is for the box's own screen: a phone has its own
+		$('sleep-row').hidden = !sleepState.local;
+		$('sleep-label').textContent = T.screen_off;
+		const choices = $('sleep-choices');
+		choices.replaceChildren(...[0, 1, 2, 5, 10].map((n) => {
+			const button = el('button', { class: 'btn sleep-btn' + (n === sleepState.minutes ? ' selected' : ''), type: 'button', text: n ? fill(T.screen_min, { n: n }) : T.screen_never });
+			button.addEventListener('click', async () => {
+				sleepState.minutes = n;
+				await api('set_sleep', { minutes: n }, 'POST').catch((e) => toast(e.message, true));
+				showSleep(n, true);
+			});
+			return button;
+		}));
+		startSleepWatch();
+	}
+
+	function wake() {
+		sleepState.last = Date.now();
+		if (!sleepState.asleep) return;
+		sleepState.asleep = false;
+		$('sleep-cover').hidden = true;
+		api('screen_power', { on: '1' }, 'POST').catch(() => {});
+	}
+
+	function startSleepWatch() {
+		if (sleepState.timer || !sleepState.local) return;
+		['pointerdown', 'keydown', 'touchstart'].forEach((type) => document.addEventListener(type, () => { if (!sleepState.asleep) sleepState.last = Date.now(); }, true));
+		// the first touch of a sleeping screen wakes it and does nothing else
+		$('sleep-cover').addEventListener('pointerdown', (event) => { event.preventDefault(); event.stopPropagation(); wake(); });
+		$('sleep-cover').addEventListener('click', (event) => { event.preventDefault(); event.stopPropagation(); });
+		sleepState.timer = setInterval(() => {
+			// a backup or a task on a drive is running: the screen stays on
+			const busy = state.running || (state.drives && state.drives.task && state.drives.task.running) || !$('modal').hidden;
+			if (!sleepState.minutes || sleepState.asleep || busy) {
+				if (busy) sleepState.last = Date.now();
+				return;
+			}
+			if (Date.now() - sleepState.last > sleepState.minutes * 60000) {
+				sleepState.asleep = true;
+				$('sleep-cover').hidden = false;
+				api('screen_power', { on: '0' }, 'POST').catch(() => {});
+			}
+		}, 5000);
 	}
 
 	function setBrightness(percent) {
