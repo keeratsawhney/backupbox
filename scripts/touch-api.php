@@ -588,6 +588,14 @@
 		return(null);
 	}
 
+	function touch_screen_sleep() {
+		# minutes without a touch until the box's screen goes off (0: never); 5 by default
+		global $WORKING_DIR;
+		$saved	= @json_decode((string)@file_get_contents($WORKING_DIR . '/data/screen.json'), true);
+		$minutes	= is_array($saved) && isset($saved['sleep']) ? (int)$saved['sleep'] : 5;
+		return(in_array($minutes, array(0, 1, 2, 5, 10), true) ? $minutes : 5);
+	}
+
 	function touch_backlight_set($backlight, $percent) {
 		$percent	= max(5, min(100, (int)$percent));
 		$value		= max(1, (int)round($backlight['max'] * $percent / 100));
@@ -1342,8 +1350,9 @@
 		case 'brightness':
 			# the brightness of the screen in percent (the saved value is set again after a start, by the box's own screen)
 			$backlight	= touch_backlight();
+			$local		= in_array($_SERVER['REMOTE_ADDR'], array('127.0.0.1', '::1'), true);
 			if (!$backlight) {
-				touch_respond(array('ok' => true, 'available' => false));
+				touch_respond(array('ok' => true, 'available' => false, 'sleep' => touch_screen_sleep(), 'local' => $local));
 			}
 			$file	= $WORKING_DIR . '/data/brightness.json';
 			$saved	= @json_decode((string)@file_get_contents($file), true);
@@ -1351,7 +1360,34 @@
 			if (is_array($saved) and isset($saved['percent']) and in_array($_SERVER['REMOTE_ADDR'], array('127.0.0.1', '::1'), true) and abs($now - (int)$saved['percent']) > 2) {
 				$now	= touch_backlight_set($backlight, (int)$saved['percent']);
 			}
-			touch_respond(array('ok' => true, 'available' => true, 'percent' => max(5, $now)));
+			touch_respond(array('ok' => true, 'available' => true, 'percent' => max(5, $now), 'sleep' => touch_screen_sleep(), 'local' => $local));
+
+		case 'set_sleep':
+			$minutes	= isset($_POST['minutes']) ? (int)$_POST['minutes'] : 5;
+			if (!in_array($minutes, array(0, 1, 2, 5, 10), true)) {
+				touch_fail('not a valid time');
+			}
+			@mkdir($WORKING_DIR . '/data', 0775, true);
+			@file_put_contents($WORKING_DIR . '/data/screen.json', json_encode(array('sleep' => $minutes)), LOCK_EX);
+			touch_respond(array('ok' => true, 'sleep' => $minutes));
+
+		case 'screen_power':
+			# the box's screen off (backlight 0) or on again (the saved brightness); only for the box's own screen
+			if (!in_array($_SERVER['REMOTE_ADDR'], array('127.0.0.1', '::1'), true)) {
+				touch_respond(array('ok' => true, 'changed' => false));
+			}
+			$backlight	= touch_backlight();
+			if (!$backlight) {
+				touch_respond(array('ok' => true, 'changed' => false));
+			}
+			if (!empty($_POST['on'])) {
+				$saved		= @json_decode((string)@file_get_contents($WORKING_DIR . '/data/brightness.json'), true);
+				$percent	= is_array($saved) && isset($saved['percent']) ? (int)$saved['percent'] : 100;
+				touch_backlight_set($backlight, $percent);
+			} elseif (@file_put_contents($backlight['path'], '0') === false) {
+				shell_exec('echo 0 | sudo tee ' . escapeshellarg($backlight['path']) . ' > /dev/null 2>&1');
+			}
+			touch_respond(array('ok' => true, 'changed' => true));
 
 		case 'set_brightness':
 			$backlight	= touch_backlight();
