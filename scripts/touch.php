@@ -109,6 +109,9 @@
 		<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
 		<symbol id="i-bluetooth" viewBox="0 0 24 24"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></symbol>
 		<symbol id="i-left" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+		<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></symbol>
+		<symbol id="i-up" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+		<symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
 		<symbol id="i-top" viewBox="0 0 24 24"><path d="M5 4h14"/><path d="M12 20V9"/><path d="M6 14l6-6 6 6"/></symbol>
 		<symbol id="i-bottom" viewBox="0 0 24 24"><path d="M5 20h14"/><path d="M12 4v11"/><path d="M6 10l6 6 6-6"/></symbol>
 		<symbol id="i-right" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></symbol>
@@ -207,9 +210,18 @@
 				<div class="photo-media" id="files-drives"></div>
 				<div class="files-bar" id="files-bar">
 					<button class="btn btn-icon" id="files-up" aria-label="up"><svg><use href="#i-left"/></svg></button>
-					<span class="files-crumb" id="files-crumb"></span>
+					<span class="files-crumb" id="files-crumb"><bdi class="crumb-path" id="crumb-path"></bdi><span class="crumb-count" id="crumb-count"></span></span>
+					<button class="btn btn-icon" id="files-search" aria-label="search"><svg><use href="#i-search"/></svg></button>
 					<button class="btn btn-icon" id="files-first" aria-label="first" hidden><svg><use href="#i-top"/></svg></button>
 					<button class="btn btn-icon" id="files-last" aria-label="last" hidden><svg><use href="#i-bottom"/></svg></button>
+				</div>
+				<!-- search in the folder: jumps to the files whose name contains the text, also in a folder of thousands -->
+				<div class="files-bar files-find" id="files-find" hidden>
+					<button class="btn btn-icon" id="find-close" aria-label="close"><svg><use href="#i-close"/></svg></button>
+					<input type="search" id="find-input" autocomplete="off" spellcheck="false">
+					<span class="find-count" id="find-count"></span>
+					<button class="btn btn-icon" id="find-prev" aria-label="previous" disabled><svg><use href="#i-up"/></svg></button>
+					<button class="btn btn-icon" id="find-next" aria-label="next" disabled><svg><use href="#i-down"/></svg></button>
 				</div>
 				<!-- long-press a file or folder: selection with its actions -->
 				<div class="files-bar files-select" id="files-select" hidden>
