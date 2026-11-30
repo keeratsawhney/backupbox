@@ -2511,3 +2511,59 @@ button.wifi-row:active {
 	max-width: calc(100% - 16px);
 	text-align: center;
 }
+
+/* date and time of a new event */
+.when-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 10px;
+	margin-bottom: 8px;
+}
+
+.when-row.off .stepper {
+	opacity: .5;
+}
+
+.when-label,
+.when-label-btn {
+	flex: none;
+	min-width: 76px;
+	font-weight: 700;
+	color: var(--muted);
+}
+
+.when-label-btn {
+	min-height: 40px;
+	padding: 0 8px;
+}
+
+.stepper {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.stepper b {
+	min-width: 2.4em;
+	text-align: center;
+	font-size: 17px;
+}
+
+.step-btn {
+	width: 40px;
+	min-height: 40px;
+	padding: 0;
+	font-size: 22px;
+	font-weight: 700;
+	touch-action: manipulation;
+}
+
+.when-preview {
+	margin: 4px 0 10px;
+	text-align: center;
+	font-size: 20px;
+	font-weight: 800;
+	letter-spacing: .02em;
+	color: var(--accent);
+}

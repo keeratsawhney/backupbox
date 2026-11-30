@@ -621,6 +621,85 @@
 				finish(null);
 			};
 
+			// the date (and a time) of a new event, with + / - buttons: no keyboard needed; the answer is "2026-12-05" or
+			// "2026-12-05 1830", null for back
+			const askWhen = () => new Promise((resolve) => {
+				const now = new Date();
+				const w = { y: now.getFullYear(), m: now.getMonth(), d: now.getDate(), h: now.getHours(), min: (Math.round(now.getMinutes() / 5) * 5) % 60, time: false };
+				const pad = (n) => String(n).padStart(2, '0');
+				const monthName = (m) => new Intl.DateTimeFormat(document.documentElement.lang || undefined, { month: 'short' }).format(new Date(2000, m, 1));
+				const daysIn = (y, m) => new Date(y, m + 1, 0).getDate();
+				const stamp = () => w.y + '-' + pad(w.m + 1) + '-' + pad(w.d) + (w.time ? ' ' + pad(w.h) + pad(w.min) : '');
+
+				// a button that repeats while it is held down
+				const stepButton = (symbol, step) => {
+					const button = el('button', { class: 'btn btn-icon step-btn', type: 'button', 'aria-label': symbol, text: symbol });
+					let timer = null;
+					let repeat = null;
+					const stop = () => { clearTimeout(timer); clearInterval(repeat); timer = repeat = null; };
+					button.addEventListener('pointerdown', () => {
+						step();
+						// (never runs on once the button is gone: the sheet was closed)
+						timer = setTimeout(() => { repeat = setInterval(() => { if (!button.isConnected) stop(); else step(); }, 90); }, 420);
+					});
+					['pointerup', 'pointercancel', 'pointerleave'].forEach((type) => button.addEventListener(type, stop));
+					return button;
+				};
+				// the buttons stay where they are (a held button repeats): only the values are written again
+				const values = {};
+				const stepper = (name, change) => {
+					values[name] = el('b');
+					return el('div', { class: 'stepper' }, [stepButton('−', () => { change(-1); refresh(); }), values[name], stepButton('+', () => { change(1); refresh(); })]);
+				};
+				const clamp = () => { w.d = Math.min(w.d, daysIn(w.y, w.m)); };
+				const preview = el('p', { class: 'when-preview' });
+				const timeToggle = el('button', { class: 'btn when-label-btn', type: 'button' });
+				const timeRow = el('div', { class: 'when-row' });
+
+				const refresh = () => {
+					values.d.textContent = pad(w.d);
+					values.m.textContent = monthName(w.m);
+					values.y.textContent = String(w.y);
+					values.h.textContent = pad(w.h);
+					values.min.textContent = pad(w.min);
+					timeToggle.textContent = w.time ? T.project_time : T.project_no_time;
+					timeRow.classList.toggle('off', !w.time);
+					preview.textContent = stamp();
+				};
+
+				const render = () => {
+					show(T.project_when, pick.client);
+					const date = el('div', { class: 'when-row' }, [
+						el('span', { class: 'when-label', text: T.project_date }),
+						stepper('d', (n) => { const next = new Date(w.y, w.m, w.d + n); w.y = next.getFullYear(); w.m = next.getMonth(); w.d = next.getDate(); }),
+						stepper('m', (n) => { const total = w.y * 12 + w.m + n; w.y = Math.floor(total / 12); w.m = total % 12; clamp(); }),
+						stepper('y', (n) => { w.y += n; clamp(); }),
+					]);
+					timeToggle.onclick = () => { w.time = !w.time; refresh(); };
+					timeRow.replaceChildren(
+						timeToggle,
+						stepper('h', (n) => { w.time = true; w.h = (w.h + n + 24) % 24; }),
+						stepper('min', (n) => { w.time = true; w.min = (w.min + n * 5 + 60) % 60; }),
+					);
+					body.replaceChildren(
+						date,
+						timeRow,
+						preview,
+						el('div', { class: 'btn-row' }, [
+							sheetButton('left', T.back, '', async () => resolve(null)),
+							sheetButton('calendar', T.project_today, '', async () => {
+								const t = new Date();
+								w.y = t.getFullYear(); w.m = t.getMonth(); w.d = t.getDate();
+								refresh();
+							}),
+							sheetButton('right', T.project_next, 'btn-primary', async () => resolve(stamp())),
+						]),
+					);
+					refresh();
+				};
+				render();
+			});
+
 			async function stepClient() {
 				show(T.project_choose_client);
 				body.replaceChildren(el('p', { class: 'sheet-note', text: '…' }));
@@ -663,14 +742,20 @@
 					pick.event = name;
 					await stepCrew();
 				})));
-				// a new event: the date of today is already in the field, the name is typed after it (or the date changed)
-				const today = new Date();
-				const stamp = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+				// a new event: the date (and a time) are picked with buttons, then the name is typed (it can stay empty)
 				body.replaceChildren(
 					sheetButton('plus', T.project_new_event, 'btn-primary btn-wide', async () => {
-						const name = await confirmDialog(T.project_event_name, '', T.ok, 'btn-primary', stamp + ' ', true);
-						if (!name) return;
-						pick.event = (await api('project_create', { target: targetKind, client: pick.client, event: name }, 'POST')).event;
+						const when = await askWhen();
+						if (when === null) {
+							await stepEvent();
+							return;
+						}
+						const name = await confirmDialog(T.project_event_label, when, T.ok, 'btn-primary', '', true);
+						if (name === null) {
+							await stepEvent();
+							return;
+						}
+						pick.event = (await api('project_create', { target: targetKind, client: pick.client, event: name ? when + ' ' + name : when }, 'POST')).event;
 						await stepCrew();
 					}),
 					data.events.length ? list : el('p', { class: 'sheet-note', text: T.project_event_none }),
