@@ -2567,3 +2567,42 @@ button.wifi-row:active {
 	letter-spacing: .02em;
 	color: var(--accent);
 }
+
+/* the pencil next to the start button (another client / event / crew / card) */
+.actions .btn-icon.btn-big {
+	flex: none;
+	width: 64px;
+}
+
+.same-project {
+	text-align: left;
+	line-height: 1.25;
+}
+
+/* the start button gives way to the pencil: a long project name is cut */
+#btn-default-backup {
+	flex: 1 1 0;
+	min-width: 0;
+}
+
+#btn-default-backup .btn-text {
+	min-width: 0;
+}
+
+#btn-default-backup .btn-text small {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* a long folder (client / event / crew / card) goes on a second line */
+#flow .flow-text b {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	white-space: normal;
+	line-height: 1.2;
+}
