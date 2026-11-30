@@ -1060,9 +1060,10 @@
 		// the end of the path stays visible (the folder you are in), the drive's long name gives way; the count is never cut off
 		$('crumb-path').textContent = data.path ? label + ' / ' + data.path.split('/').join(' / ') : label;
 		$('crumb-count').textContent = data.total ? count : '';
-		// a folder of several pages: jump to the first or the last files
-		$('files-first').hidden = !(data.total > FILES_PER_PAGE);
-		$('files-last').hidden = !(data.total > FILES_PER_PAGE);
+		// jump to the first or the last files: for every folder with more than a screen of files (several pages: the
+		// first / last page is loaded, else the list is scrolled to its start / end)
+		$('files-first').hidden = !(data.total > 5);
+		$('files-last').hidden = !(data.total > 5);
 		$('files-up').disabled = !data.path;
 
 		const list = $('files-list');
@@ -2087,8 +2088,14 @@
 		});
 		$('find-next').addEventListener('click', () => goToMatch(find.pos + 1));
 		$('find-prev').addEventListener('click', () => goToMatch(find.pos - 1));
-		$('files-first').addEventListener('click', () => loadFiles(false, 'start'));
-		$('files-last').addEventListener('click', () => loadFiles(false, 'end'));
+		$('files-first').addEventListener('click', () => {
+			if (state.files.total > FILES_PER_PAGE) loadFiles(false, 'start');
+			else $('files-list').scrollTo({ top: 0, behavior: 'smooth' });
+		});
+		$('files-last').addEventListener('click', () => {
+			if (state.files.total > FILES_PER_PAGE) loadFiles(false, 'end');
+			else $('files-list').scrollTo({ top: $('files-list').scrollHeight, behavior: 'smooth' });
+		});
 		$('wifi-close').addEventListener('click', () => closeWifi());
 		$('wifi-scan').addEventListener('click', () => {
 			$('wifi-body').replaceChildren(el('p', { class: 'sheet-note', text: T.loading }));
