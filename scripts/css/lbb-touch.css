@@ -2636,3 +2636,14 @@ button.wifi-row:active {
 	color: var(--warn);
 	font-weight: 700;
 }
+
+/* the last backup is not complete: the card must not be formatted */
+.flow-row.bad .flow-mark {
+	background: var(--danger);
+	color: #fff;
+}
+
+.flow-row.bad .flow-text small {
+	color: var(--danger);
+	font-weight: 700;
+}

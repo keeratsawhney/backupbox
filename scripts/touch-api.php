@@ -110,6 +110,24 @@
 		return(touch_projects_save($data));
 	}
 
+	function touch_last_backup() {
+		# the last verified backup (backup.py writes data/backup-history.jsonl): folder, files, bytes, missing, time; null after a day
+		global $WORKING_DIR;
+		$lines	= @file($WORKING_DIR . '/data/backup-history.jsonl', FILE_IGNORE_NEW_LINES) ?: array();
+		$last	= $lines ? @json_decode(end($lines), true) : null;
+		if (!is_array($last) or time() - (int)($last['time'] ?? 0) > 86400) {
+			return(null);
+		}
+		return(array(
+			'folder'	=> (string)($last['folder'] ?? ''),
+			'files'		=> (int)($last['files'] ?? 0),
+			'ok'		=> (int)($last['ok'] ?? 0),
+			'bytes'		=> (int)($last['bytes'] ?? 0),
+			'missing'	=> (int)($last['missing'] ?? 0),
+			'time'		=> (int)$last['time'],
+		));
+	}
+
 	function touch_card_average() {
 		# the size of a card in bytes: the average of the last backups (backup.py writes data/backup-history.jsonl), or null
 		global $WORKING_DIR;
@@ -1372,6 +1390,7 @@
 				'background'	=> touch_background($constants),
 				'pairing'	=> touch_pairing($constants),
 				'last_project'	=> touch_last_project(),
+				'last_backup'	=> touch_last_backup(),
 				'transfer'	=> touch_transfer_info(),
 				'battery'	=> touch_battery(),
 				'copying'	=> $running ? touch_copying($constants) : null,
@@ -1857,7 +1876,15 @@
 						}
 					}
 				}
-				touch_respond(array('ok' => true, 'client' => $client, 'events' => array_map('strval', $names)));
+				$counts	= array();
+				foreach ($savedEvents as $eventName => $eventEntry) {
+					$total	= 0;
+					foreach (($eventEntry['crews'] ?? array()) as $crewEntry) {
+						$total	+= count($crewEntry['cards'] ?? array());
+					}
+					$counts[(string)$eventName]	= $total;
+				}
+				touch_respond(array('ok' => true, 'client' => $client, 'events' => array_map('strval', $names), 'counts' => $counts));
 			}
 
 			$saved	= isset($savedEvents[$event]['crews']) && is_array($savedEvents[$event]['crews']) ? $savedEvents[$event]['crews'] : array();

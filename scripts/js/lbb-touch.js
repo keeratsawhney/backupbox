@@ -411,6 +411,7 @@
 		}
 
 		state.lastProject = data.last_project || null;
+		state.lastBackup = data.last_backup || null;
 		renderFlow(data.flow, data.running);
 
 		// drives plugged in or removed: the possible sources and targets change (e.g. NVMe becomes available)
@@ -453,7 +454,7 @@
 		if (node.hidden) return;
 
 		// only redraw on changes, buttons must not be replaced while they are tapped
-		const signature = JSON.stringify([flow, Math.round((flow.target.free || 0) / 1e8), state.lastProject]);
+		const signature = JSON.stringify([flow, Math.round((flow.target.free || 0) / 1e8), state.lastProject, state.lastBackup]);
 		if (signature === flowSignature) return;
 		flowSignature = signature;
 
@@ -497,6 +498,15 @@
 			// step 2: the card or drive to back up
 			const sourceText = flow.sources.length ? flow.sources.map((x) => x.name + ' · ' + formatBytes(x.size)).join(', ') : T.insert_source;
 			rows.push(row(flow.sources.length > 0, flow.sources.length === 0, '2 · ' + T.drive_source, sourceText, 'usb'));
+			// the last backup: what it was and whether the card is safe to format
+			const done = state.lastBackup;
+			if (done && !flow.sources.length) {
+				const tail = done.folder.split('/').slice(-2).join(' / ');
+				const text = tail + '  ·  ' + fill(T.files_n, { n: done.ok }) + '  ·  ' + formatBytes(done.bytes);
+				const mark = row(done.missing === 0, false, T.last_backup + '  ·  ' + (done.missing ? fill(T.missing_format, { n: done.missing }) : T.all_verified + ': ' + T.safe_format), text, 'usb');
+				if (done.missing) mark.classList.add('bad');
+				rows.push(mark);
+			}
 			// where the card goes: the project of the last backup with its next card (the start button takes it)
 			if (ready && flow.sources.length && last) rows.push(row(true, false, '3 · ' + T.project_folder, [last.client, last.event, last.crew, last.next].join(' / '), 'folder'));
 		}
@@ -836,7 +846,8 @@
 					return;
 				}
 				const list = el('div', { class: 'list' });
-				data.events.forEach((name) => list.append(sheetButton('folder', name, 'btn-wide', async () => {
+				const counts = data.counts || {};
+				data.events.forEach((name) => list.append(sheetButton('folder', name + (counts[name] ? '  ·  ' + (counts[name] === 1 ? T.project_card_one : T.project_card_many).replace('{n}', String(counts[name])) : ''), 'btn-wide', async () => {
 					pick.event = name;
 					await stepCrew();
 				})));

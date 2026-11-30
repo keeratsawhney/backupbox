@@ -336,6 +336,7 @@ class reporter(object):
 
 		self.display_summary			= []
 		self.verify_lines				= []	# what lib_verify found: shown in the summary
+		self.project_html				= ''	# folder, files and size of the backup: the first lines of the mail
 
 	def new_folder(self, Folder):
 		if not Folder:
@@ -426,6 +427,7 @@ class reporter(object):
 		TargetDeviceDetails	= f"{TargetDeviceDetails}{' ' if TargetDeviceDetails and self.__TargetDeviceLbbDeviceID else ''}{self.__TargetDeviceLbbDeviceID}"
 
 		self.mail_content_HTML	= f"<h2>{self.__lan.l('box_backup_mail_summary')}:</h2>"
+		self.mail_content_HTML	+= self.project_html
 
 		self.mail_content_HTML	+= f"\n  <b>{self.__lan.l('box_backup_mail_backup_type')}:</b>"
 		self.mail_content_HTML	+= f"\n    <p style='{CSS_margins_left_1}'><b>{SourceDeviceDetails}</b> {self.__lan.l('box_backup_mail_to')} <b>{TargetDeviceDetails}</b>{TransferMode}</br> \
@@ -562,7 +564,7 @@ class reporter(object):
 		self.mail_content_PLAIN	= lib_mail.remove_HTML_tags(self.mail_content_HTML)
 
 		# mail subject
-		self.mail_subject	= 'Little Backup Box: '
+		self.mail_subject	= 'Backup Box: '
 		self.mail_subject	+= self.__lan.l('box_backup_mail_backup_complete') if BackupComplete else self.__lan.l('box_backup_mail_error')
 		self.mail_subject	+= f" {SourceDeviceDetails} -> {TargetDeviceDetails}"
 
