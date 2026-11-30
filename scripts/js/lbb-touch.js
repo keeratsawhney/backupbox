@@ -588,6 +588,164 @@
 		return (list || []).find((service) => service.id === id);
 	}
 
+	// ---------- date and time picker (new event, clock) ----------
+	// day, month and year (and a time) with - / + buttons: a button held down repeats, days roll over into the next month,
+	// months into the next year. Answer: {y, m, d, h, min, withTime, stamp} or null for back.
+	function dateTimePicker(options) {
+		return new Promise((resolve) => {
+			const body = $('sheet-body');
+			$('sheet-title').textContent = options.title;
+			$('sheet-sub').textContent = options.sub || '';
+			if ($('drive-sheet').hidden) {
+				$('drive-sheet').hidden = false;
+				openOverlay(sheetBack);
+			}
+			const start = options.initial || new Date();
+			const w = { y: start.getFullYear(), m: start.getMonth(), d: start.getDate(), h: start.getHours(), min: (Math.round(start.getMinutes() / 5) * 5) % 60, time: !options.optionalTime };
+			const pad = (n) => String(n).padStart(2, '0');
+			const monthName = (m) => new Intl.DateTimeFormat(document.documentElement.lang || undefined, { month: 'short' }).format(new Date(2000, m, 1));
+			const daysIn = (y, m) => new Date(y, m + 1, 0).getDate();
+			// the stamp (the folder name) has 24 hours, so that the folders sort by time; the picker shows 12 hours
+			const stamp = () => w.y + '-' + pad(w.m + 1) + '-' + pad(w.d) + (w.time ? ' ' + pad(w.h) + pad(w.min) : '');
+			const hour12 = () => w.h % 12 || 12;
+			const period = () => (w.h < 12 ? 'AM' : 'PM');
+
+			// a button that repeats while it is held down
+			const stepButton = (symbol, step) => {
+				const button = el('button', { class: 'btn btn-icon step-btn', type: 'button', 'aria-label': symbol, text: symbol });
+				let timer = null;
+				let repeat = null;
+				const stop = () => { clearTimeout(timer); clearInterval(repeat); timer = repeat = null; };
+				button.addEventListener('pointerdown', () => {
+					step();
+					// (never runs on once the button is gone: the sheet was closed)
+					timer = setTimeout(() => { repeat = setInterval(() => { if (!button.isConnected) stop(); else step(); }, 90); }, 420);
+				});
+				['pointerup', 'pointercancel', 'pointerleave'].forEach((type) => button.addEventListener(type, stop));
+				return button;
+			};
+			// the buttons stay where they are (a held button repeats): only the values are written again
+			const values = {};
+			const stepper = (name, change) => {
+				values[name] = el('b');
+				return el('div', { class: 'stepper' }, [stepButton('−', () => { change(-1); refresh(); }), values[name], stepButton('+', () => { change(1); refresh(); })]);
+			};
+			const clamp = () => { w.d = Math.min(w.d, daysIn(w.y, w.m)); };
+			const preview = el('p', { class: 'when-preview' });
+			const folderName = el('p', { class: 'sheet-note when-folder' });
+			const note = el('p', { class: 'sheet-note warn', hidden: true });
+			const periodButton = el('button', { class: 'btn when-period', type: 'button' });
+			const timeToggle = el('button', { class: 'btn when-label-btn', type: 'button' });
+			const timeRow = el('div', { class: 'when-row' });
+
+			const refresh = () => {
+				values.d.textContent = pad(w.d);
+				values.m.textContent = monthName(w.m);
+				values.y.textContent = String(w.y);
+				values.h.textContent = String(hour12());
+				values.min.textContent = pad(w.min);
+				periodButton.textContent = period();
+				timeToggle.textContent = w.time ? T.project_time : T.project_no_time;
+				timeRow.classList.toggle('off', !w.time);
+				preview.textContent = w.d + ' ' + monthName(w.m) + ' ' + w.y + (w.time ? '  ·  ' + hour12() + ':' + pad(w.min) + ' ' + period() : '');
+				folderName.textContent = options.optionalTime ? T.project_folder + ': ' + stamp() : '';
+			};
+
+			const date = el('div', { class: 'when-row' }, [
+				el('span', { class: 'when-label', text: T.project_date }),
+				stepper('d', (n) => { const next = new Date(w.y, w.m, w.d + n); w.y = next.getFullYear(); w.m = next.getMonth(); w.d = next.getDate(); }),
+				stepper('m', (n) => { const total = w.y * 12 + w.m + n; w.y = Math.floor(total / 12); w.m = total % 12; clamp(); }),
+				stepper('y', (n) => { w.y += n; clamp(); }),
+			]);
+			if (options.optionalTime) {
+				timeToggle.onclick = () => { w.time = !w.time; refresh(); };
+			} else {
+				timeToggle.textContent = T.project_time;
+				timeToggle.disabled = true;
+			}
+			// AM / PM: the other half of the day, the same hour
+			periodButton.onclick = () => { w.time = true; w.h = (w.h + 12) % 24; refresh(); };
+			timeRow.replaceChildren(
+				timeToggle,
+				stepper('h', (n) => { w.time = true; w.h = (w.h + n + 24) % 24; }),
+				stepper('min', (n) => { w.time = true; w.min = (w.min + n * (options.optionalTime ? 5 : 1) + 60) % 60; }),
+				periodButton,
+			);
+			body.replaceChildren(
+				date,
+				timeRow,
+				preview,
+				folderName,
+				note,
+				el('div', { class: 'btn-row' }, [
+					sheetButton('left', T.back, '', async () => resolve(null)),
+					sheetButton('calendar', T.project_today, '', async () => {
+						const t = new Date();
+						w.y = t.getFullYear(); w.m = t.getMonth(); w.d = t.getDate();
+						refresh();
+					}),
+					sheetButton('right', options.nextLabel, 'btn-primary', async () => resolve({ y: w.y, m: w.m, d: w.d, h: w.h, min: w.min, withTime: w.time, stamp: stamp() })),
+				]),
+			);
+			refresh();
+			// a clock that may be wrong makes the date wrong: said where the date is picked
+			if (options.clockNote) {
+				api('clock').then((data) => {
+					if (data.clock && !data.clock.synced) {
+						note.textContent = T.clock_warning.replace('{time}', new Date(data.clock.time * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short', hour12: true }));
+						note.hidden = false;
+					}
+				}).catch(() => {});
+			}
+		});
+	}
+
+	// ---------- clock ----------
+
+	async function openClock() {
+		$('sheet-title').textContent = T.clock;
+		$('sheet-sub').textContent = '';
+		const body = $('sheet-body');
+		body.replaceChildren(el('p', { class: 'sheet-note', text: T.loading }));
+		if ($('drive-sheet').hidden) {
+			$('drive-sheet').hidden = false;
+			openOverlay(sheetBack);
+		}
+		let clock;
+		try {
+			clock = (await api('clock')).clock;
+		} catch (e) {
+			body.replaceChildren(el('p', { class: 'sheet-note warn', text: e.message }));
+			return;
+		}
+		const close = () => sheetButton('check', T.close, '', async () => closeDriveSheet());
+		const set = async (params) => {
+			const result = await api('set_time', params, 'POST');
+			toast(T.clock_done);
+			clock = result.clock;
+			await openClock();
+		};
+		const show = [
+			el('p', { class: 'when-preview', text: new Date(clock.time * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short', hour12: true }) }),
+			el('p', { class: 'sheet-note ' + (clock.synced ? 'ok' : 'warn'), text: clock.synced ? T.clock_synced : T.clock_not_synced }),
+			el('p', { class: 'sheet-note', text: T.clock_tz + ': ' + clock.tz + (clock.rtc ? '' : '  ·  ' + T.clock_battery) }),
+		];
+		const buttons = [];
+		if (!clock.local) {
+			// a phone / the app: its own clock is the right one
+			buttons.push(sheetButton('check', T.clock_use_device, 'btn-primary btn-wide', async () => set({ epoch: Math.floor(Date.now() / 1000), tz: Intl.DateTimeFormat().resolvedOptions().timeZone || '' })));
+		}
+		buttons.push(sheetButton('calendar', T.clock_set, clock.local ? 'btn-primary btn-wide' : 'btn-wide', async () => {
+			const picked = await dateTimePicker({ title: T.clock_set, sub: clock.tz, optionalTime: false, nextLabel: T.ok, initial: new Date(clock.time * 1000) });
+			if (picked === null) {
+				await openClock();
+				return;
+			}
+			await set({ year: picked.y, month: picked.m + 1, day: picked.d, hour: picked.h, minute: picked.min });
+		}));
+		body.replaceChildren(...show, ...buttons, close());
+	}
+
 	// ---------- project: client / event / crew / card ----------
 	// A backup goes to <client>/<event>/<crew>/<card> on the backup drive. The sheet offers the saved ones or a new name
 	// (typed with the on-screen keyboard); the answer is {client, event, crew, card}, {} for "without" or null when closed.
@@ -631,84 +789,12 @@
 				finish(null);
 			};
 
-			// the date (and a time) of a new event, with + / - buttons: no keyboard needed; the answer is "2026-12-05" or
-			// "2026-12-05 1830", null for back
-			const askWhen = () => new Promise((resolve) => {
-				const now = new Date();
-				const w = { y: now.getFullYear(), m: now.getMonth(), d: now.getDate(), h: now.getHours(), min: (Math.round(now.getMinutes() / 5) * 5) % 60, time: false };
-				const pad = (n) => String(n).padStart(2, '0');
-				const monthName = (m) => new Intl.DateTimeFormat(document.documentElement.lang || undefined, { month: 'short' }).format(new Date(2000, m, 1));
-				const daysIn = (y, m) => new Date(y, m + 1, 0).getDate();
-				const stamp = () => w.y + '-' + pad(w.m + 1) + '-' + pad(w.d) + (w.time ? ' ' + pad(w.h) + pad(w.min) : '');
-
-				// a button that repeats while it is held down
-				const stepButton = (symbol, step) => {
-					const button = el('button', { class: 'btn btn-icon step-btn', type: 'button', 'aria-label': symbol, text: symbol });
-					let timer = null;
-					let repeat = null;
-					const stop = () => { clearTimeout(timer); clearInterval(repeat); timer = repeat = null; };
-					button.addEventListener('pointerdown', () => {
-						step();
-						// (never runs on once the button is gone: the sheet was closed)
-						timer = setTimeout(() => { repeat = setInterval(() => { if (!button.isConnected) stop(); else step(); }, 90); }, 420);
-					});
-					['pointerup', 'pointercancel', 'pointerleave'].forEach((type) => button.addEventListener(type, stop));
-					return button;
-				};
-				// the buttons stay where they are (a held button repeats): only the values are written again
-				const values = {};
-				const stepper = (name, change) => {
-					values[name] = el('b');
-					return el('div', { class: 'stepper' }, [stepButton('−', () => { change(-1); refresh(); }), values[name], stepButton('+', () => { change(1); refresh(); })]);
-				};
-				const clamp = () => { w.d = Math.min(w.d, daysIn(w.y, w.m)); };
-				const preview = el('p', { class: 'when-preview' });
-				const timeToggle = el('button', { class: 'btn when-label-btn', type: 'button' });
-				const timeRow = el('div', { class: 'when-row' });
-
-				const refresh = () => {
-					values.d.textContent = pad(w.d);
-					values.m.textContent = monthName(w.m);
-					values.y.textContent = String(w.y);
-					values.h.textContent = pad(w.h);
-					values.min.textContent = pad(w.min);
-					timeToggle.textContent = w.time ? T.project_time : T.project_no_time;
-					timeRow.classList.toggle('off', !w.time);
-					preview.textContent = stamp();
-				};
-
-				const render = () => {
-					show(T.project_when, pick.client);
-					const date = el('div', { class: 'when-row' }, [
-						el('span', { class: 'when-label', text: T.project_date }),
-						stepper('d', (n) => { const next = new Date(w.y, w.m, w.d + n); w.y = next.getFullYear(); w.m = next.getMonth(); w.d = next.getDate(); }),
-						stepper('m', (n) => { const total = w.y * 12 + w.m + n; w.y = Math.floor(total / 12); w.m = total % 12; clamp(); }),
-						stepper('y', (n) => { w.y += n; clamp(); }),
-					]);
-					timeToggle.onclick = () => { w.time = !w.time; refresh(); };
-					timeRow.replaceChildren(
-						timeToggle,
-						stepper('h', (n) => { w.time = true; w.h = (w.h + n + 24) % 24; }),
-						stepper('min', (n) => { w.time = true; w.min = (w.min + n * 5 + 60) % 60; }),
-					);
-					body.replaceChildren(
-						date,
-						timeRow,
-						preview,
-						el('div', { class: 'btn-row' }, [
-							sheetButton('left', T.back, '', async () => resolve(null)),
-							sheetButton('calendar', T.project_today, '', async () => {
-								const t = new Date();
-								w.y = t.getFullYear(); w.m = t.getMonth(); w.d = t.getDate();
-								refresh();
-							}),
-							sheetButton('right', T.project_next, 'btn-primary', async () => resolve(stamp())),
-						]),
-					);
-					refresh();
-				};
-				render();
-			});
+			// the date (and a time) of a new event: the picker below; null for back
+			const askWhen = async () => {
+				const result = await dateTimePicker({ title: T.project_when, sub: pick.client, optionalTime: true, nextLabel: T.project_next, clockNote: true });
+				if (result === null) return null;
+				return result.stamp;
+			};
 
 			async function stepClient() {
 				show(T.project_choose_client);
@@ -1634,6 +1720,7 @@
 		}
 		add(T.temperature, data.temp !== null ? data.temp + ' °C' : '–');
 		add(T.uptime, formatUptime(data.uptime));
+		if (data.clock) add(T.clock, new Date(data.clock.time * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short', hour12: true }) + (data.clock.synced ? '' : '  ⚠'));
 		if (data.mem_total) add(T.memory, formatBytes(data.mem_total - data.mem_avail) + ' / ' + formatBytes(data.mem_total));
 		if (data.model) add(T.model, data.model);
 		if (data.version) add(T.system_version, data.version);
@@ -2131,6 +2218,7 @@
 		$('bg-pill').title = T.background_note;
 		$('classic-label').textContent = T.classic_ui;
 		$('update-label').textContent = T.update;
+		$('clock-label').textContent = T.clock;
 		$('wifi-label').textContent = T.wifi;
 		$('wifi-title').textContent = T.wifi;
 		$('wifi-close').setAttribute('aria-label', T.close);
@@ -2171,6 +2259,7 @@
 		$('sheet-close').addEventListener('click', () => closeDriveSheet());
 		$('btn-wifi').addEventListener('click', openWifi);
 		$('btn-update').addEventListener('click', openUpdate);
+		$('btn-clock').addEventListener('click', openClock);
 		$('files-search').addEventListener('click', openFind);
 		$('find-close').addEventListener('click', closeFind);
 		['input', 'change'].forEach((type) => $('find-input').addEventListener(type, () => {
