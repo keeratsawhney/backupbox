@@ -232,6 +232,12 @@ the box is `10.42.0.1` and the computer gets an address by itself):
 - The Wi-Fi password and the box's commands over Bluetooth need pairing with the code on the box's display.
 - The installer no longer prints the box's TLS private key.
 
+## Clock
+
+The Pi has no clock of its own without a network: after a power loss it starts with the time it was switched off. The date of an event folder comes from it, so **System › Settings › Clock** shows whether the clock is synchronized with the internet and sets it (on the box's screen, or *Use this device's time* from a phone or the app).
+
+A **Raspberry Pi 5** can keep the time with a **clock battery** (the RTC battery connector next to the power button). Use a **rechargeable** cell made for it (the official Raspberry Pi RTC battery, ML2032) and add `dtparam=rtc_bbat_vchg=3000000` to `/boot/firmware/config.txt` to charge it: the box then keeps the right time without a network. Do not charge a normal (non-rechargeable) CR2032.
+
 ## Battery monitor (INA231)
 
 An **INA231** current / power module (I2C; an INA226, INA230 or INA219 works as well, the chip is recognised by itself) shows the charge of a battery pack: a pill in the top bar of the touch UI, the System tab and the title bar of the OLED. `./install-touch-ui.sh` sets it up (I2C on, a restart once); without a module nothing shows.
