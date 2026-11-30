@@ -6,6 +6,9 @@ Every entry is a merged pull request; the pull request has the full description.
 ## 2026-10-25
 
 ### Android app, Bluetooth, OLED
+- **#125 Space left in cards and the health of the drives**
+  - **Cards left:** the home screen says how many cards still fit on the backup drive (*320 GB free · about 9 cards left*), worked out from the size of the last backups. `backup.py` records the size of every verified backup in `data/backup-history.jsonl` (the verification now counts the bytes).
+  - **Drive health:** *System › Drives* shows under every drive of 100 GB or more its health from the SMART data (`smartmontools`, installed by the update): *OK / Check the drive*, the wear (`86% used`) and the temperature. *Check the drive* shows at 80 % wear, a spare below 10 %, a SMART warning or 70 °C. Cached for 5 minutes.
 - **#123 12-hour time and a clock that can be set**
   - **12-hour picker:** the time of a new event is picked in 12 hours (1 – 12 with an **AM / PM** button); the folder keeps 24-hour time (`2026-12-05 1830`) so that the folders sort by time, shown under the date.
   - **Clock:** *System › Settings › Clock* shows the box's time, its time zone and whether it is synchronized with the internet, and sets it: on the box's screen with the same date / time picker, on a **phone or the app** with *Use this device's time* (also the time zone). The time is written to the clock battery (RTC) when there is one. The Status part shows the clock too (⚠ when it is not synchronized), and the new-event picker warns when the box's clock may be wrong, because the date of an event comes from it.

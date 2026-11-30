@@ -110,6 +110,60 @@
 		return(touch_projects_save($data));
 	}
 
+	function touch_card_average() {
+		# the size of a card in bytes: the average of the last backups (backup.py writes data/backup-history.jsonl), or null
+		global $WORKING_DIR;
+		$lines	= @file($WORKING_DIR . '/data/backup-history.jsonl', FILE_IGNORE_NEW_LINES) ?: array();
+		$sizes	= array();
+		foreach (array_slice($lines, -10) as $line) {
+			$entry	= @json_decode($line, true);
+			if (is_array($entry) and (int)($entry['bytes'] ?? 0) > 1000000) {
+				$sizes[]	= (int)$entry['bytes'];
+			}
+		}
+		return($sizes ? (int)(array_sum($sizes) / count($sizes)) : null);
+	}
+
+	function touch_cards_left($free) {
+		$average	= touch_card_average();
+		return($average && $free ? (int)floor($free * 0.97 / $average) : null);
+	}
+
+	function touch_drive_health($disk) {
+		# health of a drive from its SMART data (smartctl, package smartmontools): temperature, wear, warnings; cached 5 minutes
+		global $WORKING_DIR;
+		if (!preg_match('~^/dev/(sd[a-z]+|nvme\d+n\d+)$~', $disk) or !is_executable('/usr/sbin/smartctl')) {
+			return(array('available' => false));
+		}
+		$cache	= $WORKING_DIR . '/tmp/health-' . md5($disk) . '.json';
+		$saved	= @json_decode((string)@file_get_contents($cache), true);
+		if (is_array($saved) and time() - (int)($saved['time'] ?? 0) < 300) {
+			return($saved);
+		}
+		$data	= @json_decode((string)shell_exec('timeout 10 sudo -n /usr/sbin/smartctl -j -a ' . escapeshellarg($disk) . ' 2>/dev/null'), true);
+		$result	= array('available' => false, 'time' => time());
+		if (is_array($data) and (isset($data['smart_status']) or isset($data['nvme_smart_health_information_log']))) {
+			$nvme		= $data['nvme_smart_health_information_log'] ?? array();
+			$temp		= $data['temperature']['current'] ?? ($nvme['temperature'] ?? null);
+			$used		= $nvme['percentage_used'] ?? null;
+			$spare		= $nvme['available_spare'] ?? null;
+			$critical	= (int)($nvme['critical_warning'] ?? 0);
+			$passed		= $data['smart_status']['passed'] ?? true;
+			$result		= array(
+				'available'	=> true,
+				'time'		=> time(),
+				'passed'	=> (bool)$passed,
+				'temp'		=> $temp === null ? null : (int)$temp,
+				'used'		=> $used === null ? null : (int)$used,
+				'spare'		=> $spare === null ? null : (int)$spare,
+				'hours'		=> isset($data['power_on_time']['hours']) ? (int)$data['power_on_time']['hours'] : null,
+				'warn'		=> !$passed or $critical !== 0 or ($used !== null and $used >= 80) or ($spare !== null and $spare < 10) or ($temp !== null and $temp >= 70),
+			);
+		}
+		@file_put_contents($cache, json_encode($result));
+		return($result);
+	}
+
 	function touch_clock() {
 		# the box's clock: the time, the time zone, whether it is synchronized with the internet, a clock battery (RTC)
 		$show	= array();
@@ -625,6 +679,7 @@
 					'id'	=> $id,
 					'name'	=> $drive ? $drive['name'] : $mounted[$id]['name'],
 					'free'	=> $mounted[$id]['free'],
+					'cards_left'	=> touch_cards_left($mounted[$id]['free']),
 					'total'	=> $mounted[$id]['total'],
 					'disk'	=> $drive ? $drive['disk'] : '',
 					'path'	=> $drive ? $drive['path'] : $mounted[$id]['device'],
@@ -1231,6 +1286,16 @@
 			@mkdir($WORKING_DIR . '/data', 0775, true);
 			@file_put_contents($WORKING_DIR . '/data/brightness.json', json_encode(array('percent' => $percent)), LOCK_EX);
 			touch_respond(array('ok' => true, 'percent' => $percent));
+
+		case 'drive_health':
+			# System tab, Drives: the health of one drive (SMART)
+			$path	= isset($_GET['path']) ? (string)$_GET['path'] : '';
+			foreach (touch_attached_drives() as $drive) {
+				if ($drive['path'] === $path) {
+					touch_respond(array('ok' => true, 'health' => touch_drive_health($drive['disk'])));
+				}
+			}
+			touch_respond(array('ok' => true, 'health' => array('available' => false)));
 
 		case 'clock':
 			touch_respond(array('ok' => true, 'clock' => touch_clock()));

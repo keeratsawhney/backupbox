@@ -483,7 +483,7 @@
 			}
 		} else {
 			const ready = target.state === 'ready';
-			const text = target.name + ' · ' + (ready ? formatBytes(target.free) + ' ' + T.free : T.mounting);
+			const text = target.name + ' · ' + (ready ? formatBytes(target.free) + ' ' + T.free + (target.cards_left ? '  ·  ' + fill(T.cards_left, { n: target.cards_left }) : '') : T.mounting);
 			const targetRow = row(ready, !ready, '1 · ' + T.drive_backup, text, target.id.split('_')[0]);
 			const change = el('button', { class: 'btn flow-change', text: T.change });
 			change.addEventListener('click', () => busy(change, async () => {
@@ -1933,6 +1933,18 @@
 			]);
 			row.addEventListener('click', () => openDriveSheet(drive));
 			list.append(row);
+			// the health of a drive that is not a card (SMART: wear, temperature), written under its name when it is known
+			if (drive.size >= 100e9) {
+				api('drive_health', { path: drive.path }).then((result) => {
+					const h = result.health;
+					if (!h || !h.available) return;
+					const parts = [h.warn ? T.health_warn : T.health_ok];
+					if (h.used !== null && h.used !== undefined) parts.push(fill(T.health_used, { n: h.used }));
+					if (h.temp !== null && h.temp !== undefined) parts.push(h.temp + ' °C');
+					const line = el('small', { class: 'drive-health' + (h.warn ? ' warn' : ''), text: T.health + ': ' + parts.join('  ·  ') });
+					row.querySelector('.row-label').append(line);
+				}).catch(() => {});
+			}
 		});
 		// a task started earlier (check, repair, format) is shown again
 		if (data.task && data.task.running && $('drive-sheet').hidden) {

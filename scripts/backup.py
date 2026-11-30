@@ -257,7 +257,7 @@ class backup(object):
 			):
 				return()
 
-			Totals	= {'files': 0, 'ok': 0, 'missing_count': 0, 'different_count': 0, 'empty_count': 0, 'unreadable_count': 0, 'missing': [], 'different': [], 'empty': [], 'unreadable': []}
+			Totals	= {'files': 0, 'ok': 0, 'bytes': 0, 'missing_count': 0, 'different_count': 0, 'empty_count': 0, 'unreadable_count': 0, 'missing': [], 'different': [], 'empty': [], 'unreadable': []}
 			for SubPathAtSource in self.SourceDevice.SubPathsAtSource:
 				SubPath	= SubPathAtSource.strip('/')
 				Target	= os.path.join(self.TargetDevice.MountPoint, self.TargetDevice.CloudBaseDir, self.SourceDevice.SubPathAtTarget)
@@ -269,6 +269,21 @@ class backup(object):
 			Totals['target']	= os.path.join(self.TargetDevice.MountPoint, self.TargetDevice.CloudBaseDir, self.SourceDevice.SubPathAtTarget)
 			Totals['time']		= int(time.time())
 			lib_verify.save(Totals, os.path.join(self.__WORKING_DIR, 'tmp', 'verify-last.json'))
+
+			# the size of this backup: the touch UI works out how many cards still fit on the drive from the last ones
+			try:
+				HistoryFile	= os.path.join(self.__WORKING_DIR, 'data', 'backup-history.jsonl')
+				os.makedirs(os.path.dirname(HistoryFile), exist_ok=True)
+				with open(HistoryFile, 'a') as f:
+					f.write(json.dumps({'time': Totals['time'], 'folder': self.SourceDevice.SubPathAtTarget, 'files': Totals['files'], 'ok': Totals['ok'], 'bytes': Totals['bytes'], 'missing': Totals['missing_count'] + Totals['different_count']}) + '\n')
+				with open(HistoryFile) as f:
+					Lines	= f.readlines()
+				if len(Lines) > 300:
+					with open(HistoryFile, 'w') as f:
+						f.writelines(Lines[-200:])
+				os.chmod(HistoryFile, 0o644)
+			except Exception as e:
+				self.__log.message(f"backup history: {e}")
 
 			Missing	= Totals['missing_count'] + Totals['different_count']
 			Lines	= []
