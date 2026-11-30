@@ -103,7 +103,27 @@
 			$entry['events'][$event]	= $eventEntry;
 		}
 		$data['clients'][$client]	= $entry;
+		if ($card !== null and $crew !== null and $event !== null) {
+			global $WORKING_DIR;
+			@file_put_contents($WORKING_DIR . '/data/last-project.json', json_encode(array('client' => $client, 'event' => $event, 'crew' => $crew, 'card' => $card, 'time' => time()), JSON_UNESCAPED_UNICODE), LOCK_EX);
+		}
 		return(touch_projects_save($data));
+	}
+
+	function touch_last_project() {
+		# the project of the last backup and the card that comes next (Card 3 -> Card 4), or null
+		global $WORKING_DIR;
+		$last	= @json_decode((string)@file_get_contents($WORKING_DIR . '/data/last-project.json'), true);
+		if (!is_array($last)) {
+			return(null);
+		}
+		foreach (array('client', 'event', 'crew', 'card') as $part) {
+			if (!isset($last[$part]) or !is_string($last[$part]) or $last[$part] === '') {
+				return(null);
+			}
+		}
+		$next	= preg_match('/^(.*?)(\d+)\s*$/u', $last['card'], $match) ? $match[1] . ((int)$match[2] + 1) : $last['card'];
+		return(array('client' => $last['client'], 'event' => $last['event'], 'crew' => $last['crew'], 'card' => $last['card'], 'next' => $next));
 	}
 
 	function touch_projects_root($constants, $target) {
@@ -1239,6 +1259,7 @@
 				'power'		=> touch_power($constants),
 				'background'	=> touch_background($constants),
 				'pairing'	=> touch_pairing($constants),
+				'last_project'	=> touch_last_project(),
 				'transfer'	=> touch_transfer_info(),
 				'battery'	=> touch_battery(),
 				'copying'	=> $running ? touch_copying($constants) : null,
@@ -1709,7 +1730,7 @@
 						}
 					}
 				}
-				touch_respond(array('ok' => true, 'clients' => array_map('strval', $names)));
+				touch_respond(array('ok' => true, 'clients' => array_map('strval', $names), 'last' => touch_last_project()));
 			}
 
 			$savedEvents	= isset($data['clients'][$client]['events']) && is_array($data['clients'][$client]['events']) ? $data['clients'][$client]['events'] : array();
