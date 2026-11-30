@@ -20,7 +20,8 @@
 # is never overwritten (its older version goes to _replaced/<date> next to it). Afterwards every file is
 # looked up in the destination (lib_verify).
 #
-# usage (as root): lib_copy.py [--remount <mount point>] [--progress <file>] <destination folder> <source> [<source> ...]
+# usage (as root): lib_copy.py [--remount <mount point>] [--subpath <folders>] [--progress <file>] <destination folder> <source> [<source> ...]
+#   --subpath: folders below the destination (Client/Event/Crew) that are made after the drive is writable: the second copy
 #   --remount: the drive is mounted read only (opened in the Files tab): writable for the copy, read only again after it
 
 import os
@@ -104,10 +105,12 @@ def verify_one(Source, Destination):
 	return(Same, f"{Name}: verified" if Same else f"{Name}: NOT in the destination")
 
 def main(Arguments):
-	Remount, ProgressFile	= None, None
-	while Arguments and Arguments[0] in ['--remount', '--progress']:
+	Remount, ProgressFile, SubPath	= None, None, ''
+	while Arguments and Arguments[0] in ['--remount', '--progress', '--subpath']:
 		if Arguments[0] == '--remount':
 			Remount	= Arguments[1]
+		elif Arguments[0] == '--subpath':
+			SubPath	= Arguments[1]
 		else:
 			ProgressFile	= Arguments[1]
 		Arguments	= Arguments[2:]
@@ -141,6 +144,19 @@ def main(Arguments):
 	if Remount:
 		for Options in ['remount,rw', 'remount,bind,rw']:
 			subprocess.run(['mount', '-o', Options, Remount], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+	# the folders of the second copy: made now, the drive is writable
+	if SubPath:
+		Parts	= [Part for Part in SubPath.replace('\\', '/').split('/') if Part]
+		if not Parts or any(Part in ('.', '..') for Part in Parts):
+			print(f'Not a valid folder: {SubPath}')
+			return(2)
+		Destination	= os.path.join(Destination, *Parts)
+		try:
+			os.makedirs(Destination, exist_ok=True)
+		except OSError as e:
+			print(f'The folder could not be made: {e}')
+			return(2)
 
 	Code	= 0
 	try:

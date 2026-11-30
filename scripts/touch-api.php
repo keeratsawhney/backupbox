@@ -110,6 +110,60 @@
 		return(touch_projects_save($data));
 	}
 
+	# ---------- second copy: the backup is copied to another drive and checked ----------
+
+	function touch_mirror_config() {
+		global $WORKING_DIR;
+		$config	= @json_decode((string)@file_get_contents($WORKING_DIR . '/data/mirror.json'), true);
+		return(is_array($config) ? array('id' => (string)($config['id'] ?? ''), 'name' => (string)($config['name'] ?? ''), 'auto' => !empty($config['auto'])) : array('id' => '', 'name' => '', 'auto' => false));
+	}
+
+	function touch_mirror_candidates($constants) {
+		# the attached drives that can take a second copy: not the backup drive, not a card that is being backed up
+		$choice		= touch_target_choice($constants);
+		$drives		= array();
+		foreach (touch_attached_drives() as $drive) {
+			if (!touch_drive_openable($constants, $drive) and touch_drive_role($constants, $drive) !== 'browse') {
+				continue;
+			}
+			if ($choice and $choice['id'] === ($drive['uuid'] ?: $drive['path'])) {
+				continue;
+			}
+			$drives[]	= $drive;
+		}
+		return($drives);
+	}
+
+	function touch_mirror_drive($constants) {
+		$config	= touch_mirror_config();
+		if ($config['id'] === '') {
+			return(null);
+		}
+		foreach (touch_mirror_candidates($constants) as $drive) {
+			if (($drive['uuid'] ?: $drive['path']) === $config['id']) {
+				return($drive);
+			}
+		}
+		return(null);
+	}
+
+	function touch_mirror_state($constants, $folder) {
+		# of the last backup's second copy: none / running / done / failed
+		global $WORKING_DIR;
+		$pending	= @json_decode((string)@file_get_contents($WORKING_DIR . '/data/mirror-pending.json'), true);
+		if (!is_array($pending) or ($pending['folder'] ?? '') !== $folder) {
+			return('none');
+		}
+		$task	= touch_disk_task_status($constants);
+		if (!$task or (int)$task['started'] < (int)$pending['started'] - 2) {
+			return('none');
+		}
+		if ($task['running']) {
+			return('running');
+		}
+		return($task['exit'] === 0 ? 'done' : 'failed');
+	}
+
 	function touch_last_backup() {
 		# the last verified backup (backup.py writes data/backup-history.jsonl): folder, files, bytes, missing, time; null after a day
 		global $WORKING_DIR;
@@ -118,7 +172,11 @@
 		if (!is_array($last) or time() - (int)($last['time'] ?? 0) > 86400) {
 			return(null);
 		}
+		global $constants;
+		$where	= @json_decode((string)@file_get_contents($WORKING_DIR . '/data/last-backup.json'), true);
 		return(array(
+			'medium'	=> is_array($where) ? (string)($where['medium'] ?? '') : '',
+			'mirror'	=> touch_mirror_state($constants, (string)($last['folder'] ?? '')),
 			'folder'	=> (string)($last['folder'] ?? ''),
 			'files'		=> (int)($last['files'] ?? 0),
 			'ok'		=> (int)($last['ok'] ?? 0),
@@ -1305,6 +1363,71 @@
 			@file_put_contents($WORKING_DIR . '/data/brightness.json', json_encode(array('percent' => $percent)), LOCK_EX);
 			touch_respond(array('ok' => true, 'percent' => $percent));
 
+		case 'mirror':
+			# Settings: the drive for the second copy
+			$config		= touch_mirror_config();
+			$candidates	= array();
+			foreach (touch_mirror_candidates($constants) as $drive) {
+				$candidates[]	= array('id' => $drive['uuid'] ?: $drive['path'], 'path' => $drive['path'], 'name' => $drive['name'], 'size' => $drive['size']);
+			}
+			$drive	= touch_mirror_drive($constants);
+			touch_respond(array('ok' => true, 'config' => $config, 'ready' => $drive !== null, 'candidates' => $candidates, 'last' => touch_last_backup()));
+
+		case 'mirror_set':
+			$id		= isset($_POST['id']) ? (string)$_POST['id'] : '';
+			$name	= '';
+			if ($id !== '') {
+				$found	= false;
+				foreach (touch_mirror_candidates($constants) as $drive) {
+					if (($drive['uuid'] ?: $drive['path']) === $id) {
+						$found	= true;
+						$name	= $drive['name'];
+					}
+				}
+				if (!$found) {
+					touch_fail(touch_text(L::touch_mount_failed));
+				}
+			}
+			@mkdir($WORKING_DIR . '/data', 0775, true);
+			@file_put_contents($WORKING_DIR . '/data/mirror.json', json_encode(array('id' => $id, 'name' => $name, 'auto' => $id !== '' && !empty($_POST['auto']))), LOCK_EX);
+			touch_respond(array('ok' => true));
+
+		case 'mirror_start':
+			# the last backup (client / event / crew / card) is copied to the second drive and checked, as a disk task
+			if (touch_backup_running() or touch_disk_task_running($constants) or is_file($constants['const_CMD_RUNNER_LOCKFILE'])) {
+				touch_fail(touch_text(L::touch_running));
+			}
+			$last	= touch_last_backup();
+			if (!$last or $last['folder'] === '' or $last['medium'] === '') {
+				touch_fail('no backup to copy');
+			}
+			$drive	= touch_mirror_drive($constants);
+			if (!$drive) {
+				touch_fail(touch_text(L::touch_mirror_none));
+			}
+			$sroot	= touch_medium_path($constants, $last['medium']);
+			$sroot	= $sroot === false ? false : realpath($sroot);
+			$source	= $sroot === false ? false : touch_file_target($sroot, $last['folder']);
+			if ($source === false or !is_dir($source)) {
+				touch_fail('the backup folder is not there');
+			}
+			# the second drive: read only mounted by the box (like the Files tab opens a drive), made writable for the copy
+			$key	= touch_browse_key($drive);
+			if (touch_medium_path($constants, $key) === false) {
+				touch_browse_mount($constants, $drive);
+			}
+			$droot	= touch_medium_path($constants, $key);
+			if ($droot === false) {
+				touch_fail(touch_text(L::touch_mount_failed));
+			}
+			$droot	= realpath($droot);
+			$parent	= trim(dirname($last['folder']), './');
+			@unlink(touch_task_progress_file($constants));
+			$command	= 'python3 ' . escapeshellarg($WORKING_DIR . '/lib_copy.py') . ' --remount ' . escapeshellarg($droot) . ($parent !== '' ? ' --subpath ' . escapeshellarg($parent) : '') . ' --progress ' . escapeshellarg(touch_task_progress_file($constants)) . ' ' . escapeshellarg($droot) . ' ' . escapeshellarg($source);
+			touch_disk_task_start($constants, str_replace(array('{folder}', '{drive}'), array($last['folder'], $drive['name']), touch_text(L::touch_mirror_task)), $drive['path'], array($command), false);
+			@file_put_contents($WORKING_DIR . '/data/mirror-pending.json', json_encode(array('folder' => $last['folder'], 'started' => time())), LOCK_EX);
+			touch_respond(array('ok' => true, 'task' => touch_disk_task_status($constants)));
+
 		case 'drive_health':
 			# System tab, Drives: the health of one drive (SMART)
 			$path	= isset($_GET['path']) ? (string)$_GET['path'] : '';
@@ -1391,6 +1514,10 @@
 				'pairing'	=> touch_pairing($constants),
 				'last_project'	=> touch_last_project(),
 				'last_backup'	=> touch_last_backup(),
+				'mirror'	=> (function() use ($constants) {
+					$config	= touch_mirror_config();
+					return($config['id'] === '' ? null : array('auto' => $config['auto'], 'name' => $config['name'], 'ready' => touch_mirror_drive($constants) !== null));
+				})(),
 				'transfer'	=> touch_transfer_info(),
 				'battery'	=> touch_battery(),
 				'copying'	=> $running ? touch_copying($constants) : null,
