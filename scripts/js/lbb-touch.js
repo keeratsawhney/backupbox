@@ -412,6 +412,7 @@
 
 		state.lastProject = data.last_project || null;
 		state.lastBackup = data.last_backup || null;
+		state.mirror = data.mirror || null;
 		renderFlow(data.flow, data.running);
 
 		// drives plugged in or removed: the possible sources and targets change (e.g. NVMe becomes available)
@@ -427,6 +428,19 @@
 		// backup just finished: offer to look at the newest files on the target
 		if (state.wasRunning && !data.running) {
 			state.finished = true;
+			// the second copy after every backup, when it is switched on and the drive is there (from the box's own screen)
+			setTimeout(async () => {
+				try {
+					const fresh = (await api('status')).last_backup;
+					if (state.mirror && state.mirror.auto && state.mirror.ready && fresh && fresh.mirror === 'none' && fresh.missing === 0) {
+						const result = await api('mirror_start', {}, 'POST');
+						toast(T.mirror_started);
+						openTaskSheet(result.task);
+					}
+				} catch (e) {
+					// (a task is running, or the drive is gone: the row on the home screen offers it again)
+				}
+			}, 4000);
 		}
 		if (data.running) state.finished = false;
 		state.wasRunning = data.running;
@@ -454,7 +468,7 @@
 		if (node.hidden) return;
 
 		// only redraw on changes, buttons must not be replaced while they are tapped
-		const signature = JSON.stringify([flow, Math.round((flow.target.free || 0) / 1e8), state.lastProject, state.lastBackup]);
+		const signature = JSON.stringify([flow, Math.round((flow.target.free || 0) / 1e8), state.lastProject, state.lastBackup, state.mirror]);
 		if (signature === flowSignature) return;
 		flowSignature = signature;
 
@@ -503,8 +517,18 @@
 			if (done && !flow.sources.length) {
 				const tail = done.folder.split('/').slice(-2).join(' / ');
 				const text = tail + '  ·  ' + fill(T.files_n, { n: done.ok }) + '  ·  ' + formatBytes(done.bytes);
-				const mark = row(done.missing === 0, false, T.last_backup + '  ·  ' + (done.missing ? fill(T.missing_format, { n: done.missing }) : T.all_verified + ': ' + T.safe_format), text, 'usb');
-				if (done.missing) mark.classList.add('bad');
+				const second = { running: T.mirror_running, done: T.mirror_done, failed: T.mirror_failed }[done.mirror] || '';
+				const mark = row(done.missing === 0 && done.mirror !== 'failed', false, T.last_backup + '  ·  ' + (done.missing ? fill(T.missing_format, { n: done.missing }) : (second || T.all_verified + ': ' + T.safe_format)), text, 'usb');
+				if (done.missing || done.mirror === 'failed') mark.classList.add('bad');
+				// a second drive is connected: one tap copies this backup to it
+				if (!done.missing && state.mirror && state.mirror.ready && (done.mirror === 'none' || done.mirror === 'failed')) {
+					const copy = el('button', { class: 'btn flow-change', text: T.mirror_button });
+					copy.addEventListener('click', () => busy(copy, async () => {
+						const result = await api('mirror_start', {}, 'POST');
+						openTaskSheet(result.task);
+					}));
+					mark.append(copy);
+				}
 				rows.push(mark);
 			}
 			// where the card goes: the project of the last backup with its next card (the start button takes it)
@@ -708,6 +732,47 @@
 				}).catch(() => {});
 			}
 		});
+	}
+
+	// ---------- second copy ----------
+
+	async function openMirror() {
+		$('sheet-title').textContent = T.mirror;
+		$('sheet-sub').textContent = '';
+		const body = $('sheet-body');
+		body.replaceChildren(el('p', { class: 'sheet-note', text: T.loading }));
+		if ($('drive-sheet').hidden) {
+			$('drive-sheet').hidden = false;
+			openOverlay(sheetBack);
+		}
+		let data;
+		try {
+			data = await api('mirror');
+		} catch (e) {
+			body.replaceChildren(el('p', { class: 'sheet-note warn', text: e.message }));
+			return;
+		}
+		const config = data.config;
+		const save = async (id, auto) => {
+			await api('mirror_set', { id: id, auto: auto ? '1' : '0' }, 'POST');
+			await openMirror();
+		};
+		const list = el('div', { class: 'list' });
+		data.candidates.forEach((drive) => list.append(sheetButton(config.id === drive.id ? 'check' : 'usb', drive.name + ' · ' + formatBytes(drive.size), 'btn-wide' + (config.id === drive.id ? ' btn-primary' : ''), async () => save(drive.id, config.auto))));
+		const toggle = el('button', { class: 'toggle', role: 'switch', 'aria-checked': String(!!config.auto) }, [el('span', { class: 'switch' }), el('span', { text: T.mirror_auto })]);
+		toggle.addEventListener('click', () => busy(toggle, async () => save(config.id, !config.auto)));
+		body.replaceChildren(...[
+			el('p', { class: 'sheet-note', text: T.mirror_note }),
+			el('h4', { text: T.mirror_pick }),
+			data.candidates.length ? list : el('p', { class: 'sheet-note warn', text: T.mirror_none }),
+			config.id ? toggle : null,
+			data.ready && data.last && data.last.folder ? sheetButton('copy', T.mirror_now, 'btn-wide', async () => {
+				const result = await api('mirror_start', {}, 'POST');
+				openTaskSheet(result.task);
+			}) : null,
+			config.id ? sheetButton('close', T.mirror_off, '', async () => save('', false)) : null,
+			sheetButton('check', T.close, '', async () => closeDriveSheet()),
+		].filter(Boolean));
 	}
 
 	// ---------- clock ----------
@@ -2242,6 +2307,7 @@
 		$('classic-label').textContent = T.classic_ui;
 		$('update-label').textContent = T.update;
 		$('clock-label').textContent = T.clock;
+		$('mirror-label').textContent = T.mirror;
 		$('wifi-label').textContent = T.wifi;
 		$('wifi-title').textContent = T.wifi;
 		$('wifi-close').setAttribute('aria-label', T.close);
@@ -2283,6 +2349,7 @@
 		$('btn-wifi').addEventListener('click', openWifi);
 		$('btn-update').addEventListener('click', openUpdate);
 		$('btn-clock').addEventListener('click', openClock);
+		$('btn-mirror').addEventListener('click', openMirror);
 		$('files-search').addEventListener('click', openFind);
 		$('find-close').addEventListener('click', closeFind);
 		['input', 'change'].forEach((type) => $('find-input').addEventListener(type, () => {

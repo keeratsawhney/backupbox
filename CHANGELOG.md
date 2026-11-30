@@ -6,6 +6,7 @@ Every entry is a merged pull request; the pull request has the full description.
 ## 2026-10-25
 
 ### Android app, Bluetooth, OLED
+- **#129 A second copy to another drive**: *System › Settings › Second copy* picks a connected drive (a USB SSD or hard disk) for a second copy of every backup, optionally **automatically after every backup**. The folder of the backup (`Client/Event/Crew/Card`) is copied to it with the same folders and every file is checked (`lib_copy.py --subpath`, the same copy and check as *Copy to …* in the Files tab; nothing on the drive is erased or overwritten). On the home screen the *Last backup* row has a **Second copy** button when a second drive is connected, says *second copy running …* and, when it is checked, *second copy checked: two copies*; a failed one turns red. The automatic copy starts from the box's own screen, when a backup has just finished and all of it is verified.
 - **#127 What the last backup was, and whether the card may be formatted**
   - **Home:** after a backup (for a day) a row *Last backup · all verified: the card is safe to format* with the folder (`Photo Team / Card 3`), the number of files and the size; if files are missing it turns red: *3 files are missing: do not format the card*. It comes from the verification of the backup (every file of the card looked up on the backup drive).
   - **Mail:** the mail of a finished backup starts with the folder, the files and the size (and a red *missing!* if some are); its subject is *Backup Box: …*.
