@@ -261,6 +261,7 @@
 						<button class="btn" id="btn-theme"><svg><use href="#i-theme"/></svg><span id="theme-label"></span></button>
 						<a class="btn" href="index.php" id="btn-classic"><svg><use href="#i-web"/></svg><span id="classic-label"></span></a>
 						<button class="btn" id="btn-wifi" hidden><svg><use href="#i-wifi"/></svg><span id="wifi-label"></span></button>
+						<button class="btn" id="btn-mirror"><svg><use href="#i-copy"/></svg><span id="mirror-label"></span></button>
 						<button class="btn" id="btn-clock"><svg><use href="#i-calendar"/></svg><span id="clock-label"></span></button>
 						<button class="btn" id="btn-update"><svg><use href="#i-reboot"/></svg><span id="update-label"></span></button>
 					</div>
