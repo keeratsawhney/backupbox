@@ -277,6 +277,11 @@ Settings, all optional, in `/var/www/little-backup-box/data/battery.json`, for e
 
 ## Power and heat
 
+
+### Less power
+
+`./install-touch-ui.sh` runs `./install-power-save.sh`: it switches off the programs of the desktop image that this box never uses (printing, modems, background updates, audio, remote desktop, ...), in the firmware the audio output and camera detection, and makes the browser of the screen quiet. Nothing is deleted: `./install-power-save.sh --undo` puts it all back. The biggest part of the power goes to the screen (use the brightness setting and *Screen off after*) and the drive, not to the image: a full and a Lite install that run the same programs use the same power.
+
 - **The display loop no longer starts processes every couple of seconds.** It caches the Wi-Fi state and skips redrawing unchanged frames.
 - **The IP job runs much lighter:** no QR code every minute, mail checks only when IP mails are set up.
 - **The display sleeps** after idle minutes (configurable).

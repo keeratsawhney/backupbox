@@ -157,6 +157,16 @@ if ${AS_USER} test -d "${PROFILE}"; then
 	# touch events for the page: a touchscreen then scrolls and taps natively
 	set_pref "dom.w3c_touch_events.enabled" "1"
 
+	# a quiet browser: no update checks, no safe browsing lists, no prefetching, no captive portal checks, no telemetry
+	# (the box is updated with its Update button; every one of these wakes the processor now and then)
+	for PREF in app.update.auto:false app.update.enabled:false extensions.update.enabled:false extensions.update.autoUpdateDefault:false \
+		browser.safebrowsing.malware.enabled:false browser.safebrowsing.phishing.enabled:false browser.safebrowsing.downloads.enabled:false \
+		network.captive-portal-service.enabled:false network.prefetch-next:false network.dns.disablePrefetch:true network.predictor.enabled:false \
+		browser.search.update:false browser.newtabpage.activity-stream.feeds.telemetry:false toolkit.telemetry.enabled:false \
+		datareporting.healthreport.uploadEnabled:false browser.discovery.enabled:false; do
+		set_pref "${PREF%%:*}" "${PREF#*:}"
+	done
+
 	# no scroll bars: lists scroll by touch or by dragging (the original file made a very wide red bar to drag).
 	# Only when the touch UI that scrolls by dragging is installed: without it the bar is the only way to scroll.
 	TOUCH_JS="${ROOT}/var/www/little-backup-box/js/lbb-dragscroll.js"
