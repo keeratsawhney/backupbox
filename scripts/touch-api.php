@@ -888,6 +888,23 @@
 		return(str_contains((string)@file_get_contents('/proc/mounts'), ' ' . $path . ' ') ? $path : false);
 	}
 
+	function touch_folder_names($constants, $dir) {
+		# every folder entry, sorted first (folders, then files, by name); hidden and technical names left out.
+		# Only the requested page is described (size, date, thumbnail), so folders of thousands of files stay fast.
+		$names	= array();
+		foreach (scandir($dir) ?: array() as $name) {
+			# hidden (".name", macOS "._name"), thumbnail folders and the database/ID files of the box
+			if ($name === '.' or $name === '..' or str_starts_with($name, '.') or $name === 'tims' or $name === $constants['const_IMAGE_DATABASE_FILENAME'] or str_ends_with($name, '.lbbid')) {
+				continue;
+			}
+			$names[]	= array('name' => $name, 'dir' => is_dir($dir . '/' . $name));
+		}
+		usort($names, function($a, $b) {
+			return(($a['dir'] ? 0 : 1) <=> ($b['dir'] ? 0 : 1) ?: strnatcasecmp($a['name'], $b['name']));
+		});
+		return(array($names));
+	}
+
 	function touch_file_url($action, $medium, $relative) {
 		# a file of a mounted drive, served by this API (the web server has no URL for /media)
 		return('touch-api.php?action=' . $action . '&medium=' . rawurlencode($medium) . '&path=' . rawurlencode($relative));
@@ -1264,6 +1281,35 @@
 			));
 
 		case 'files':
+			# search in a folder: the places (in the sorted list of the folder) of the names that contain the text, to jump to
+			# them. No scan of the drives: the answer is instant, also for thousands of files.
+			if (isset($_GET['find'])) {
+				$key	= isset($_GET['medium']) ? (string)$_GET['medium'] : '';
+				$root	= touch_medium_path($constants, $key);
+				$root	= $root === false ? false : realpath($root);
+				if ($root === false) {
+					touch_fail('not found', 404);
+				}
+				$dir	= realpath($root . '/' . trim(isset($_GET['path']) ? (string)$_GET['path'] : '', '/'));
+				if ($dir === false or !is_dir($dir) or ($dir !== $root and !str_starts_with($dir, $root . '/'))) {
+					$dir	= $root;
+				}
+				[$names]	= touch_folder_names($constants, $dir);
+				$needle		= mb_strtolower(trim((string)$_GET['find']));
+				$matches	= array();
+				if ($needle !== '') {
+					foreach ($names as $place => $item) {
+						if (mb_strpos(mb_strtolower($item['name']), $needle) !== false) {
+							$matches[]	= $place;
+							if (count($matches) >= 5000) {
+								break;
+							}
+						}
+					}
+				}
+				touch_respond(array('ok' => true, 'matches' => $matches, 'total' => count($names)));
+			}
+
 			# file browser of the touch UI: folders and files of a mounted drive, hidden and technical files left out
 			# every attached drive: mounted ones (target, source) can be browsed, the others are mounted on request
 			$attached	= touch_attached_drives();
@@ -1305,20 +1351,9 @@
 
 			$extensions	= touch_media_extensions($constants);
 
-			# every folder entry, sorted first (folders, then files, by name); only the requested page is described
-			# (size, date, thumbnail), so folders of thousands of files stay fast and none is left out
-			$names	= array();
-			foreach (scandir($dir) ?: array() as $name) {
-				# hidden (".name", macOS "._name"), thumbnail folders and the database/ID files of the box
-				if ($name === '.' or $name === '..' or str_starts_with($name, '.') or $name === 'tims' or $name === $constants['const_IMAGE_DATABASE_FILENAME'] or str_ends_with($name, '.lbbid')) {
-					continue;
-				}
-				$names[]	= array('name' => $name, 'dir' => is_dir($dir . '/' . $name));
-			}
-			usort($names, function($a, $b) {
-				return(($a['dir'] ? 0 : 1) <=> ($b['dir'] ? 0 : 1) ?: strnatcasecmp($a['name'], $b['name']));
-			});
+			[$names]	= touch_folder_names($constants, $dir);
 			$total	= count($names);
+
 			$offset	= isset($_GET['offset']) ? max(0, (int)$_GET['offset']) : 0;
 			$limit	= isset($_GET['limit']) ? max(1, min(1000, (int)$_GET['limit'])) : 400;
 

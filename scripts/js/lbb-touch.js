@@ -957,6 +957,58 @@
 
 	// ---------- files ----------
 
+	function fileRow(entry) {
+		let preview;
+		if (entry.type === 'dir') {
+			preview = el('span', { class: 'file-icon folder' }, icon('folder'));
+		} else if (entry.thumb) {
+			// a preview is made when the row comes into view (fast: no full decode, a raw file's embedded preview)
+			preview = el('img', { class: 'file-thumb', src: entry.thumb, alt: '', loading: 'lazy' });
+			preview.addEventListener('error', () => preview.replaceWith(el('span', { class: 'file-icon' }, el('b', { text: entry.ext }))), { once: true });
+		} else {
+			preview = el('span', { class: 'file-icon' }, el('b', { text: entry.ext || '' }));
+		}
+		const sub = entry.type === 'dir' ? '' : formatBytes(entry.size) + '  ·  ' + formatDate(entry.date);
+		const row = el('button', { class: 'file-row', 'data-path': entry.path }, [
+			el('span', { class: 'file-check' }, icon('check')),
+			preview,
+			// the folder of the latest backup (and the folders that lead to it) carries the tag
+			el('span', { class: 'file-text' }, [el('b', { text: entry.name }), sub ? el('small', { text: sub }) : null]),
+			entry.new ? el('span', { class: 'new-tag', text: T.files_new }) : null,
+			entry.type === 'dir' ? icon('right') : null,
+		]);
+		onLongPress(row, () => startSelection(entry.path));
+		row.addEventListener('click', () => {
+			if (row.dataset.longPressed) {
+				delete row.dataset.longPressed;
+				return;
+			}
+			if (state.files.selecting) {
+				toggleSelected(entry.path);
+				return;
+			}
+			if (entry.type === 'dir') {
+				state.files.path = entry.path;
+				filesStep();
+				loadFiles();
+			} else if (entry.media) {
+				jslog('file tap: ' + entry.name + ' media=' + entry.media + ' thumb=' + entry.thumb);
+				// every photo and video of the folder loaded so far
+				const media = state.files.entries.filter((x) => x.type === 'file' && x.media);
+				state.viewerFiles = media;
+				openViewer(media.indexOf(entry));
+			} else {
+				// other files: what it is, then download (the box's own screen can not save a file: it only shows the line)
+				toast(entry.name + '  ·  ' + formatBytes(entry.size) + '  ·  ' + formatDate(entry.date));
+				const link = el('a', { href: entry.url + (entry.url.includes('action=file') ? '&dl=1' : ''), download: entry.name });
+				document.body.append(link);
+				link.click();
+				link.remove();
+			}
+		});
+		return row;
+	}
+
 	async function loadFiles(more, jump) {
 		// browse the folders of the mounted drives (hidden files are left out by the box);
 		// a folder comes in pages: the next one is added by scrolling to the end (more === true), or the list starts at
@@ -965,6 +1017,7 @@
 		let offset = 0;
 		if (append) offset = (state.files.start || 0) + state.files.entries.length;
 		else if (jump === 'end') offset = Math.max(0, (state.files.total || 0) - FILES_PER_PAGE);
+		else if (typeof jump === 'number') offset = Math.max(0, jump);
 		if (state.files.observer) state.files.observer.disconnect();
 		let data;
 		try {
@@ -1004,7 +1057,9 @@
 		const label = current.name || current.label || '';
 		const shown = (append ? state.files.entries.length : 0) + (data.entries || []).length;
 		const count = data.total > FILES_PER_PAGE ? (start + 1) + '–' + (start + shown) + ' / ' + data.total : data.total;
-		$('files-crumb').textContent = (data.path ? label + ' / ' + data.path.split('/').join(' / ') : label) + (data.total ? '  ·  ' + count : '');
+		// the end of the path stays visible (the folder you are in), the drive's long name gives way; the count is never cut off
+		$('crumb-path').textContent = data.path ? label + ' / ' + data.path.split('/').join(' / ') : label;
+		$('crumb-count').textContent = data.total ? count : '';
 		// a folder of several pages: jump to the first or the last files
 		$('files-first').hidden = !(data.total > FILES_PER_PAGE);
 		$('files-last').hidden = !(data.total > FILES_PER_PAGE);
@@ -1033,57 +1088,7 @@
 			return;
 		}
 
-		data.entries.forEach((entry) => {
-			let preview;
-			if (entry.type === 'dir') {
-				preview = el('span', { class: 'file-icon folder' }, icon('folder'));
-			} else if (entry.thumb) {
-				// a preview is made when the row comes into view (fast: no full decode, a raw file's embedded preview)
-				preview = el('img', { class: 'file-thumb', src: entry.thumb, alt: '', loading: 'lazy' });
-				preview.addEventListener('error', () => preview.replaceWith(el('span', { class: 'file-icon' }, el('b', { text: entry.ext }))), { once: true });
-			} else {
-				preview = el('span', { class: 'file-icon' }, el('b', { text: entry.ext || '' }));
-			}
-			const sub = entry.type === 'dir' ? '' : formatBytes(entry.size) + '  ·  ' + formatDate(entry.date);
-			const row = el('button', { class: 'file-row', 'data-path': entry.path }, [
-				el('span', { class: 'file-check' }, icon('check')),
-				preview,
-				// the folder of the latest backup (and the folders that lead to it) carries the tag
-				el('span', { class: 'file-text' }, [el('b', { text: entry.name }), sub ? el('small', { text: sub }) : null]),
-				entry.new ? el('span', { class: 'new-tag', text: T.files_new }) : null,
-				entry.type === 'dir' ? icon('right') : null,
-			]);
-			onLongPress(row, () => startSelection(entry.path));
-			row.addEventListener('click', () => {
-				if (row.dataset.longPressed) {
-					delete row.dataset.longPressed;
-					return;
-				}
-				if (state.files.selecting) {
-					toggleSelected(entry.path);
-					return;
-				}
-				if (entry.type === 'dir') {
-					state.files.path = entry.path;
-					filesStep();
-					loadFiles();
-				} else if (entry.media) {
-					jslog('file tap: ' + entry.name + ' media=' + entry.media + ' thumb=' + entry.thumb);
-					// every photo and video of the folder loaded so far
-					const media = state.files.entries.filter((x) => x.type === 'file' && x.media);
-					state.viewerFiles = media;
-					openViewer(media.indexOf(entry));
-				} else {
-					// other files: what it is, then download (the box's own screen can not save a file: it only shows the line)
-					toast(entry.name + '  ·  ' + formatBytes(entry.size) + '  ·  ' + formatDate(entry.date));
-					const link = el('a', { href: entry.url + (entry.url.includes('action=file') ? '&dl=1' : ''), download: entry.name });
-					document.body.append(link);
-					link.click();
-					link.remove();
-				}
-			});
-			list.append(row);
-		});
+		data.entries.forEach((entry) => list.append(fileRow(entry)));
 
 		if (data.truncated) {
 			const more = el('button', { class: 'btn files-more', text: fill(T.files_more, { n: data.total - start - state.files.entries.length }) });
@@ -1099,7 +1104,139 @@
 				state.files.observer.observe(more);
 			}
 		}
-		if (!append) list.scrollTop = jump === 'end' ? list.scrollHeight : 0;
+		if (!append) {
+			addEarlier();
+			// (a list that starts at a found file: the view is set by the search)
+			list.scrollTop = jump === 'end' ? list.scrollHeight : 0;
+		}
+	}
+
+	// the files before the first one that is loaded (after a jump into the middle of a folder): they come in when the top of
+	// the list is reached, the view stays where it is
+	function updateFilesCount() {
+		const f = state.files;
+		$('crumb-count').textContent = f.total ? (f.total > FILES_PER_PAGE ? (f.start + 1) + '–' + (f.start + f.entries.length) + ' / ' + f.total : f.total) : '';
+	}
+
+	function addEarlier() {
+		const list = $('files-list');
+		const f = state.files;
+		if (f.topObserver) f.topObserver.disconnect();
+		list.querySelector('.files-earlier')?.remove();
+		if (!(f.start > 0) || !f.entries.length) return;
+		const earlier = el('button', { class: 'btn files-earlier', text: fill(T.files_earlier, { n: f.start }) });
+		earlier.addEventListener('click', () => busy(earlier, loadFilesBefore));
+		list.prepend(earlier);
+		if ('IntersectionObserver' in window) {
+			f.topObserver = new IntersectionObserver((items) => {
+				if (!items.some((item) => item.isIntersecting) || f.loadingMore) return;
+				f.loadingMore = true;
+				loadFilesBefore().finally(() => { f.loadingMore = false; });
+			}, { root: list, rootMargin: '300px' });
+			f.topObserver.observe(earlier);
+		}
+	}
+
+	async function loadFilesBefore() {
+		const f = state.files;
+		if (!(f.start > 0)) return;
+		const newStart = Math.max(0, f.start - FILES_PER_PAGE);
+		let data;
+		try {
+			data = await api('files', { medium: f.medium, path: f.path, offset: newStart, limit: f.start - newStart });
+		} catch (e) {
+			toast(e.message, true);
+			return;
+		}
+		const list = $('files-list');
+		const anchor = list.querySelector('.file-row');
+		const top = anchor ? anchor.getBoundingClientRect().top : 0;
+		list.querySelector('.files-earlier')?.remove();
+		const first = list.firstChild;
+		(data.entries || []).forEach((entry) => list.insertBefore(fileRow(entry), first));
+		f.entries = (data.entries || []).concat(f.entries);
+		f.start = newStart;
+		// the rows that were in view stay where they were
+		if (anchor) list.scrollTop += anchor.getBoundingClientRect().top - top;
+		updateFilesCount();
+		addEarlier();
+	}
+
+	// ---------- search in a folder ----------
+
+	const find = { matches: [], pos: -1, timer: null, run: 0 };
+
+	function openFind() {
+		// the drives and the folder bar make room: the search bar is at the top, above the keyboard
+		$('files-drives').hidden = true;
+		$('files-bar').hidden = true;
+		$('files-find').hidden = false;
+		const input = $('find-input');
+		input.placeholder = T.files_search_hint;
+		input.focus();
+		// the on-screen keyboard of the box's screen opens on a tap on the field
+		setTimeout(() => input.dispatchEvent(new MouseEvent('click', { bubbles: true })), 100);
+	}
+
+	function closeFind() {
+		$('files-find').hidden = true;
+		$('files-bar').hidden = false;
+		$('files-drives').hidden = false;
+		$('find-input').value = '';
+		find.matches = [];
+		find.pos = -1;
+		$('find-count').textContent = '';
+		document.querySelectorAll('.file-row.found').forEach((row) => row.classList.remove('found'));
+	}
+
+	function showFindCount() {
+		const n = find.matches.length;
+		$('find-count').textContent = $('find-input').value.trim() ? (n ? (find.pos + 1) + ' / ' + n : T.files_no_match) : '';
+		$('find-prev').disabled = n < 2;
+		$('find-next').disabled = n < 2;
+	}
+
+	async function runFind() {
+		const text = $('find-input').value.trim();
+		const run = ++find.run;
+		if (!text) {
+			find.matches = [];
+			find.pos = -1;
+			showFindCount();
+			return;
+		}
+		let data;
+		try {
+			data = await api('files', { medium: state.files.medium, path: state.files.path, find: text });
+		} catch (e) {
+			toast(e.message, true);
+			return;
+		}
+		if (run !== find.run) return;
+		find.matches = data.matches || [];
+		find.pos = -1;
+		if (find.matches.length) await goToMatch(0);
+		else showFindCount();
+	}
+
+	async function goToMatch(position) {
+		const n = find.matches.length;
+		if (!n) return;
+		find.pos = (position + n) % n;
+		showFindCount();
+		const place = find.matches[find.pos];
+		// a match that is not loaded yet: the page around it comes in
+		if (place < (state.files.start || 0) || place >= (state.files.start || 0) + state.files.entries.length) {
+			await loadFiles(false, Math.max(0, place - 8));
+		}
+		const rows = $('files-list').querySelectorAll('.file-row');
+		const row = rows[place - (state.files.start || 0)];
+		document.querySelectorAll('.file-row.found').forEach((x) => x.classList.remove('found'));
+		if (row) {
+			row.classList.add('found');
+			// at the top of the list: the part of it above the on-screen keyboard shows the file
+			row.scrollIntoView({ block: 'start' });
+		}
 	}
 
 	// long press (touch, mouse, resistive stylus) and the context menu of a long tap start the selection
@@ -1131,6 +1268,8 @@
 	}
 
 	function startSelection(path) {
+		// the search bar gives way to the selection bar
+		if (!$('files-find').hidden) closeFind();
 		if (!state.files.selecting) {
 			state.files.selecting = true;
 			state.files.selected = new Set();
@@ -1160,7 +1299,8 @@
 		$('files-list').classList.toggle('selecting', f.selecting);
 		document.querySelectorAll('#files-list .file-row').forEach((row) => row.classList.toggle('selected', f.selected.has(row.dataset.path)));
 		$('files-select').hidden = !f.selecting;
-		$('files-bar').hidden = f.selecting;
+		// (while the search bar is open it takes the place of the folder bar)
+		$('files-bar').hidden = f.selecting || !$('files-find').hidden;
 		$('sel-count').textContent = fill(T.selected, { n: f.selected.size });
 		$('sel-rename').disabled = f.selected.size !== 1;
 	}
@@ -1932,6 +2072,21 @@
 		$('sheet-close').addEventListener('click', () => closeDriveSheet());
 		$('btn-wifi').addEventListener('click', openWifi);
 		$('btn-update').addEventListener('click', openUpdate);
+		$('files-search').addEventListener('click', openFind);
+		$('find-close').addEventListener('click', closeFind);
+		['input', 'change'].forEach((type) => $('find-input').addEventListener(type, () => {
+			clearTimeout(find.timer);
+			find.timer = setTimeout(runFind, 90);
+		}));
+		$('find-input').addEventListener('keydown', (event) => {
+			// Enter closes the keyboard and shows the file that was found
+			if (event.key === 'Enter') {
+				event.target.blur();
+				goToMatch(Math.max(0, find.pos));
+			}
+		});
+		$('find-next').addEventListener('click', () => goToMatch(find.pos + 1));
+		$('find-prev').addEventListener('click', () => goToMatch(find.pos - 1));
 		$('files-first').addEventListener('click', () => loadFiles(false, 'start'));
 		$('files-last').addEventListener('click', () => loadFiles(false, 'end'));
 		$('wifi-close').addEventListener('click', () => closeWifi());

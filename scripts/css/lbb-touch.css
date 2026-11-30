@@ -1110,12 +1110,33 @@ svg {
 }
 
 .files-crumb {
+	display: flex;
 	flex: 1;
+	align-items: baseline;
+	gap: 8px;
 	min-width: 0;
 	font-weight: 700;
+	white-space: nowrap;
+}
+
+/* the path: when it is too long the beginning (the drive's long name) is cut, the folder you are in stays */
+.crumb-path {
+	flex: 0 1 auto;
+	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
-	white-space: nowrap;
+	direction: rtl;
+	text-align: left;
+}
+
+.crumb-count {
+	flex: none;
+	color: var(--muted);
+	font-weight: 600;
+}
+
+.files-bar .btn-icon {
+	flex: none;
 }
 
 .files-list {
@@ -2421,4 +2442,72 @@ button.wifi-row:active {
 .brightness b {
 	min-width: 3.2em;
 	text-align: right;
+}
+
+/* the drives of the Files tab: a long name is cut, the next drive stays in reach */
+#files-drives .btn {
+	flex: 0 1 auto;
+	max-width: 62%;
+	min-width: 90px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* search in a folder */
+.files-find {
+	gap: 6px;
+}
+
+.files-find input[type="search"] {
+	flex: 1;
+	min-width: 0;
+	height: 40px;
+	padding: 0 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--surface-2);
+	color: var(--text);
+	font: inherit;
+}
+
+.find-count {
+	flex: none;
+	min-width: 3.4em;
+	color: var(--muted);
+	font-size: 13px;
+	font-weight: 700;
+	text-align: center;
+	white-space: nowrap;
+}
+
+.file-row.found {
+	border-color: var(--accent);
+	box-shadow: 0 0 0 2px var(--accent);
+}
+
+#page-files .files-find .btn-icon,
+#page-files .files-find input {
+	min-height: 34px;
+	height: 34px;
+}
+
+#files-drives[hidden] {
+	display: none;
+}
+
+.files-bar[hidden] {
+	display: none;
+}
+
+/* the files before the first one that is loaded */
+.files-earlier {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 40px;
+	margin: 2px auto 6px;
+	min-width: 200px;
+	max-width: calc(100% - 16px);
+	text-align: center;
 }
