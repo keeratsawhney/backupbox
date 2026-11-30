@@ -157,6 +157,9 @@ fi
 sudo python3 -c "import sys; sys.path.insert(0, '${WEB_ROOT}'); import lib_cron_ip; lib_cron_ip.ip_info().ready_screen()" >/dev/null 2>&1 || true
 sleep 2
 
+# the health of the drives (SMART: wear, temperature) for the System tab
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q smartmontools >/dev/null 2>&1 || echo "  (smartmontools could not be installed: no drive health)"
+
 # battery monitor (INA231 / INA219 on I2C): the service looks for the module, nothing shows without one
 bash "${INSTALLER_DIR}/install-battery.sh" || echo "The battery monitor could not be set up (see above)."
 
