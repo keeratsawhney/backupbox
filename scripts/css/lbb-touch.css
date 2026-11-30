@@ -2606,3 +2606,22 @@ button.wifi-row:active {
 	white-space: normal;
 	line-height: 1.2;
 }
+
+/* AM / PM next to the minutes; the folder name under the date */
+.when-period {
+	flex: none;
+	min-width: 56px;
+	min-height: 40px;
+	padding: 0 10px;
+	font-weight: 800;
+}
+
+.when-folder {
+	margin: 0 0 6px;
+	text-align: center;
+	font-size: 12px;
+}
+
+.when-folder:empty {
+	display: none;
+}

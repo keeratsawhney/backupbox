@@ -110,6 +110,25 @@
 		return(touch_projects_save($data));
 	}
 
+	function touch_clock() {
+		# the box's clock: the time, the time zone, whether it is synchronized with the internet, a clock battery (RTC)
+		$show	= array();
+		foreach (explode("\n", trim((string)shell_exec('timedatectl show -p Timezone -p NTPSynchronized 2>/dev/null'))) as $line) {
+			if (strpos($line, '=') !== false) {
+				[$key, $value]	= explode('=', $line, 2);
+				$show[$key]		= trim($value);
+			}
+		}
+		return(array(
+			'time'		=> time(),
+			'tz'		=> $show['Timezone'] ?? (date_default_timezone_get() ?: ''),
+			'synced'	=> ($show['NTPSynchronized'] ?? 'no') === 'yes',
+			'rtc'		=> file_exists('/dev/rtc0'),
+			# the screen of the box itself has the box's clock: there "use this device's time" is of no use
+			'local'		=> in_array($_SERVER['REMOTE_ADDR'] ?? '', array('127.0.0.1', '::1'), true),
+		));
+	}
+
 	function touch_last_project() {
 		# the project of the last backup and the card that comes next (Card 3 -> Card 4), or null
 		global $WORKING_DIR;
@@ -1213,6 +1232,34 @@
 			@file_put_contents($WORKING_DIR . '/data/brightness.json', json_encode(array('percent' => $percent)), LOCK_EX);
 			touch_respond(array('ok' => true, 'percent' => $percent));
 
+		case 'clock':
+			touch_respond(array('ok' => true, 'clock' => touch_clock()));
+
+		case 'set_time':
+			# set the clock (date and time of the box's time zone, or the exact time of the device that asks) and the time zone
+			if (touch_backup_running()) {
+				touch_fail(touch_text(L::touch_running));
+			}
+			$epoch	= isset($_POST['epoch']) ? (int)$_POST['epoch'] : 0;
+			if ($epoch === 0 and isset($_POST['year'])) {
+				$stamp	= sprintf('%04d-%02d-%02d %02d:%02d:00', (int)$_POST['year'], (int)$_POST['month'], (int)$_POST['day'], (int)($_POST['hour'] ?? 0), (int)($_POST['minute'] ?? 0));
+				$epoch	= (int)strtotime($stamp);
+			}
+			# between 2024 and 2100: anything else is a mistake
+			if ($epoch < 1704067200 or $epoch > 4102444800) {
+				touch_fail('the time is not valid');
+			}
+			$tz		= isset($_POST['tz']) ? (string)$_POST['tz'] : '';
+			if ($tz !== '' and preg_match('~^[A-Za-z0-9_+/-]{1,64}$~', $tz) and in_array($tz, timezone_identifiers_list(), true)) {
+				shell_exec('sudo timedatectl set-timezone ' . escapeshellarg($tz) . ' 2>&1');
+			}
+			shell_exec('sudo date -s ' . escapeshellarg('@' . $epoch) . ' 2>&1');
+			# a clock battery keeps the time through a power loss
+			if (file_exists('/dev/rtc0')) {
+				shell_exec('sudo hwclock --systohc 2>&1');
+			}
+			touch_respond(array('ok' => true, 'clock' => touch_clock()));
+
 		case 'jslog':
 			# errors of the page in the box's own browser (it has no console): tmp/touch-js.log, short, for support
 			if (in_array($_SERVER['REMOTE_ADDR'], array('127.0.0.1', '::1'), true)) {
@@ -1575,6 +1622,7 @@
 				'ethernet'	=> touch_ethernet(),
 				'battery'	=> touch_battery(),
 				'verify'	=> touch_verify_info($constants),
+				'clock'		=> touch_clock(),
 				'share'		=> touch_share_info(),
 			));
 
