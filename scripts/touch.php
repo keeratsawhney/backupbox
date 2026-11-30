@@ -272,6 +272,10 @@
 						<button class="btn btn-icon" id="brightness-up" aria-label="+"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
 						<b id="brightness-value"></b>
 					</div>
+					<div class="sleep-row" id="sleep-row" hidden>
+						<span class="brightness-label"><span id="sleep-label"></span></span>
+						<div class="sleep-choices" id="sleep-choices"></div>
+					</div>
 					</div>
 
 					<div class="sys-section" data-section="power" hidden>
@@ -345,6 +349,8 @@
 	<div class="power-note" id="power-note" role="status" hidden><span id="power-note-text"></span><button class="btn btn-icon" id="power-note-close"><svg><use href="#i-close"/></svg></button></div>
 	<div class="toast" id="toast" hidden></div>
 	<div class="offline" id="offline" hidden></div>
+	<!-- the screen is off: a touch wakes it (and goes no further) -->
+	<div class="sleep-cover" id="sleep-cover" hidden></div>
 
 	<script>
 		window.LBB_TOUCH = {

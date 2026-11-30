@@ -2647,3 +2647,50 @@ button.wifi-row:active {
 	color: var(--danger);
 	font-weight: 700;
 }
+
+/* the screen goes off after some minutes (a black cover: it is dark even where the backlight can not be switched) */
+.sleep-cover {
+	position: fixed;
+	inset: 0;
+	z-index: 100;
+	background: #000;
+}
+
+.sleep-cover[hidden] {
+	display: none;
+}
+
+.sleep-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 10px;
+	margin-top: 8px;
+	padding: 6px 10px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--surface);
+}
+
+.sleep-row[hidden] {
+	display: none;
+}
+
+.sleep-choices {
+	display: flex;
+	flex: 1;
+	gap: 4px;
+}
+
+.sleep-btn {
+	flex: 1;
+	min-height: 36px;
+	padding: 0 4px;
+	font-size: 13px;
+}
+
+.sleep-btn.selected {
+	background: var(--accent);
+	border-color: var(--accent);
+	color: var(--accent-text);
+}
