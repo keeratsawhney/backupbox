@@ -6,6 +6,7 @@ Every entry is a merged pull request; the pull request has the full description.
 ## 2026-10-25
 
 ### Android app, Bluetooth, OLED
+- **#117 The first / last buttons are there for every folder with more than a few files**: they only showed for folders of more than 300 files (several pages), so a folder of 100 or 250 files had only the search button. They now show from 6 files on: for a folder of several pages they load the first / last page, for a shorter one they scroll the list to its start / end.
 - **#115 Search in the Files tab; long names no longer hide the buttons**
   - **Search:** the magnifier in the folder bar opens a search bar (with the on-screen keyboard). Typing jumps **at once** to the first file whose name contains the text, also in a folder of thousands of files (only the folder is listed on the box, no scan of the drives: about 0.15 s); the arrows go to the next / previous match, *Enter* closes the keyboard and shows the file, `3 / 12` counts. The file is at the top of the list and the **list goes on from there in both directions**: scrolling up loads the earlier files (the view stays), scrolling down the later ones. No long scroll from the first file.
   - **Long drive names:** a long name of a drive or a folder path no longer pushes the buttons out: the drive buttons are cut with … (the next drive stays in reach), the path of the bar loses its beginning (the drive) and keeps the folder you are in, and the count (`769–1000 / 1000`) and the first / last buttons always stay.
