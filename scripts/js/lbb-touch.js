@@ -2029,6 +2029,23 @@
 		});
 		body.append(list);
 
+		// the setup hotspot (comitup) as a fallback: on or off
+		if (data.comitup && data.comitup.installed) {
+			const on = data.comitup.enabled;
+			const toggle = el('button', { class: 'btn' + (on ? '' : ' btn-primary'), text: on ? T.wifi_fallback_toggle_off : T.wifi_fallback_toggle_on });
+			toggle.addEventListener('click', () => busy(toggle, async () => {
+				if (on && !(await confirmDialog(T.wifi_fallback_off_confirm, T.wifi_fallback_off_hint, T.wifi_fallback_toggle_off))) return;
+				try {
+					await api('comitup_set', { on: on ? '' : '1' }, 'POST');
+				} catch (e) {
+					toast(e.message, true);
+					return;
+				}
+				loadWifi(false);
+			}));
+			body.append(el('h4', { text: T.wifi_fallback }), wifiRow('wifi', on ? T.wifi_fallback_on : T.wifi_fallback_off, '', null, toggle));
+		}
+
 		if (data.saved.length) {
 			body.append(el('h4', { text: T.wifi_saved }));
 			const savedList = el('div', { class: 'list' });
