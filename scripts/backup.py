@@ -34,6 +34,7 @@ import time
 import background
 import lib_backup
 import lib_clean
+import lib_cards
 import lib_common
 import lib_cron_ip
 import lib_display
@@ -257,11 +258,11 @@ class backup(object):
 			):
 				return()
 
-			Totals	= {'files': 0, 'ok': 0, 'bytes': 0, 'missing_count': 0, 'different_count': 0, 'empty_count': 0, 'unreadable_count': 0, 'missing': [], 'different': [], 'empty': [], 'unreadable': []}
+			Totals	= {'files': 0, 'ok': 0, 'earlier': 0, 'bytes': 0, 'missing_count': 0, 'different_count': 0, 'empty_count': 0, 'unreadable_count': 0, 'missing': [], 'different': [], 'empty': [], 'unreadable': []}
 			for SubPathAtSource in self.SourceDevice.SubPathsAtSource:
 				SubPath	= SubPathAtSource.strip('/')
 				Target	= os.path.join(self.TargetDevice.MountPoint, self.TargetDevice.CloudBaseDir, self.SourceDevice.SubPathAtTarget)
-				Result	= lib_verify.verify(os.path.join(self.SourceDevice.MountPoint, SubPath), os.path.join(Target, SubPath), self.const_IMAGE_DATABASE_FILENAME)
+				Result	= lib_verify.verify(os.path.join(self.SourceDevice.MountPoint, SubPath), os.path.join(Target, SubPath), self.const_IMAGE_DATABASE_FILENAME, AltRoots=[os.path.join(Earlier, SubPath) for Earlier in getattr(self, 'EarlierFolders', [])])
 				for Key, Value in Result.items():
 					if Key in Totals:
 						Totals[Key]	+= Value
@@ -275,7 +276,7 @@ class backup(object):
 				HistoryFile	= os.path.join(self.__WORKING_DIR, 'data', 'backup-history.jsonl')
 				os.makedirs(os.path.dirname(HistoryFile), exist_ok=True)
 				with open(HistoryFile, 'a') as f:
-					f.write(json.dumps({'time': Totals['time'], 'folder': self.SourceDevice.SubPathAtTarget, 'files': Totals['files'], 'ok': Totals['ok'], 'bytes': Totals['bytes'], 'missing': Totals['missing_count'] + Totals['different_count']}) + '\n')
+					f.write(json.dumps({'time': Totals['time'], 'folder': self.SourceDevice.SubPathAtTarget, 'files': Totals['files'], 'ok': Totals['ok'], 'earlier': Totals['earlier'], 'bytes': Totals['bytes'], 'missing': Totals['missing_count'] + Totals['different_count']}) + '\n')
 				with open(HistoryFile) as f:
 					Lines	= f.readlines()
 				if len(Lines) > 300:
@@ -284,6 +285,15 @@ class backup(object):
 				os.chmod(HistoryFile, 0o644)
 			except Exception as e:
 				self.__log.message(f"backup history: {e}")
+
+			# remember the card and where it went: it is recognised the next time
+			try:
+				if self.TargetFolder and self.SourceDevice.SubPathAtTarget == self.TargetFolder:
+					Parts	= [Part for Part in self.TargetFolder.strip('/').split('/') if Part]
+					Project	= dict(zip(('client', 'event', 'crew', 'card'), Parts)) if len(Parts) == 4 else None
+					lib_cards.record(getattr(self.SourceDevice, 'LbbDeviceID', ''), lib_cards.filesystem_uuid(self.SourceDevice.MountPoint), getattr(self.SourceDevice, 'LbbDeviceID', ''), f'target_{self.TargetDevice.StorageType}', self.SourceDevice.SubPathAtTarget, Project)
+			except Exception as e:
+				self.__log.message(f"card registry: {e}")
 
 			Missing	= Totals['missing_count'] + Totals['different_count']
 			Lines	= []
@@ -448,6 +458,11 @@ class backup(object):
 				# skip a new photo that reuses a name (uncompressed raw files all have the same size). The window
 				# is lib_verify's: FAT keeps local time (one hour off when the clocks change).
 				syncCommand	+= [f'--modify-window={lib_verify.MODIFY_WINDOW_SEC}']
+
+				# a card that comes back: files already in the folder of an earlier backup are not copied again
+				if not dry_run:
+					for Earlier in getattr(self, 'EarlierFolders', []):
+						syncCommand	+= [f'--compare-dest={Earlier}']
 
 				# never lose a file on the backup drive: a different file of the same name (photo numbers used again
 				# after deleting in the camera) moves the older one to _replaced/<date> instead of overwriting it
@@ -712,6 +727,17 @@ class backup(object):
 				if self.TargetFolder and self.TargetDevice.isLocal:
 					self.SourceDevice.SubPathAtTarget	= self.TargetFolder
 					self.__log.message(f"{self.TargetFolder}", 1)
+				# a card that was backed up before: what is already on the backup drive (earlier folders of this card) is not copied again
+				self.EarlierFolders	= []
+				try:
+					if self.TargetFolder and self.TargetDevice.isLocal and self.SourceDevice.mountable and self.SourceDevice.isLocal:
+						Registry	= lib_cards.load()
+						Key, Entry	= lib_cards.find(Registry, getattr(self.SourceDevice, 'LbbDeviceID', ''), lib_cards.filesystem_uuid(self.SourceDevice.MountPoint))
+						self.EarlierFolders	= lib_cards.earlier_folders(Entry, f'target_{self.TargetDevice.StorageType}', os.path.join(self.TargetDevice.MountPoint, self.TargetDevice.CloudBaseDir), self.SourceDevice.SubPathAtTarget)
+						if self.EarlierFolders:
+							self.__log.message(f"known card: {len(self.EarlierFolders)} earlier folder(s), only new files are copied", 1)
+				except Exception as e:
+					self.__log.message(f"known card: {e}")
 				# the folder of this backup: the Files tab of the touch UI tags it "New"
 				try:
 					if self.TargetDevice.isLocal and self.TargetDevice.StorageType in ['usb', 'nvme']:

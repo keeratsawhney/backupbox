@@ -51,8 +51,9 @@ def never_copied_name(Name):
 def never_copied_file(Name, DatabaseName=''):
 	return(any(fnmatch.fnmatchcase(Name, Pattern) for Pattern in NEVER_COPIED_FILES) or (DatabaseName != '' and Name == DatabaseName))
 
-def verify(SourceRoot, TargetRoot, DatabaseName='images.db', Everything=False):
+def verify(SourceRoot, TargetRoot, DatabaseName='images.db', Everything=False, AltRoots=()):
 	# Everything: a copy of a folder (lib_copy.py) leaves nothing out, not even trash folders, ID files and empty files
+	# AltRoots: folders of earlier backups of the same card; a file that is there unchanged counts as backed up ('earlier')
 	# returns a dict: files (looked at), ok, missing, different (lists of relative paths, at most MAX_LISTED),
 	# empty (not copied on purpose), unreadable (could not be looked at), counts in <name>_count
 	Result	= {
@@ -62,6 +63,7 @@ def verify(SourceRoot, TargetRoot, DatabaseName='images.db', Everything=False):
 		'files':		0,
 		'ok':			0,
 		'bytes':		0,
+		'earlier':		0,
 		'missing':		[],
 		'different':	[],
 		'empty':		[],
@@ -99,17 +101,27 @@ def verify(SourceRoot, TargetRoot, DatabaseName='images.db', Everything=False):
 				note('empty', Relative)
 				continue
 
-			try:
-				TargetStat	= os.stat(os.path.join(TargetRoot, Relative))
-			except OSError:
-				note('missing', Relative)
-				continue
+			def same(Root):
+				try:
+					Found	= os.stat(os.path.join(Root, Relative))
+				except OSError:
+					return(None)
+				return(Found.st_size == SourceStat.st_size and abs(Found.st_mtime - SourceStat.st_mtime) <= MODIFY_WINDOW_SEC)
 
-			if TargetStat.st_size != SourceStat.st_size or abs(TargetStat.st_mtime - SourceStat.st_mtime) > MODIFY_WINDOW_SEC:
-				note('different', Relative)
-			else:
+			Here	= same(TargetRoot)
+			if Here:
 				Result['ok']	+= 1
 				Result['bytes']	+= SourceStat.st_size
+				continue
+			# not in this folder (or another file of that name): in the folder of an earlier backup of this card?
+			if any(same(Root) for Root in AltRoots):
+				Result['ok']		+= 1
+				Result['earlier']	+= 1
+				Result['bytes']		+= SourceStat.st_size
+			elif Here is None:
+				note('missing', Relative)
+			else:
+				note('different', Relative)
 
 	return(Result)
 
