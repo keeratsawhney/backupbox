@@ -371,14 +371,20 @@
 		$('transfer-pill').hidden = !transfer;
 		$('transfer-card').hidden = !transfer;
 		if (transfer) {
-			$('transfer-pill-text').textContent = T.transfer_pill;
+			// the speed of the files that are copied to or from the box over the cable (a computer on the network)
+			const moving = transfer.down + transfer.up > 300000;
+			$('transfer-pill-text').textContent = T.transfer_pill + (moving ? ' · ' + formatBytes(transfer.down + transfer.up) + '/s' : '');
 			const card = $('transfer-card');
-			const signature = JSON.stringify(transfer);
+			const rate = moving
+				? [transfer.down > 300000 ? '↓ ' + formatBytes(transfer.down) + '/s ' + T.transfer_in : '', transfer.up > 300000 ? '↑ ' + formatBytes(transfer.up) + '/s ' + T.transfer_out : ''].filter(Boolean).join('   ')
+				: T.transfer_idle;
+			const signature = JSON.stringify([transfer, rate]);
 			if (card.dataset.signature !== signature) {
 				card.dataset.signature = signature;
 				const line = (label, value) => el('div', { class: 'transfer-line' }, [el('span', { text: label }), el('b', { text: value })]);
 				card.replaceChildren(
 					el('div', { class: 'transfer-head' }, [icon('folder'), el('span', { text: T.transfer_mode }), el('small', { text: (transfer.speed ? transfer.speed + ' Mb/s · ' : '') + T.transfer_hint })]),
+					line(T.transfer_speed, rate),
 					line(T.transfer_windows, `\\\\${transfer.ip}\\${transfer.name}`),
 					line(T.transfer_mac, `smb://${transfer.ip}/${transfer.name}`),
 					line(T.transfer_login, `${transfer.user} · ${transfer.password || T.share_box_password}`),
