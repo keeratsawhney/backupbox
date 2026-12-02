@@ -1407,6 +1407,11 @@
 			if (!in_array($_SERVER['REMOTE_ADDR'], array('127.0.0.1', '::1'), true)) {
 				touch_respond(array('ok' => true, 'changed' => false));
 			}
+			# the box sleeps with its screen: fewer processor cores, the lowest speed, a slow LED (sleep-mode.sh); a touch wakes it at once.
+			# Never while a backup or a task on a drive runs.
+			if (!empty($_POST['on']) or (!touch_backup_running() and !touch_disk_task_running($constants))) {
+				shell_exec('sudo -n ' . escapeshellarg($WORKING_DIR . '/sleep-mode.sh') . (!empty($_POST['on']) ? ' wake' : ' sleep') . ' > /dev/null 2>&1');
+			}
 			$backlight	= touch_backlight();
 			if (!$backlight) {
 				touch_respond(array('ok' => true, 'changed' => false));
