@@ -663,7 +663,44 @@
 		if (!preg_match('/^\d+\.\d+\.\d+\.\d+$/', $ip)) {
 			return(null);
 		}
-		return(array('speed' => $ethernet['speed'], 'ip' => $ip, 'name' => $share['name'], 'user' => $share['user'], 'password' => $share['password']));
+		return(array('speed' => $ethernet['speed'], 'ip' => $ip, 'name' => $share['name'], 'user' => $share['user'], 'password' => $share['password']) + touch_net_rate($ethernet['device']));
+	}
+
+	function touch_net_rate($device) {
+		# bytes per second on the network cable since the last look: 'down' = to the box (a computer copies files to it), 'up' = from the box.
+		# A transfer also counts as use of the box (tmp/remote-seen): the box does not power off while files are copied over the network.
+		global $WORKING_DIR;
+		$now	= microtime(true);
+		$rx		= $tx = null;
+		foreach (@file('/proc/net/dev', FILE_IGNORE_NEW_LINES) ?: array() as $line) {
+			if (preg_match('/^\s*' . preg_quote($device, '/') . ':\s*(\d+)(?:\s+\d+){7}\s+(\d+)/', $line, $match)) {
+				$rx	= (float)$match[1];
+				$tx	= (float)$match[2];
+			}
+		}
+		if ($rx === null) {
+			return(array('down' => 0, 'up' => 0));
+		}
+		$file	= $WORKING_DIR . '/tmp/net-sample.json';
+		$last	= @json_decode((string)@file_get_contents($file), true);
+		if (!is_array($last) or ($last['device'] ?? '') !== $device or $now - (float)$last['t'] > 120 or $rx < $last['rx'] or $tx < $last['tx']) {
+			@mkdir(dirname($file), 0775, true);
+			@file_put_contents($file, json_encode(array('device' => $device, 't' => $now, 'rx' => $rx, 'tx' => $tx, 'down' => 0, 'up' => 0)), LOCK_EX);
+			return(array('down' => 0, 'up' => 0));
+		}
+		if ($now - (float)$last['t'] < 2) {
+			# looked at a moment ago (several screens ask): the same numbers
+			return(array('down' => (int)$last['down'], 'up' => (int)$last['up']));
+		}
+		$seconds	= $now - (float)$last['t'];
+		$down		= (int)(($rx - $last['rx']) / $seconds);
+		$up			= (int)(($tx - $last['tx']) / $seconds);
+		@file_put_contents($file, json_encode(array('device' => $device, 't' => $now, 'rx' => $rx, 'tx' => $tx, 'down' => $down, 'up' => $up)), LOCK_EX);
+		if ($down + $up > 300000) {
+			@mkdir($WORKING_DIR . '/tmp', 0775, true);
+			@touch($WORKING_DIR . '/tmp/remote-seen');
+		}
+		return(array('down' => $down, 'up' => $up));
 	}
 
 	function touch_copying($constants) {
