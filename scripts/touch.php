@@ -277,6 +277,14 @@
 						<span class="brightness-label"><span id="sleep-label"></span></span>
 						<div class="sleep-choices" id="sleep-choices"></div>
 					</div>
+					<div class="sleep-row" id="after-row" hidden>
+						<span class="brightness-label"><span id="after-label"></span></span>
+						<div class="sleep-choices" id="after-choices"></div>
+					</div>
+					<div class="sleep-row" id="idle-row" hidden>
+						<span class="brightness-label"><span id="idle-label"></span></span>
+						<div class="sleep-choices" id="idle-choices"></div>
+					</div>
 					</div>
 
 					<div class="sys-section" data-section="power" hidden>

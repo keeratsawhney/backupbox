@@ -19,7 +19,7 @@
 
 // JSON backend of the touchscreen UI (touch.php).
 // GET  ?action=status|services|recent|log|sysinfo|wifi
-// POST action=backup|stop|function|power|mount|umount|wifi_connect|wifi_forget|comitup_set  (header X-LBB-Touch required)
+// POST action=backup|stop|function|power|mount|umount|wifi_connect|wifi_forget|comitup_set|set_after|idle_off  (header X-LBB-Touch required)
 
 	// included subs print html (doctype, comments), keep it out of the json
 	ob_start();
@@ -615,6 +615,15 @@
 		$saved	= @json_decode((string)@file_get_contents($WORKING_DIR . '/data/screen.json'), true);
 		$minutes	= is_array($saved) && isset($saved['sleep']) ? (int)$saved['sleep'] : 5;
 		return(in_array($minutes, array(0, 1, 2, 5, 10), true) ? $minutes : 5);
+	}
+
+	function touch_after() {
+		# what the box does when a backup is finished (stay on / sleep / off) and after how many minutes alone it powers off (0: never)
+		global $WORKING_DIR;
+		$saved	= @json_decode((string)@file_get_contents($WORKING_DIR . '/data/after.json'), true);
+		$done	= is_array($saved) && in_array($saved['done'] ?? '', array('stay', 'sleep', 'off'), true) ? $saved['done'] : 'stay';
+		$idle	= is_array($saved) && in_array((int)($saved['idle'] ?? 0), array(0, 30, 60, 120), true) ? (int)$saved['idle'] : 0;
+		return(array('done' => $done, 'idle' => $idle));
 	}
 
 	function touch_backlight_set($backlight, $percent) {
@@ -1334,6 +1343,12 @@
 
 	$action	= isset($_REQUEST['action']) ? $_REQUEST['action'] : '';
 
+	# a phone or computer is using the box (not its own screen): remembered, the box does not power off when left alone then
+	if (!in_array($_SERVER['REMOTE_ADDR'] ?? '', array('127.0.0.1', '::1'), true) and time() - (int)@filemtime($WORKING_DIR . '/tmp/remote-seen') > 10) {
+		@mkdir($WORKING_DIR . '/tmp', 0775, true);
+		@touch($WORKING_DIR . '/tmp/remote-seen');
+	}
+
 	if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 		# simple cross site request protection: a html form can not set custom headers
 		if (!isset($_SERVER['HTTP_X_LBB_TOUCH'])) {
@@ -1383,7 +1398,7 @@
 			$backlight	= touch_backlight();
 			$local		= in_array($_SERVER['REMOTE_ADDR'], array('127.0.0.1', '::1'), true);
 			if (!$backlight) {
-				touch_respond(array('ok' => true, 'available' => false, 'sleep' => touch_screen_sleep(), 'local' => $local));
+				touch_respond(array('ok' => true, 'available' => false, 'sleep' => touch_screen_sleep(), 'after' => touch_after(), 'local' => $local));
 			}
 			$file	= $WORKING_DIR . '/data/brightness.json';
 			$saved	= @json_decode((string)@file_get_contents($file), true);
@@ -1391,7 +1406,7 @@
 			if (is_array($saved) and isset($saved['percent']) and in_array($_SERVER['REMOTE_ADDR'], array('127.0.0.1', '::1'), true) and abs($now - (int)$saved['percent']) > 2) {
 				$now	= touch_backlight_set($backlight, (int)$saved['percent']);
 			}
-			touch_respond(array('ok' => true, 'available' => true, 'percent' => max(5, $now), 'sleep' => touch_screen_sleep(), 'local' => $local));
+			touch_respond(array('ok' => true, 'available' => true, 'percent' => max(5, $now), 'sleep' => touch_screen_sleep(), 'after' => touch_after(), 'local' => $local));
 
 		case 'set_sleep':
 			$minutes	= isset($_POST['minutes']) ? (int)$_POST['minutes'] : 5;
@@ -1401,6 +1416,38 @@
 			@mkdir($WORKING_DIR . '/data', 0775, true);
 			@file_put_contents($WORKING_DIR . '/data/screen.json', json_encode(array('sleep' => $minutes)), LOCK_EX);
 			touch_respond(array('ok' => true, 'sleep' => $minutes));
+
+		case 'set_after':
+			$done	= isset($_POST['done']) ? (string)$_POST['done'] : touch_after()['done'];
+			$idle	= isset($_POST['idle']) ? (int)$_POST['idle'] : touch_after()['idle'];
+			if (!in_array($done, array('stay', 'sleep', 'off'), true) or !in_array($idle, array(0, 30, 60, 120), true)) {
+				touch_fail('not a valid choice');
+			}
+			@mkdir($WORKING_DIR . '/data', 0775, true);
+			@file_put_contents($WORKING_DIR . '/data/after.json', json_encode(array('done' => $done, 'idle' => $idle)), LOCK_EX);
+			touch_respond(array('ok' => true, 'after' => touch_after()));
+
+		case 'idle_off':
+			# the box's own screen asks: nobody has touched it for the time chosen. Powers off only when nothing runs and no phone or
+			# computer has used the box in that time either.
+			if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+				touch_fail('POST required', 405);
+			}
+			$minutes	= touch_after()['idle'];
+			$seen		= (int)@filemtime($WORKING_DIR . '/tmp/remote-seen');
+			if ($minutes === 0 or touch_backup_running() or touch_disk_task_running($constants) or time() - $seen < $minutes * 60) {
+				touch_respond(array('ok' => true, 'off' => false));
+			}
+			ignore_user_abort(true);
+			while (ob_get_level()) {
+				ob_end_clean();
+			}
+			header('Content-Type: application/json; charset=utf-8');
+			echo json_encode(array('ok' => true, 'off' => true));
+			flush();
+			touch_finish_request();
+			exec("sudo python3 $WORKING_DIR/lib_poweroff.py poweroff > /dev/null 2>&1 &");
+			exit();
 
 		case 'screen_power':
 			# the box's screen off (backlight 0) or on again (the saved brightness); only for the box's own screen
