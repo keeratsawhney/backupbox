@@ -413,6 +413,7 @@
 		state.lastProject = data.last_project || null;
 		state.lastBackup = data.last_backup || null;
 		state.mirror = data.mirror || null;
+		state.flow = data.flow || null;
 		renderFlow(data.flow, data.running);
 
 		// drives plugged in or removed: the possible sources and targets change (e.g. NVMe becomes available)
@@ -459,16 +460,18 @@
 		const start = $('btn-default-backup');
 		start.hidden = node.hidden || flow.target.state !== 'ready' || !flow.sources.length;
 		// the project of the last backup is the suggestion: its next card is on the start button, one tap starts it
-		const last = state.lastProject;
-		$('btn-default-change').hidden = start.hidden || !last;
-		if (!start.hidden && last) {
+		// a new card never gets the next card of the last backup suggested: the picker asks. A card that was backed up
+		// before is recognised: only its event is asked
+		const known = flow.sources.length ? flow.sources[0].known || null : null;
+		$('btn-default-change').hidden = true;
+		if (!start.hidden && known) {
 			$('default-label').textContent = T.start;
-			$('default-sub').textContent = last.next;
+			$('default-sub').textContent = [known.client, known.crew, known.card].join(' / ');
 		}
 		if (node.hidden) return;
 
 		// only redraw on changes, buttons must not be replaced while they are tapped
-		const signature = JSON.stringify([flow, Math.round((flow.target.free || 0) / 1e8), state.lastProject, state.lastBackup, state.mirror]);
+		const signature = JSON.stringify([flow, Math.round((flow.target.free || 0) / 1e8), state.lastBackup, state.mirror]);
 		if (signature === flowSignature) return;
 		flowSignature = signature;
 
@@ -516,7 +519,7 @@
 			const done = state.lastBackup;
 			if (done && !flow.sources.length) {
 				const tail = done.folder.split('/').slice(-2).join(' / ');
-				const text = tail + '  ·  ' + fill(T.files_n, { n: done.ok }) + '  ·  ' + formatBytes(done.bytes);
+				const text = tail + '  ·  ' + (done.earlier ? fill(T.card_new_files, { n: done.ok - done.earlier, m: done.earlier }) : fill(T.files_n, { n: done.ok }) + '  ·  ' + formatBytes(done.bytes));
 				const second = { running: T.mirror_running, done: T.mirror_done, failed: T.mirror_failed }[done.mirror] || '';
 				const mark = row(done.missing === 0 && done.mirror !== 'failed', false, T.last_backup + '  ·  ' + (done.missing ? fill(T.missing_format, { n: done.missing }) : (second || T.all_verified + ': ' + T.safe_format)), text, 'usb');
 				if (done.missing || done.mirror === 'failed') mark.classList.add('bad');
@@ -532,12 +535,12 @@
 				rows.push(mark);
 			}
 			// where the card goes: the project of the last backup with its next card (the start button takes it)
-			if (ready && flow.sources.length && last) rows.push(row(true, false, '3 · ' + T.project_folder, [last.client, last.event, last.crew, last.next].join(' / '), 'folder'));
+			if (ready && flow.sources.length && known) rows.push(row(true, false, '3 · ' + T.card_known, [known.client, known.crew, known.card].join(' / '), 'folder'));
 		}
 		node.replaceChildren(...rows);
 
 		// step 3
-		if (target.state === 'ready' && flow.sources.length && !last) {
+		if (target.state === 'ready' && flow.sources.length && !known) {
 			$('default-label').textContent = T.start;
 			$('default-sub').textContent = flow.sources[0].name + ' → ' + target.name;
 		}
@@ -857,7 +860,8 @@
 
 	let sheetOnClose = null;
 
-	function chooseProject(targetKind) {
+	function chooseProject(targetKind, fixed) {
+		// fixed: {client, crew, card, event} of a card that is known: only its event is asked
 		// local backup drives only (a cloud target has its own folders)
 		if (!['usb', 'nvme', 'flow'].includes(targetKind)) return Promise.resolve({});
 		return new Promise((resolve) => {
@@ -918,7 +922,7 @@
 				})));
 				const last = data.last;
 				body.replaceChildren(...[
-					last ? sheetButton('right', T.project_same.replace('{name}', [last.client, last.event, last.crew, last.next].join(' · ')), 'btn-primary btn-wide same-project', async () => finish({ client: last.client, event: last.event, crew: last.crew, card: last.next })) : null,
+					false ? sheetButton('right', T.project_same.replace('{name}', [last.client, last.event, last.crew, last.next].join(' · ')), 'btn-primary btn-wide same-project', async () => finish({ client: last.client, event: last.event, crew: last.crew, card: last.next })) : null,
 					sheetButton('plus', T.project_new_client, 'btn-primary btn-wide', async () => {
 						const name = await askName(T.project_client_name);
 						if (!name) return;
@@ -944,10 +948,10 @@
 				const counts = data.counts || {};
 				data.events.forEach((name) => list.append(sheetButton('folder', name + (counts[name] ? '  ·  ' + (counts[name] === 1 ? T.project_card_one : T.project_card_many).replace('{n}', String(counts[name])) : ''), 'btn-wide', async () => {
 					pick.event = name;
-					await stepCrew();
+					await afterEvent();
 				})));
 				// a new event: the date (and a time) are picked with buttons, then the name is typed (it can stay empty)
-				body.replaceChildren(
+				body.replaceChildren(...[
 					sheetButton('plus', T.project_new_event, 'btn-primary btn-wide', async () => {
 						const when = await askWhen();
 						if (when === null) {
@@ -960,11 +964,21 @@
 							return;
 						}
 						pick.event = (await api('project_create', { target: targetKind, client: pick.client, event: name ? when + ' ' + name : when }, 'POST')).event;
-						await stepCrew();
+						await afterEvent();
 					}),
+					fixed && fixed.event && data.events.includes(fixed.event) ? sheetButton('right', T.project_same_event.replace('{name}', fixed.event), 'btn-primary btn-wide same-project', async () => {
+						pick.event = fixed.event;
+						await afterEvent();
+					}) : null,
 					data.events.length ? list : el('p', { class: 'sheet-note', text: T.project_event_none }),
-					sheetButton('left', T.back, '', async () => stepClient()),
-				);
+					fixed ? null : sheetButton('left', T.back, '', async () => stepClient()),
+				].filter(Boolean));
+			}
+
+			// a known card has its crew and card: nothing more is asked
+			async function afterEvent() {
+				if (fixed) finish({ client: fixed.client, event: pick.event, crew: fixed.crew, card: fixed.card });
+				else await stepCrew();
 			}
 
 			async function stepCrew() {
@@ -1019,7 +1033,12 @@
 				);
 			}
 
-			stepClient();
+			if (fixed) {
+				pick.client = fixed.client;
+				stepEvent();
+			} else {
+				stepClient();
+			}
 		});
 	}
 
@@ -2487,7 +2506,9 @@
 		// one tap: the next card of the last project (shown on the button); the pencil picks another
 		$('btn-default-backup').addEventListener('click', (event) => busy(event.currentTarget, async () => {
 			const last = state.lastProject;
-			await startDefault(last ? { client: last.client, event: last.event, crew: last.crew, card: last.next } : await chooseProject('flow'));
+			const flow = state.flow;
+			const known = flow && flow.sources && flow.sources.length ? flow.sources[0].known || null : null;
+			await startDefault(await chooseProject('flow', known));
 		}));
 		$('btn-default-change').addEventListener('click', (event) => busy(event.currentTarget, async () => startDefault(await chooseProject('flow'))));
 
