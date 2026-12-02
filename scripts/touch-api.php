@@ -180,10 +180,31 @@
 			'folder'	=> (string)($last['folder'] ?? ''),
 			'files'		=> (int)($last['files'] ?? 0),
 			'ok'		=> (int)($last['ok'] ?? 0),
+			'earlier'	=> (int)($last['earlier'] ?? 0),
 			'bytes'		=> (int)($last['bytes'] ?? 0),
 			'missing'	=> (int)($last['missing'] ?? 0),
 			'time'		=> (int)$last['time'],
 		));
+	}
+
+	function touch_card_known($uuid) {
+		# a card that was backed up before (data/cards.json, written by backup.py): its client, crew and card, or null
+		global $WORKING_DIR;
+		if (!is_string($uuid) or $uuid === '') {
+			return(null);
+		}
+		$registry	= @json_decode((string)@file_get_contents($WORKING_DIR . '/data/cards.json'), true);
+		foreach (is_array($registry) && is_array($registry['cards'] ?? null) ? $registry['cards'] : array() as $entry) {
+			if (is_array($entry) and ($entry['uuid'] ?? '') === $uuid) {
+				foreach (array('client', 'crew', 'card') as $part) {
+					if (!isset($entry[$part]) or !is_string($entry[$part]) or $entry[$part] === '') {
+						return(null);
+					}
+				}
+				return(array('client' => $entry['client'], 'crew' => $entry['crew'], 'card' => $entry['card'], 'event' => (string)($entry['event'] ?? ''), 'time' => (int)($entry['last'] ?? 0)));
+			}
+		}
+		return(null);
 	}
 
 	function touch_card_average() {
@@ -193,7 +214,7 @@
 		$sizes	= array();
 		foreach (array_slice($lines, -10) as $line) {
 			$entry	= @json_decode($line, true);
-			if (is_array($entry) and (int)($entry['bytes'] ?? 0) > 1000000) {
+			if (is_array($entry) and (int)($entry['bytes'] ?? 0) > 1000000 and (int)($entry['earlier'] ?? 0) === 0) {
 				$sizes[]	= (int)$entry['bytes'];
 			}
 		}
@@ -813,7 +834,7 @@
 		$sources	= array();
 		foreach ($drives as $drive) {
 			if ($drive['kind'] == 'usb' and !($target and $drive['disk'] === $target['disk'])) {
-				$sources[]	= array('path' => $drive['path'], 'name' => $drive['name'], 'size' => $drive['size']);
+				$sources[]	= array('path' => $drive['path'], 'name' => $drive['name'], 'size' => $drive['size'], 'known' => touch_card_known($drive['uuid'] ?? ''));
 			}
 		}
 
