@@ -432,12 +432,21 @@
 			// the second copy after every backup, when it is switched on and the drive is there (from the box's own screen)
 			setTimeout(async () => {
 				try {
-					const fresh = (await api('status')).last_backup;
+					let fresh = (await api('status')).last_backup;
+					const checked = () => fresh && fresh.missing === 0 && Date.now() / 1000 - fresh.time < 600;
 					if (state.mirror && state.mirror.auto && state.mirror.ready && fresh && fresh.mirror === 'none' && fresh.missing === 0) {
 						const result = await api('mirror_start', {}, 'POST');
 						toast(T.mirror_started);
 						openTaskSheet(result.task);
+						// sleep or power off only when the second copy is done and checked too
+						for (let i = 0; i < 1440 && (i === 0 || (fresh && fresh.mirror === 'running')); i++) {
+							await new Promise((resolve) => setTimeout(resolve, 5000));
+							fresh = (await api('status')).last_backup;
+						}
+						if (!fresh || fresh.mirror !== 'done') return;
 					}
+					// every file of the card is on the backup drive: sleep or power off, as chosen in the settings
+					if (checked() && !state.running) afterBackup();
 				} catch (e) {
 					// (a task is running, or the drive is gone: the row on the home screen offers it again)
 				}
@@ -1804,6 +1813,7 @@
 			const data = await api('brightness');
 			$('brightness-row').hidden = !data.available;
 			if (data.available) showBrightness(data.percent);
+			sleepState.after = data.after || sleepState.after;
 			showSleep(data.sleep, data.local);
 		} catch (e) {
 			$('brightness-row').hidden = true;
@@ -1811,7 +1821,7 @@
 	}
 
 	// ---- the screen goes off after some minutes without a touch (the box's own screen only); a touch wakes it
-	const sleepState = { minutes: 0, local: false, last: Date.now(), asleep: false, timer: null };
+	const sleepState = { minutes: 0, local: false, last: Date.now(), asleep: false, timer: null, after: { done: 'stay', idle: 0 } };
 
 	function showSleep(minutes, local) {
 		sleepState.minutes = minutes || 0;
@@ -1829,7 +1839,56 @@
 			});
 			return button;
 		}));
+		// what happens when a backup is finished, and the power off when the box is left alone
+		const choice = (rowId, labelId, choicesId, label, items, current, key) => {
+			$(rowId).hidden = !sleepState.local;
+			$(labelId).textContent = label;
+			$(choicesId).replaceChildren(...items.map(([value, text]) => {
+				const button = el('button', { class: 'btn sleep-btn' + (value === current ? ' selected' : ''), type: 'button', text: text });
+				button.addEventListener('click', async () => {
+					sleepState.after[key] = value;
+					await api('set_after', { done: sleepState.after.done, idle: sleepState.after.idle }, 'POST').catch((e) => toast(e.message, true));
+					showSleep(sleepState.minutes, sleepState.local);
+				});
+				return button;
+			}));
+		};
+		choice('after-row', 'after-label', 'after-choices', T.after_done, [['stay', T.after_stay], ['sleep', T.after_sleep], ['off', T.after_off]], sleepState.after.done, 'done');
+		choice('idle-row', 'idle-label', 'idle-choices', T.after_idle, [[0, T.after_idle_never], [30, fill(T.after_idle_min, { n: 30 })], [60, fill(T.after_idle_hour, { n: 1 })], [120, fill(T.after_idle_hour, { n: 2 })]], sleepState.after.idle, 'idle');
 		startSleepWatch();
+	}
+
+	// the screen and the box go to sleep at once (a touch wakes them)
+	function sleepNow() {
+		if (sleepState.asleep) return;
+		sleepState.asleep = true;
+		$('sleep-cover').hidden = false;
+		api('screen_power', { on: '0' }, 'POST').catch(() => {});
+	}
+
+	// a backup is finished and checked: sleep, or power off after a countdown that can be cancelled
+	function afterBackup() {
+		if (!sleepState.local || sleepState.after.done === 'stay') return;
+		if (sleepState.after.done === 'sleep') {
+			sleepNow();
+			return;
+		}
+		let left = 30;
+		const text = el('div', { class: 'power-title' });
+		const cancel = el('button', { class: 'btn btn-primary', text: T.after_cancel });
+		const box = el('div', { class: 'overlay', role: 'alertdialog' }, el('div', { class: 'power-box' }, [text, cancel]));
+		let timer = null;
+		const close = () => { clearInterval(timer); box.remove(); };
+		cancel.addEventListener('click', close);
+		const show = () => { text.textContent = fill(T.after_countdown, { n: left }); };
+		show();
+		document.body.append(box);
+		timer = setInterval(() => {
+			left -= 1;
+			if (left > 0) { show(); return; }
+			close();
+			powerOff();
+		}, 1000);
 	}
 
 	function wake() {
@@ -1857,11 +1916,23 @@
 				return;
 			}
 			if (Date.now() - sleepState.last > sleepState.minutes * 60000) {
-				sleepState.asleep = true;
-				$('sleep-cover').hidden = false;
-				api('screen_power', { on: '0' }, 'POST').catch(() => {});
+				sleepNow();
 			}
 		}, 5000);
+		// left alone for the chosen time (nobody at the screen, no phone or computer on the box): power off
+		setInterval(async () => {
+			const idle = sleepState.after.idle;
+			const busy = state.running || (state.drives && state.drives.task && state.drives.task.running) || !$('modal').hidden;
+			if (busy) sleepState.last = Date.now();
+			if (!idle || busy || state.powering || Date.now() - sleepState.last < idle * 60000) return;
+			try {
+				const result = await api('idle_off', {}, 'POST');
+				if (result.off) powerOff();
+				else sleepState.last = Date.now() - idle * 60000 + 5 * 60000;	// asked again in 5 minutes
+			} catch (e) {
+				// try again later
+			}
+		}, 30000);
 	}
 
 	function setBrightness(percent) {
@@ -2325,8 +2396,10 @@
 		}
 	}
 
-	async function power(mode) {
-		const ok = await confirmDialog(mode === 'reboot' ? T.reboot_confirm : T.shutdown_confirm, state.running ? T.busy_warning : '', mode === 'reboot' ? T.reboot : T.shutdown, mode === 'reboot' ? 'btn-warn' : 'btn-danger');
+	const powerOff = () => power('poweroff', true);
+
+	async function power(mode, skipConfirm) {
+		const ok = skipConfirm || await confirmDialog(mode === 'reboot' ? T.reboot_confirm : T.shutdown_confirm, state.running ? T.busy_warning : '', mode === 'reboot' ? T.reboot : T.shutdown, mode === 'reboot' ? 'btn-warn' : 'btn-danger');
 		if (!ok) return;
 		state.powering = true;
 		clearTimeout(statusTimer);
