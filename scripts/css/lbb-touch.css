@@ -2261,6 +2261,29 @@ button.wifi-row:active {
 	font-weight: 400;
 }
 
+.transfer-big {
+	display: flex;
+	align-items: baseline;
+	gap: 12px;
+	flex-wrap: wrap;
+	padding: 4px 0 8px;
+}
+
+.transfer-big b {
+	font-size: 2.2rem;
+	line-height: 1;
+	font-variant-numeric: tabular-nums;
+	color: var(--muted, #8a8f98);
+}
+
+.transfer-big.moving b {
+	color: var(--accent, #6fae8f);
+}
+
+.transfer-big small {
+	opacity: 0.8;
+}
+
 .transfer-line {
 	display: flex;
 	gap: 8px;

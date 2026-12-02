@@ -6,6 +6,7 @@ Every entry is a merged pull request; the pull request has the full description.
 ## 2026-10-25
 
 ### Android app, Bluetooth, OLED
+- **#147 The transfer speed in Mbps, big**: the *File transfer mode* card shows the live speed in **megabits per second** as a large number (`680 Mbps`, grey at 0 and green while files move) with the direction and the file speed next to it (`↓ 680 Mbps (85.0 MB/s) to the box`); the pill in the top bar says `File transfer · 680 Mbps`.
 - **#145 File transfer mode shows the live transfer speed and counts as use**: the *File transfer mode* card and its pill in the top bar show the speed of files that a computer copies to or from the box over the network cable (`↓ 85 MB/s to the box`, `↑ … from the box`, or *no transfer right now*), measured on the cable. A running transfer also counts as use of the box: *Power off when left alone* never powers the box off while files are being copied over the network (the speed is measured when the screen asks, so a very short transfer between two asks may be missed).
 - **#143 Sleep or power off when a backup is finished, and when the box is left alone**: *System › Settings* (the box's own screen) has two new choices.
   - **When a backup is finished:** *Stay on* (default) / *Sleep* / *Power off*. It acts only when every file of the card is verified on the backup drive; if a second copy is switched on it waits until that is done and checked too. *Power off* first shows *Powering off in 30 s* with a **Cancel** button; a failed or incomplete backup never sleeps or powers off.
