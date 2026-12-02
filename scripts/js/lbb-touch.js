@@ -373,18 +373,21 @@
 		if (transfer) {
 			// the speed of the files that are copied to or from the box over the cable (a computer on the network)
 			const moving = transfer.down + transfer.up > 300000;
-			$('transfer-pill-text').textContent = T.transfer_pill + (moving ? ' · ' + formatBytes(transfer.down + transfer.up) + '/s' : '');
+			// megabits per second (what a network is rated in: 1000 Mb/s cable), the file speed in MB/s next to it
+			const mbps = (bytes) => { const v = bytes * 8 / 1e6; return (v >= 100 ? Math.round(v) : v.toFixed(1)) + ' Mbps'; };
+			$('transfer-pill-text').textContent = T.transfer_pill + (moving ? ' · ' + mbps(transfer.down + transfer.up) : '');
 			const card = $('transfer-card');
 			const rate = moving
-				? [transfer.down > 300000 ? '↓ ' + formatBytes(transfer.down) + '/s ' + T.transfer_in : '', transfer.up > 300000 ? '↑ ' + formatBytes(transfer.up) + '/s ' + T.transfer_out : ''].filter(Boolean).join('   ')
+				? [transfer.down > 300000 ? '↓ ' + mbps(transfer.down) + ' (' + formatBytes(transfer.down) + '/s) ' + T.transfer_in : '', transfer.up > 300000 ? '↑ ' + mbps(transfer.up) + ' (' + formatBytes(transfer.up) + '/s) ' + T.transfer_out : ''].filter(Boolean).join('   ')
 				: T.transfer_idle;
-			const signature = JSON.stringify([transfer, rate]);
+			const big = moving ? mbps(transfer.down + transfer.up) : '0 Mbps';
+			const signature = JSON.stringify([transfer, rate, big]);
 			if (card.dataset.signature !== signature) {
 				card.dataset.signature = signature;
 				const line = (label, value) => el('div', { class: 'transfer-line' }, [el('span', { text: label }), el('b', { text: value })]);
 				card.replaceChildren(
 					el('div', { class: 'transfer-head' }, [icon('folder'), el('span', { text: T.transfer_mode }), el('small', { text: (transfer.speed ? transfer.speed + ' Mb/s · ' : '') + T.transfer_hint })]),
-					line(T.transfer_speed, rate),
+					el('div', { class: 'transfer-big' + (moving ? ' moving' : '') }, [el('b', { text: big }), el('small', { text: rate })]),
 					line(T.transfer_windows, `\\\\${transfer.ip}\\${transfer.name}`),
 					line(T.transfer_mac, `smb://${transfer.ip}/${transfer.name}`),
 					line(T.transfer_login, `${transfer.user} · ${transfer.password || T.share_box_password}`),
