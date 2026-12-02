@@ -644,6 +644,10 @@
 			return(null);
 		}
 		$data	= @json_decode((string)@file_get_contents($file), true);
+		if (is_array($data)) {
+			# the box's own clock: the page tells how old the numbers are by it (its own clock may differ)
+			$data['now']	= microtime(true);
+		}
 		return(is_array($data) ? $data : null);
 	}
 
