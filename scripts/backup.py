@@ -440,6 +440,10 @@ class backup(object):
 			if self.TargetDevice.isLocal and self.SourceDevice.isLocal:
 				syncCommand	+= ['--no-compress', '--whole-file']
 
+				# the whole list of files first: the percentage and the time left are right from the start (a card is listed in
+				# a second); the copy goes before the display, the web UI and the Wi-Fi manager when the processor is busy
+				syncCommand	+= ['--no-inc-recursive']
+
 				# a file is the same when name, size AND date are the same: files of the same size are no reason to
 				# skip a new photo that reuses a name (uncompressed raw files all have the same size). The window
 				# is lib_verify's: FAT keeps local time (one hour off when the clocks change).
@@ -459,6 +463,10 @@ class backup(object):
 
 			if dry_run:
 				syncCommand	+= ['--dry-run']
+			elif self.TargetDevice.isLocal and self.SourceDevice.isLocal and os.path.exists('/usr/bin/nice') and os.path.exists('/usr/bin/ionice'):
+				# the copy is first in line for the processor and the drives: the display, the web UI and the Wi-Fi manager
+				# (comitup) do not slow it down when they are busy
+				syncCommand	= ['/usr/bin/nice', '-n', '-5', '/usr/bin/ionice', '-c2', '-n0'] + syncCommand
 
 		elif TransferMode == 'rclone':
 			SourcePath	= f'{self.SourceDevice.ServiceName}:{self.SourceDevice.CloudBaseDir}' if self.SourceDevice.ServiceName else f'{os.path.join(self.SourceDevice.MountPoint, SubPathAtSource)}'

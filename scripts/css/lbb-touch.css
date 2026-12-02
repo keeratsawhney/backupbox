@@ -2694,3 +2694,16 @@ button.wifi-row:active {
 	border-color: var(--accent);
 	color: var(--accent-text);
 }
+
+/* speed and time left of a copy */
+.status-speed {
+	margin: 4px 0 0;
+	color: var(--muted);
+	font-size: 13px;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+}
+
+.status-speed[hidden] {
+	display: none;
+}
