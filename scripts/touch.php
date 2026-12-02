@@ -165,6 +165,7 @@
 							<span class="status-percent" id="status-percent"></span>
 						</div>
 						<div class="progress" id="progress"><div class="progress-bar" id="progress-bar"></div></div>
+						<div class="status-speed" id="status-speed" hidden></div>
 						<div class="flow" id="flow"></div>
 						<div class="status-files" id="status-files" hidden></div>
 						<div class="status-lines" id="status-lines"></div>

@@ -21,6 +21,7 @@ from datetime import datetime, timedelta
 import json
 import os
 import pathlib
+import re
 import time
 
 import lib_mail
@@ -82,6 +83,8 @@ class progressmonitor(object):
 		self.__FilesStatusPath	= os.path.join(os.path.dirname(self.__const_TASKS_PATH.rstrip('/')), 'backup-files.json')
 		self.__RecentFiles		= []
 		self.__FilesStatusTime	= 0
+		self.__Live				= {}	# bytes, percent, speed and time left of the copy (rsync's own progress line)
+		self.__RateAverage		= 0.0
 		try:
 			# left over from a stopped backup
 			os.remove(self.__FilesStatusPath)
@@ -108,11 +111,51 @@ class progressmonitor(object):
 		if time.time() - self.__FilesStatusTime < 0.2:
 			return
 		self.__FilesStatusTime	= time.time()
+		self.__write_status(FileName)
+
+	def __write_status(self, FileName=None):
+		# tmp/backup-files.json: what the touch UI shows live (the file being copied, bytes, speed, time left)
+		if FileName is None:
+			FileName	= self.__RecentFiles[-1] if self.__RecentFiles else ''
 		try:
 			with open(self.__FilesStatusPath, 'w') as FilesStatusFile:
-				json.dump({'current': FileName, 'recent': self.__RecentFiles, 'copied': self.CountJustCopied, 'total': self.FilesToProcess}, FilesStatusFile)
+				json.dump({'current': FileName, 'recent': self.__RecentFiles, 'copied': self.CountJustCopied, 'total': self.FilesToProcess, 'live': self.__Live, 'updated': time.time()}, FilesStatusFile)
 		except:
 			pass
+
+	@staticmethod
+	def __bytes_of(Text):
+		# "1,234", "300.00M", "1.5G", "642.86MB/s", "0.00kB/s" -> bytes (rsync -h counts in powers of 1000)
+		Match	= re.match(r'^([\d.,]+)\s*([KkMmGgTt]?)', Text)
+		if not Match:
+			return(None)
+		try:
+			Number	= float(Match.group(1).replace(',', ''))
+		except ValueError:
+			return(None)
+		return(Number * {'': 1, 'k': 1e3, 'm': 1e6, 'g': 1e9, 't': 1e12}[Match.group(2).lower()])
+
+	def __note_rsync_progress(self, Line):
+		# the progress line of rsync (--info=progress2) in the whole transfer: "  300.00M  85%  642.86MB/s  0:00:00 (xfr#1, ...)"
+		Parts	= Line.split()
+		if len(Parts) < 3 or not Parts[1].endswith('%'):
+			return()
+		Done	= self.__bytes_of(Parts[0])
+		Rate	= self.__bytes_of(Parts[2])
+		try:
+			Percent	= float(Parts[1].rstrip('%'))
+		except ValueError:
+			return()
+		if Done is None or Rate is None:
+			return()
+		# a steady speed: the average of the last seconds (a drive that writes in bursts does not make the time jump)
+		self.__RateAverage	= Rate if self.__RateAverage <= 0 else 0.7 * self.__RateAverage + 0.3 * Rate
+		Total		= Done * 100.0 / Percent if Percent > 0 else None
+		Remaining	= (Total - Done) / self.__RateAverage if Total and self.__RateAverage > 1000 else None
+		self.__Live	= {'bytes': int(Done), 'total': int(Total) if Total else None, 'percent': Percent, 'rate': int(self.__RateAverage), 'eta': int(Remaining) if Remaining is not None else None}
+		if time.time() - self.__FilesStatusTime >= 0.4:
+			self.__FilesStatusTime	= time.time()
+			self.__write_status()
 
 	def create_task_file(self):
 		try:
@@ -154,6 +197,7 @@ class progressmonitor(object):
 						self.TransferRate	= SyncOutputLine.strip().split()[2]
 					except:
 						pass
+					self.__note_rsync_progress(SyncOutputLine)
 
 				elif (
 					(not ":" in SyncOutputLine) and

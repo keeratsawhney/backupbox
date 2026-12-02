@@ -9,7 +9,7 @@
 	// the box's small screens show one page without scrolling, phones and tablets a scrolling grid
 	// a folder of the Files tab comes in pages of this size; the next one loads by itself at the end of the list
 	const FILES_PER_PAGE = 300;
-	const STATUS_INTERVAL_MS = 2000;
+	const STATUS_INTERVAL_MS = 3000;
 	const STATUS_IDLE_INTERVAL_MS = 5000;
 
 	const $ = (id) => document.getElementById(id);
@@ -328,10 +328,10 @@
 		$('status-card').classList.toggle('alert', !!display.alert);
 		$('status-card').classList.toggle('running', data.running);
 
-		// live copy of the hardware display, else a picture of the current message (logo, IP QR code)
+		// live copy of the hardware display (an OLED): never while it shows a picture of a message (the QR code of the
+		// address), and no QR code or other picture of a message on the touch UI at all
 		const oled = $('oled');
-		// (message pictures like the IP QR code give way to the backup steps while idle)
-		const picture = data.oled ? data.oled.url : (data.running || !data.flow ? display.image : null);
+		const picture = data.oled && !display.image ? data.oled.url : null;
 		if (picture) {
 			if (oled.dataset.url !== picture) {
 				oled.dataset.url = picture;
@@ -543,7 +543,35 @@
 		}
 	}
 
+	function formatLeft(seconds) {
+		if (seconds < 60) return '< 1 min';
+		const minutes = Math.round(seconds / 60);
+		return minutes < 60 ? minutes + ' min' : Math.floor(minutes / 60) + ' h ' + String(minutes % 60).padStart(2, '0') + ' min';
+	}
+
+	// the bar and the numbers of the copy as rsync reports them (bytes, not files): live, also when a big file is copied or
+	// the display shows something else (the Wi-Fi manager connecting ...)
+	function applyLive(copying) {
+		const speed = $('status-speed');
+		const live = copying && copying.live && copying.live.percent !== undefined ? copying.live : null;
+		const stale = live && copying.now && copying.updated && copying.now - copying.updated > 8;
+		if (!live) {
+			speed.hidden = true;
+			return;
+		}
+		$('progress').classList.remove('indeterminate');
+		$('progress-bar').style.width = Math.min(100, live.percent) + '%';
+		$('status-percent').textContent = Math.round(live.percent) + '%';
+		const parts = [];
+		if (!stale && live.rate) parts.push(formatBytes(live.rate) + '/s');
+		if (!stale && live.eta !== null && live.eta !== undefined) parts.push(fill(T.copy_left, { time: formatLeft(live.eta) }));
+		if (live.total) parts.push(fill(T.copy_of, { done: formatBytes(live.bytes), total: formatBytes(live.total) }));
+		speed.textContent = parts.join('  ·  ');
+		speed.hidden = !parts.length;
+	}
+
 	function renderCopying(copying) {
+		applyLive(copying);
 		// current file and the ones just before it
 		const node = $('status-files');
 		node.hidden = !copying || !copying.current;
