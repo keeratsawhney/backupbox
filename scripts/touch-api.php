@@ -19,7 +19,7 @@
 
 // JSON backend of the touchscreen UI (touch.php).
 // GET  ?action=status|services|recent|log|sysinfo|wifi
-// POST action=backup|stop|function|power|mount|umount|wifi_connect|wifi_forget  (header X-LBB-Touch required)
+// POST action=backup|stop|function|power|mount|umount|wifi_connect|wifi_forget|comitup_set  (header X-LBB-Touch required)
 
 	// included subs print html (doctype, comments), keep it out of the json
 	ob_start();
@@ -1253,6 +1253,12 @@
 
 	# ---------- Wi-Fi (NetworkManager) ----------
 
+	function touch_comitup_state() {
+		# comitup (the Wi-Fi setup hotspot): installed and switched on?
+		$installed	= is_file('/lib/systemd/system/comitup.service') || is_file('/usr/lib/systemd/system/comitup.service') || is_file('/etc/systemd/system/comitup.service');
+		return(array('installed' => $installed, 'enabled' => $installed && trim((string)shell_exec('systemctl is-enabled comitup 2>/dev/null')) === 'enabled'));
+	}
+
 	function touch_nmcli($args) {
 		# nmcli in terse mode: one array of fields per line ("\:" is a colon inside a field)
 		$rows	= array();
@@ -2295,6 +2301,7 @@
 				'hotspot'		=> $hotspot,
 				'hotspot_ssid'	=> $hotspot ? $connections[$active]['ssid'] : '',
 				'wifi_setup'	=> trim((string)shell_exec('systemctl is-active comitup-web 2>/dev/null')) === 'active',
+				'comitup'		=> touch_comitup_state(),
 				'current'		=> $current,
 				'ip'			=> $ip,
 				'saved'			=> $saved,
@@ -2359,6 +2366,29 @@
 			shell_exec('sudo -n sh -c ' . escapeshellarg('sleep 1; ( ' . $command . ' ) > ' . escapeshellarg($log) . ' 2>&1; echo $? > ' . escapeshellarg($exit) . '; chown www-data ' . escapeshellarg($log) . ' ' . escapeshellarg($exit)) . ' > /dev/null 2>&1 &');
 
 			touch_respond(array('ok' => true, 'ssid' => $ssid));
+
+		case 'comitup_set':
+			# the setup hotspot (comitup) as a fallback: on or off (it stays installed)
+			if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+				touch_fail('POST required', 405);
+			}
+			$state	= touch_comitup_state();
+			if (!$state['installed']) {
+				touch_fail('comitup is not installed');
+			}
+			if (!empty($_POST['on'])) {
+				shell_exec('sudo -n systemctl enable --now comitup > /dev/null 2>&1');
+			} else {
+				# not while the box is the hotspot: the phone that sets it up would lose it
+				$connections	= touch_wifi_connections();
+				foreach (touch_nmcli('-f DEVICE,TYPE,STATE,CONNECTION device') as $row) {
+					if (($row[1] ?? '') === 'wifi' and isset($connections[$row[3] ?? '']) and $connections[$row[3]]['mode'] === 'ap') {
+						touch_fail('The box is running its hotspot: connect it to a Wi-Fi first.');
+					}
+				}
+				shell_exec('sudo -n systemctl disable --now comitup comitup-web > /dev/null 2>&1');
+			}
+			touch_respond(array('ok' => true, 'comitup' => touch_comitup_state()));
 
 		case 'wifi_forget':
 			if ($_SERVER['REQUEST_METHOD'] !== 'POST') {

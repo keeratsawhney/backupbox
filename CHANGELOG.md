@@ -6,6 +6,7 @@ Every entry is a merged pull request; the pull request has the full description.
 ## 2026-10-25
 
 ### Android app, Bluetooth, OLED
+- **#139 The Wi-Fi setup hotspot (comitup) can be switched on or off**: *System › Settings › Wi-Fi* has *Wi-Fi setup hotspot (comitup)* with a *Switch on / Switch off* button. On (default) it stays the fallback: the box opens its own network when no saved Wi-Fi is in range. Off, the box only joins saved networks and you join Wi-Fi on the touch screen (comitup stays installed, it is only disabled). It can not be switched off while the box is running its hotspot. The touch UI itself never needs comitup.
 - **#137 A card that comes back is recognised: only the event is asked, only new files are copied**
   - **No suggestion for a new card:** the home screen no longer offers the *next card of the last backup* (`Card 4`, pencil, *Same as last time*). A card the box has not seen asks for client, event, crew and card.
   - **Known card:** `backup.py` remembers every backed-up card (`data/cards.json`: the ID file on the card, `.lbbid`, and the file-system UUID, with its client, crew and card). When that card is inserted again the home screen says *Known card · only new files* with its `Client / Crew / Card`, and *Start* asks **only for the event** (*Same event* or another / a new one). Crew and card are taken from the card's history.
