@@ -1753,7 +1753,9 @@
 		if (data.current) {
 			body.replaceChildren(el('p', { class: 'sheet-note ok', text: T.update_latest }), el('p', { class: 'sheet-note', text: version }), install(T.update_again, ''), close());
 		} else {
-			body.replaceChildren(el('p', { class: 'sheet-note', text: data.installed ? T.update_available : T.update_unknown }), el('p', { class: 'sheet-note', text: version }), install(T.update_install, 'btn-primary btn-wide'), close());
+			// what is new since the installed version (from the changelog on GitHub)
+			const news = (data.news || []).length ? [el('h4', { text: T.update_whats_new }), el('div', { class: 'list' }, data.news.map((item) => el('div', { class: 'row news-row' }, [el('div', { class: 'row-label' }, [el('b', { text: item.title }), item.text ? el('small', { text: item.text }) : null])])))] : [];
+			body.replaceChildren(el('p', { class: 'sheet-note', text: data.installed ? T.update_available : T.update_unknown }), el('p', { class: 'sheet-note', text: version }), install(T.update_install, 'btn-primary btn-wide'), close(), ...news);
 		}
 	}
 
