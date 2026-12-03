@@ -2730,3 +2730,12 @@ button.wifi-row:active {
 .status-speed[hidden] {
 	display: none;
 }
+
+.news-row {
+	align-items: flex-start;
+	height: auto;
+}
+
+.news-row .row-label small {
+	white-space: normal;
+}
