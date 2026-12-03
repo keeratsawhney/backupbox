@@ -60,6 +60,12 @@ GIT_VERSION=$(git -C "${INSTALLER_DIR}" rev-parse HEAD 2>/dev/null || true)
 if [[ "${GIT_VERSION}" =~ ^[0-9a-f]{40}$ ]]; then
 	echo "${GIT_VERSION}" | sudo tee "${WEB_ROOT}/VERSION" >/dev/null
 fi
+# more web workers: a slow picture preview (HEIF / HIF, RAW, video) must not hold up the file list, back and scroll
+PHP_FPM_VERSION=$(php -v 2>/dev/null | head -n 1 | cut -d " " -f 2 | cut -f1-2 -d".")
+if [[ -n "${PHP_FPM_VERSION}" && -d "/etc/php/${PHP_FPM_VERSION}/fpm/pool.d" ]]; then
+	printf '[www]\npm = dynamic\npm.max_children = 12\npm.start_servers = 3\npm.min_spare_servers = 2\npm.max_spare_servers = 5\n' | sudo tee "/etc/php/${PHP_FPM_VERSION}/fpm/pool.d/zz-lbb.conf" >/dev/null
+	sudo systemctl reload "php${PHP_FPM_VERSION}-fpm" >/dev/null 2>&1 || true
+fi
 # what is installed: the update screen shows what is new compared with it
 [[ -f "${INSTALLER_DIR}/CHANGELOG.md" ]] && sudo cp -f "${INSTALLER_DIR}/CHANGELOG.md" "${WEB_ROOT}/CHANGELOG.md"
 
