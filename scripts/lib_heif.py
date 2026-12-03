@@ -21,7 +21,7 @@ import tempfile
 import time
 
 LOCK_FILE			= '/tmp/lbb-heif.lock'
-LOCK_WAIT_SEC		= 45
+LOCK_WAIT_SEC		= 25
 DECODE_TIMEOUT_SEC	= 40
 MEMORY_LIMIT		= 1536 * 1024 * 1024
 

@@ -1936,10 +1936,23 @@
 					flock($lock, LOCK_EX);
 				}
 				if (!is_file($thumb)) {
-					$error	= touch_make_thumb($file, $thumb, touch_is_video($ext, $constants), in_array($ext, explode(';', $constants['const_FILE_EXTENSIONS_LIST_RAW']), true), !empty($_GET['large']) ? 1600 : 480);
+					if (in_array($ext, array('heic', 'heif', 'hif'), true) and empty($_GET['large'])) {
+						# a HEIF / HIF picture is decoded ONCE (at the big size, which the viewer asks for next anyway); the small
+						# preview is made from that: two decodes of a 24 MP picture would hold two web workers for a long time
+						$big	= $dir . '/' . md5($file . '|' . $stat['size'] . '|' . $stat['mtime'] . '|3|1') . '.jpg';
+						$error	= is_file($big) ? null : touch_make_thumb($file, $big, false, false, 1600);
+						if (is_file($big) and filesize($big) > 0) {
+							exec('timeout 20 python3 -c ' . escapeshellarg('import sys; from PIL import Image; im = Image.open(sys.argv[1]); im.draft("RGB", (960, 960)); im.thumbnail((480, 480)); im.convert("RGB").save(sys.argv[2], "JPEG", quality=80)') . ' ' . escapeshellarg($big) . ' ' . escapeshellarg($thumb) . ' 2>&1');
+						}
+					} else {
+						$error	= touch_make_thumb($file, $thumb, touch_is_video($ext, $constants), in_array($ext, explode(';', $constants['const_FILE_EXTENSIONS_LIST_RAW']), true), !empty($_GET['large']) ? 1600 : 480);
+					}
 					if (!is_file($thumb) or filesize($thumb) == 0) {
 						@unlink($thumb);
-						@touch($failed);
+						# waiting for another picture's turn is no failure: asked again, it is made then
+						if (strpos((string)$error, 'being decoded') === false) {
+							@touch($failed);
+						}
 						# why: tmp/touch-thumbs/errors.log (kept short)
 						$errorlog	= $dir . '/errors.log';
 						if (@filesize($errorlog) > 100000) {

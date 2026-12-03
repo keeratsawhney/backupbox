@@ -1222,8 +1222,16 @@
 						sharp();
 					}
 				};
+				let retries = 0;
 				img.onerror = () => {
 					jslog('picture failed: ' + img.getAttribute('src'));
+					// a HEIF / HIF picture waits for its turn (one decode at a time): asked again a moment later
+					if (['heic', 'heif', 'hif'].includes((item.ext || '').toLowerCase()) && retries < 2 && state.viewerIndex === index && !$('viewer').hidden) {
+						retries += 1;
+						note(T.preview_loading);
+						setTimeout(() => { if (state.viewerIndex === index && !$('viewer').hidden) img.src = item.thumb + (item.thumb.includes('?') ? '&' : '?') + 'r=' + retries; }, 2500);
+						return;
+					}
 					// the preview could not be made: a picture the browser can show itself is shown as it is
 					if (webImage && item.url && !triedOriginal) {
 						triedOriginal = true;
