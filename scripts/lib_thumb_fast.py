@@ -11,12 +11,15 @@ import os
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
 from PIL import Image, ImageOps
 
 RAW_EXTENSIONS = {
 	'3fr', 'arq', 'arw', 'crm', 'dcr', 'dng', 'cr2', 'cr3', 'crw', 'erf', 'fff', 'gpr', 'iiq', 'j6i', 'k25', 'kc2', 'kdc',
 	'mdc', 'mef', 'mrw', 'nef', 'nrw', 'orf', 'pef', 'raw', 'raf', 'rw2', 'rwl', 'sr2', 'srf', 'srw', 'x3f',
 }
+HEIF_EXTENSIONS = {'heic', 'heif', 'hif'}
 WEB_EXTENSIONS = {'jpg', 'jpeg', 'png', 'webp', 'gif', 'tif', 'tiff'}
 
 
@@ -63,6 +66,11 @@ def main():
 	extension = os.path.splitext(source)[1].lower().lstrip('.')
 	if extension in RAW_EXTENSIONS:
 		from_raw(source, destination, size, quality)
+	elif extension in HEIF_EXTENSIONS:
+		# HEIF / HIF: the preview of the camera, else one limited decode at a time (lib_heif.py): never a freeze
+		import lib_heif
+		if not lib_heif.preview(source, destination, size, quality):
+			raise ValueError('HEIF picture could not be decoded')
 	elif extension in WEB_EXTENSIONS:
 		from_picture(source, destination, size, quality)
 	else:
