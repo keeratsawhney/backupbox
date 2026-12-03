@@ -60,6 +60,8 @@ GIT_VERSION=$(git -C "${INSTALLER_DIR}" rev-parse HEAD 2>/dev/null || true)
 if [[ "${GIT_VERSION}" =~ ^[0-9a-f]{40}$ ]]; then
 	echo "${GIT_VERSION}" | sudo tee "${WEB_ROOT}/VERSION" >/dev/null
 fi
+# what is installed: the update screen shows what is new compared with it
+[[ -f "${INSTALLER_DIR}/CHANGELOG.md" ]] && sudo cp -f "${INSTALLER_DIR}/CHANGELOG.md" "${WEB_ROOT}/CHANGELOG.md"
 
 # previews (thumbnails) are no longer made after a backup: the Files tab makes one when a file is opened.
 # Switched off once (a box that wants them again switches them on in the settings and keeps them).

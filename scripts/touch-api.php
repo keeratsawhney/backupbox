@@ -1006,6 +1006,37 @@
 		));
 	}
 
+	function touch_changelog_entries($text) {
+		# the entries of CHANGELOG.md ("- **#147 Title**: text" and its sub-bullets), newest first: number, title, short text
+		$entries	= array();
+		$current	= null;
+		$plain		= function ($value) {
+			$value	= preg_replace('/\[([^\]]*)\]\([^)]*\)/', '$1', $value);
+			return(trim(preg_replace('/\s+/', ' ', str_replace(array('**', '*', '`'), '', $value))));
+		};
+		foreach (preg_split('/?
+/', $text) as $line) {
+			if (preg_match('/^- \*\*#(\d+)\s+(.*?)\*\*:?\s*(.*)$/', $line, $match)) {
+				if ($current) {
+					$entries[]	= $current;
+				}
+				$current	= array('n' => (int)$match[1], 'title' => $plain($match[2]), 'text' => $plain($match[3]));
+			} elseif ($current and preg_match('/^\s+- (.*)$/', $line, $match) and $current['text'] === '') {
+				$current['text']	= $plain($match[1]);
+			} elseif ($current and preg_match('/^(#|- )/', $line)) {
+				$entries[]	= $current;
+				$current	= null;
+			}
+		}
+		if ($current) {
+			$entries[]	= $current;
+		}
+		foreach ($entries as &$entry) {
+			$entry['text']	= mb_strlen($entry['text']) > 220 ? rtrim(mb_substr($entry['text'], 0, 217)) . '…' : $entry['text'];
+		}
+		return($entries);
+	}
+
 	function touch_update_url() {
 		# where the box takes its updates from
 		return('https://github.com/keeratsawhney/backupbox.git');
@@ -2298,7 +2329,23 @@
 				$remote	= $match[1];
 			}
 			$installed	= preg_match('/^[0-9a-f]{40}/', trim((string)@file_get_contents($WORKING_DIR . '/VERSION')), $match) ? $match[0] : '';
+
+			# what is new: the entries of the changelog on GitHub that the installed one does not have yet
+			$news	= array();
+			if ($remote !== '' and $installed !== $remote) {
+				$remoteLog	= (string)shell_exec('timeout 12 curl -fsL https://raw.githubusercontent.com/keeratsawhney/backupbox/main/CHANGELOG.md 2>/dev/null');
+				$localLog	= (string)@file_get_contents($WORKING_DIR . '/CHANGELOG.md');
+				$have		= array_column(touch_changelog_entries($localLog), 'n');
+				$known		= $have ? max($have) : null;
+				foreach (touch_changelog_entries($remoteLog) as $entry) {
+					if ($known === null ? count($news) < 6 : $entry['n'] > $known) {
+						$news[]	= $entry;
+					}
+				}
+				$news	= array_slice($news, 0, 25);
+			}
 			touch_respond(array(
+				'news'		=> $news,
 				'ok'		=> true,
 				'online'	=> $remote !== '',
 				'remote'	=> substr($remote, 0, 7),
