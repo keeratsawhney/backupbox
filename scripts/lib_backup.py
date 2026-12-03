@@ -38,6 +38,7 @@ class progressmonitor(object):
 			lan,
 			FilesToProcess,
 			FilesToProcess_possible_more=False,
+			TotalBytes=None,
 			DisplayLine1='',
 			DisplayLine2='',
 			SourceDevice=None,
@@ -57,6 +58,9 @@ class progressmonitor(object):
 		self.__lan							= lan		# language object
 		self.FilesToProcess					= FilesToProcess
 		self.FilesToProcess_possible_more	= FilesToProcess_possible_more
+		self.__TotalBytes					= TotalBytes	# what is going to be copied (dry run), the same number all along
+		self.__BytesBefore					= 0.0			# bytes of the earlier rsync runs (one per folder)
+		self.__LastDone						= 0.0
 		self.SourceDevice					= SourceDevice
 		self.TargetDevice					= TargetDevice
 		self.vpn							= vpn
@@ -150,9 +154,22 @@ class progressmonitor(object):
 			return()
 		# a steady speed: the average of the last seconds (a drive that writes in bursts does not make the time jump)
 		self.__RateAverage	= Rate if self.__RateAverage <= 0 else 0.7 * self.__RateAverage + 0.3 * Rate
-		Total		= Done * 100.0 / Percent if Percent > 0 else None
-		Remaining	= (Total - Done) / self.__RateAverage if Total and self.__RateAverage > 1000 else None
-		self.__Live	= {'bytes': int(Done), 'total': int(Total) if Total else None, 'percent': Percent, 'rate': int(self.__RateAverage), 'eta': int(Remaining) if Remaining is not None else None}
+		# rsync's percentage counts the files it leaves alone (already on the drive) as still to do, and rounds to whole percents:
+		# the total is not worked out from it. The dry run before the copy knows the bytes that are going to be copied: that
+		# number does not change. (One rsync run per folder: its bytes start from 0 again, the earlier ones are added.)
+		if Done < self.__LastDone - 1000000:
+			self.__BytesBefore	+= self.__LastDone
+		self.__LastDone	= Done
+		Overall		= self.__BytesBefore + Done
+		if self.__TotalBytes and self.__TotalBytes > 0:
+			if Overall > self.__TotalBytes:
+				self.__TotalBytes	= Overall		# files that changed since the dry run
+			Total		= float(self.__TotalBytes)
+			Percent		= min(99.9, Overall * 100.0 / Total)
+		else:
+			Total		= Done * 100.0 / Percent if Percent > 0 else None
+		Remaining	= (Total - Overall) / self.__RateAverage if Total and self.__RateAverage > 1000 else None
+		self.__Live	= {'bytes': int(Overall), 'total': int(Total) if Total else None, 'percent': round(Percent, 1), 'rate': int(self.__RateAverage), 'eta': int(Remaining) if Remaining is not None else None}
 		if time.time() - self.__FilesStatusTime >= 0.4:
 			self.__FilesStatusTime	= time.time()
 			self.__write_status()

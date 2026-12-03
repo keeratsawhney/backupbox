@@ -24,6 +24,7 @@ import json
 import os
 import pathlib
 import random
+import re
 import signal
 from string import digits
 import subprocess
@@ -533,6 +534,7 @@ class backup(object):
 		FilesToProcess_possible_more	= False
 
 		FilesToProcessPart				= 0
+		self.BytesToProcess				= 0		# size of what rsync is going to copy (the dry run says): the bar and the time left count against it
 
 		if (self.TransferMode == 'social'):
 			# get bit position
@@ -558,7 +560,7 @@ class backup(object):
 
 				#define FilterCommand
 				if self.TransferMode == 'rsync':
-					FilterCommand		= ['/usr/bin/grep', 'Number of regular files transferred:']
+					FilterCommand		= ['/usr/bin/grep', '-E', 'Number of regular files transferred:|Total transferred file size:']
 				elif self.TransferMode == 'rclone':
 					FilterCommand	= []
 
@@ -567,10 +569,20 @@ class backup(object):
 
 				#execute check
 				if self.TransferMode == 'rsync':
+					FilesToProcessPart	= 0
 					try:
-						FilesToProcessPart	= int(lib_common.pipe(SourceCommand, FilterCommand).decode().split(':')[1].strip(' ,').replace(',', ''))
+						for StatsLine in lib_common.pipe(SourceCommand, FilterCommand).decode().splitlines():
+							Name, Value	= StatsLine.split(':', 1)
+							if Name.startswith('Number of regular files'):
+								FilesToProcessPart	= int(Value.strip(' ,').replace(',', ''))
+							elif Name.startswith('Total transferred file size'):
+								# "1,234,567 bytes" or (rsync -h) "120.00M bytes"
+								Number, Unit	= (Value.strip().split()[0], '')
+								Match			= re.match(r'^([\d.,]+)\s*([KMGT]?)', Number)
+								if Match:
+									self.BytesToProcess	+= float(Match.group(1).replace(',', '')) * {'': 1, 'K': 1e3, 'M': 1e6, 'G': 1e9, 'T': 1e12}[Match.group(2)]
 					except:
-						FilesToProcessPart	= 0
+						pass
 
 				elif self.TransferMode == 'rclone':
 					FilesToProcessPart	= 0
@@ -893,6 +905,7 @@ class backup(object):
 						lan								= self.__lan,
 						FilesToProcess					= FilesToProcess,
 						FilesToProcess_possible_more	= FilesToProcess_possible_more,
+						TotalBytes						= getattr(self, 'BytesToProcess', 0) or None,
 						DisplayLine1					= DisplayLine1,
 						DisplayLine2					= DisplayLine2,
 						SourceDevice					= self.SourceDevice,
