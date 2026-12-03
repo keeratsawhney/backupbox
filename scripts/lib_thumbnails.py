@@ -26,6 +26,7 @@ import sys
 import threading
 
 import lib_common
+import lib_heif
 
 class thumbnails(object):
 
@@ -167,19 +168,22 @@ class thumbnails(object):
 
 		elif SourceFilePathNameExt in self.const_FILE_EXTENSIONS_LIST_HEIC.split(';'):
 			# file-type: heic/heif
-			# convert heif to jpg
-			self.__run(['/usr/bin/heif-convert', Source, f'{Source}.JPG'])
-
-			# transfer exif from heif to jpg
-			self.__run(['/usr/bin/exiftool', '-overwrite_original', '-ignoreMinorErrors', '-TagsFromFile', Source, f'{Source}.JPG'])
-
-			# create tims file
-			self.__run(["/usr/bin/convert", f"{Source}.JPG", "-auto-orient", "-thumbnail", "800x800>", "-quality", "85", TIMS])
+			# the thumbnail: the camera's own preview, else one decode at a time with limits (lib_heif.py; a HIF picture of
+			# 24 MP or more decoded by several workers at once froze the box)
+			try:
+				lib_heif.preview(Source, TIMS, 800, 85)
+			except Exception as e:
+				print(f"Error: HEIF thumbnail of {Source}: {e}", file=sys.stderr)
 
 			if self.__setup.get_val('conf_VIEW_CONVERT_HEIC'):
-				Extra.append(f"{SourceFilePathName}.JPG")
-			else:
-				self.__run(["/usr/bin/rm", f"{Source}.JPG"])
+				# a JPEG copy next to the picture (for viewers that can not show HEIF): also one at a time, with limits
+				try:
+					with lib_heif.one_at_a_time():
+						if lib_heif.run(['/usr/bin/heif-convert', Source, f'{Source}.JPG'], timeout=90) and os.path.isfile(f'{Source}.JPG'):
+							self.__run(['/usr/bin/exiftool', '-overwrite_original', '-ignoreMinorErrors', '-TagsFromFile', Source, f'{Source}.JPG'], timeout=60)
+							Extra.append(f"{SourceFilePathName}.JPG")
+				except Exception as e:
+					print(f"Error: HEIF to JPEG of {Source}: {e}", file=sys.stderr)
 
 		elif SourceFilePathNameExt in self.const_FILE_EXTENSIONS_LIST_RAW.split(';'):
 			# file-type: raw-image
