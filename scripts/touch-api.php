@@ -1471,7 +1471,7 @@
 			$backlight	= touch_backlight();
 			$local		= in_array($_SERVER['REMOTE_ADDR'], array('127.0.0.1', '::1'), true);
 			if (!$backlight) {
-				touch_respond(array('ok' => true, 'available' => false, 'sleep' => touch_screen_sleep(), 'after' => touch_after(), 'local' => $local));
+				touch_respond(array('ok' => true, 'available' => false, 'sleep' => touch_screen_sleep(), 'after' => touch_after(), 'uptime' => (int)@file_get_contents('/proc/uptime'), 'local' => $local));
 			}
 			$file	= $WORKING_DIR . '/data/brightness.json';
 			$saved	= @json_decode((string)@file_get_contents($file), true);
@@ -1479,7 +1479,7 @@
 			if (is_array($saved) and isset($saved['percent']) and in_array($_SERVER['REMOTE_ADDR'], array('127.0.0.1', '::1'), true) and abs($now - (int)$saved['percent']) > 2) {
 				$now	= touch_backlight_set($backlight, (int)$saved['percent']);
 			}
-			touch_respond(array('ok' => true, 'available' => true, 'percent' => max(5, $now), 'sleep' => touch_screen_sleep(), 'after' => touch_after(), 'local' => $local));
+			touch_respond(array('ok' => true, 'available' => true, 'percent' => max(5, $now), 'sleep' => touch_screen_sleep(), 'after' => touch_after(), 'uptime' => (int)@file_get_contents('/proc/uptime'), 'local' => $local));
 
 		case 'set_sleep':
 			$minutes	= isset($_POST['minutes']) ? (int)$_POST['minutes'] : 5;

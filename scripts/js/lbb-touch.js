@@ -373,24 +373,29 @@
 		if (transfer) {
 			// the speed of the files that are copied to or from the box over the cable (a computer on the network)
 			const moving = transfer.down + transfer.up > 300000;
-			// megabits per second (what a network is rated in: 1000 Mb/s cable), the file speed in MB/s next to it
-			const mbps = (bytes) => { const v = bytes * 8 / 1e6; return (v >= 100 ? Math.round(v) : v.toFixed(1)) + ' Mbps'; };
-			$('transfer-pill-text').textContent = T.transfer_pill + (moving ? ' · ' + mbps(transfer.down + transfer.up) : '');
+			// the speed of the files in MB/s (what a file copy shows on a computer)
+			const mbs = (bytes) => formatBytes(bytes) + '/s';
+			$('transfer-pill-text').textContent = T.transfer_pill + (moving ? ' · ' + mbs(transfer.down + transfer.up) : '');
 			const card = $('transfer-card');
 			const rate = moving
-				? [transfer.down > 300000 ? '↓ ' + mbps(transfer.down) + ' (' + formatBytes(transfer.down) + '/s) ' + T.transfer_in : '', transfer.up > 300000 ? '↑ ' + mbps(transfer.up) + ' (' + formatBytes(transfer.up) + '/s) ' + T.transfer_out : ''].filter(Boolean).join('   ')
+				? [transfer.down > 300000 ? '↓ ' + T.transfer_in : '', transfer.up > 300000 ? '↑ ' + T.transfer_out : ''].filter(Boolean).join('   ')
 				: T.transfer_idle;
-			const big = moving ? mbps(transfer.down + transfer.up) : '0 Mbps';
+			const big = moving ? mbs(transfer.down + transfer.up) : '0 MB/s';
 			const signature = JSON.stringify([transfer, rate, big]);
 			if (card.dataset.signature !== signature) {
 				card.dataset.signature = signature;
 				const line = (label, value) => el('div', { class: 'transfer-line' }, [el('span', { text: label }), el('b', { text: value })]);
+				// the speed on the left, where to connect on the right: the card stays low
 				card.replaceChildren(
 					el('div', { class: 'transfer-head' }, [icon('folder'), el('span', { text: T.transfer_mode }), el('small', { text: (transfer.speed ? transfer.speed + ' Mb/s · ' : '') + T.transfer_hint })]),
-					el('div', { class: 'transfer-big' + (moving ? ' moving' : '') }, [el('b', { text: big }), el('small', { text: rate })]),
-					line(T.transfer_windows, `\\\\${transfer.ip}\\${transfer.name}`),
-					line(T.transfer_mac, `smb://${transfer.ip}/${transfer.name}`),
-					line(T.transfer_login, `${transfer.user} · ${transfer.password || T.share_box_password}`),
+					el('div', { class: 'transfer-body' }, [
+						el('div', { class: 'transfer-big' + (moving ? ' moving' : '') }, [el('b', { text: big }), el('small', { text: rate })]),
+						el('div', { class: 'transfer-lines' }, [
+							line(T.transfer_windows, `\\\\${transfer.ip}\\${transfer.name}`),
+							line(T.transfer_mac, `smb://${transfer.ip}/${transfer.name}`),
+							line(T.transfer_login, `${transfer.user} · ${transfer.password || T.share_box_password}`),
+						]),
+					]),
 				);
 			}
 		}
@@ -1833,6 +1838,7 @@
 			$('brightness-row').hidden = !data.available;
 			if (data.available) showBrightness(data.percent);
 			sleepState.after = data.after || sleepState.after;
+			if (data.uptime !== undefined && !sleepState.bootedAt) sleepState.bootedAt = Date.now() - data.uptime * 1000;
 			showSleep(data.sleep, data.local);
 		} catch (e) {
 			$('brightness-row').hidden = true;
@@ -1927,9 +1933,13 @@
 		// the first touch of a sleeping screen wakes it and does nothing else
 		$('sleep-cover').addEventListener('pointerdown', (event) => { event.preventDefault(); event.stopPropagation(); wake(); });
 		$('sleep-cover').addEventListener('click', (event) => { event.preventDefault(); event.stopPropagation(); });
+		// a screen that starts is awake: whatever sleep state an earlier page left (cores, speed, LED, backlight) is undone
+		api('screen_power', { on: '1' }, 'POST').catch(() => {});
 		sleepState.timer = setInterval(() => {
 			// a backup or a task on a drive is running: the screen stays on
 			const busy = state.running || (state.drives && state.drives.task && state.drives.task.running) || !$('modal').hidden;
+			// not while the box is still starting (the first minutes after the power came): the time counts from then
+			if (sleepState.bootedAt && Date.now() - sleepState.bootedAt < 180000) sleepState.last = Date.now();
 			if (!sleepState.minutes || sleepState.asleep || busy) {
 				if (busy) sleepState.last = Date.now();
 				return;
