@@ -412,7 +412,7 @@ svg {
 	flex-direction: row;
 	gap: 10px;
 	min-height: 0;
-	flex: 1;
+	flex: 1 0 auto;
 	padding: 10px 12px;
 	border-radius: var(--radius);
 	background: var(--surface);
@@ -2738,4 +2738,35 @@ button.wifi-row:active {
 
 .news-row .row-label small {
 	white-space: normal;
+}
+
+/* home: the cards keep their size (the status card was cut off by the buttons and the transfer card); what does not fit
+   scrolls (a drag scrolls it, like every list) */
+#page-home {
+	overflow-y: auto;
+}
+
+#page-home .actions,
+#page-home .transfer-card,
+#page-home .storage-strip {
+	flex: none;
+}
+
+.transfer-body {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+}
+
+.transfer-body .transfer-big {
+	flex: none;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 2px;
+	padding: 2px 0;
+}
+
+.transfer-lines {
+	flex: 1;
+	min-width: 0;
 }
