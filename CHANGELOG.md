@@ -6,6 +6,7 @@ Every entry is a merged pull request; the pull request has the full description.
 ## 2026-10-25
 
 ### Android app, Bluetooth, OLED
+- **#159 The Wi-Fi list is shown while the box runs its own hotspot**: instead of the text about the hotspot (and an empty page), the *Wi-Fi* box lists the networks the box saw before (NetworkManager's list; the radio cannot scan while it is the hotspot) and the saved networks. A tap on a network, or on a saved one, connects and leaves the hotspot. The subtitle says `Own hotspot "…"`; the setup page of the hotspot (comitup) is only shown when there is no list at all.
 - **#157 The running-backup card no longer switches between messages**: the heading of the card was the first line of the hardware display, which changes with every message of the box (*USB storages*, mounting, thumbnails ...), so it switched between *Backup running* and *USB storages* during a copy. The heading is now always *Backup running*; while the live numbers of the copy come in (bar, speed, time left) the display's text lines are not shown at all (only an alert is), otherwise they are listed under the heading.
 - **#155 Transfer speed in MB/s, a home screen that is not cut off, and no sleep while the box starts**
   - **MB/s instead of Mbps:** the *File transfer mode* card and its pill show the speed in **MB/s** (`85.0 MB/s`, direction under it); the cable's link speed in the head stays in Mb/s.
