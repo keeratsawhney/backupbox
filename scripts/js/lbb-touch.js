@@ -2078,6 +2078,7 @@
 		const body = $('wifi-body');
 		body.replaceChildren();
 		$('wifi-scan').hidden = !data.available || data.hotspot;
+		// (the list is built the same way in hotspot mode: what was seen before, no new scan)
 
 		if (!data.available) {
 			$('wifi-sub').textContent = '';
@@ -2087,15 +2088,19 @@
 
 		if (data.hotspot) {
 			// the radio runs the hotspot and can not scan: comitup's page has the networks it saw before
+			// the networks it saw before and the saved ones are listed below (a tap connects, the hotspot is left); only when
+			// there is no list at all, the setup page of the hotspot (comitup) is shown
 			$('wifi-sub').textContent = fill(T.wifi_hotspot, { ssid: data.hotspot_ssid });
-			body.append(el('p', { class: 'sheet-note', text: T.wifi_hotspot_hint }));
-			if (data.wifi_setup) {
-				// a new frame each time: its first page adds no history step (back closes the pop-up)
-				const frame = el('iframe', { id: 'wifi-frame', title: T.wifi });
-				frame.src = '/comitup/';
-				body.append(frame);
+			if (!data.networks.length && !data.saved.length) {
+				body.append(el('p', { class: 'sheet-note', text: T.wifi_hotspot_hint }));
+				if (data.wifi_setup) {
+					// a new frame each time: its first page adds no history step (back closes the pop-up)
+					const frame = el('iframe', { id: 'wifi-frame', title: T.wifi });
+					frame.src = '/comitup/';
+					body.append(frame);
+				}
+				return;
 			}
-			return;
 		}
 
 		if (data.state === 'unavailable') {
@@ -2111,7 +2116,7 @@
 		}
 
 		const task = data.task;
-		$('wifi-sub').textContent = data.current ? fill(T.wifi_connected_to, { ssid: data.current.ssid }) + (data.ip ? '  ·  ' + data.ip : '') : T.wifi_not_connected;
+		$('wifi-sub').textContent = data.hotspot ? fill(T.wifi_hotspot, { ssid: data.hotspot_ssid }) : (data.current ? fill(T.wifi_connected_to, { ssid: data.current.ssid }) + (data.ip ? '  ·  ' + data.ip : '') : T.wifi_not_connected);
 
 		if (task && task.running) {
 			body.append(el('p', { class: 'sheet-note', text: fill(T.wifi_connecting, { ssid: task.ssid }) }));
@@ -2157,7 +2162,8 @@
 			data.saved.forEach((saved) => {
 				const forget = el('button', { class: 'btn btn-icon', 'aria-label': T.wifi_forget }, icon('trash'));
 				forget.addEventListener('click', () => forgetWifi(saved));
-				savedList.append(wifiRow('wifi', saved.ssid, saved.active ? T.wifi_connected : '', null, forget));
+				// a saved network connects with a tap (also from the hotspot)
+				savedList.append(wifiRow('wifi', saved.ssid, saved.active ? T.wifi_connected : '', saved.active ? null : () => connectWifi({ ssid: saved.ssid, security: '', saved: true }), forget));
 			});
 			body.append(savedList);
 		}
