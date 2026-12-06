@@ -2406,9 +2406,9 @@
 
 			$networks	= array();
 			$current	= null;
-			if (!$hotspot) {
-				# while the box runs its hotspot, the radio can not scan: comitup's page lists the networks then
-				$rescan	= !empty($_REQUEST['scan']) ? 'yes' : 'auto';
+			{
+				# while the box runs its hotspot the radio can not scan: the networks it saw before (the list of NetworkManager) are shown
+				$rescan	= $hotspot ? 'no' : (!empty($_REQUEST['scan']) ? 'yes' : 'auto');
 				$savedSsids	= array_column($saved, 'ssid');
 				foreach (touch_nmcli('-f IN-USE,SSID,SIGNAL,SECURITY device wifi list ifname ' . escapeshellarg($device['device']) . ' --rescan ' . $rescan) as $row) {
 					if (count($row) < 4 or $row[1] === '') {
@@ -2430,7 +2430,7 @@
 				$networks	= array_values($networks);
 				usort($networks, function($a, $b) {return(($b['in_use'] <=> $a['in_use']) ?: ($b['saved'] <=> $a['saved']) ?: ($b['signal'] <=> $a['signal']));});
 
-				if ($active !== '' and isset($connections[$active])) {
+				if (!$hotspot and $active !== '' and isset($connections[$active])) {
 					$current	= array('name' => $active, 'ssid' => $connections[$active]['ssid'], 'signal' => null);
 					foreach ($networks as $network) {
 						if ($network['in_use']) {
