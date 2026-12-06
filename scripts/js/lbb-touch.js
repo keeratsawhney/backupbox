@@ -317,7 +317,9 @@
 		pill.classList.remove('offline');
 		$('state-text').textContent = data.running ? T.running : T.idle;
 
-		$('status-title').textContent = data.running ? (lines[0] || T.running) : T.idle;
+		// a running backup is titled "Backup running", always: the title used to be the first line of the hardware display, which
+		// changes with every message of the box ("USB storages", mounting, thumbnails ...) and made the card switch
+		$('status-title').textContent = data.running ? T.running : T.idle;
 		$('status-percent').textContent = data.running && progress !== null && progress !== undefined ? Math.round(progress) + '%' : '';
 
 		const bar = $('progress');
@@ -345,7 +347,10 @@
 		const linesNode = $('status-lines');
 		linesNode.replaceChildren();
 		if (data.running) {
-			lines.slice(1).forEach((line) => linesNode.append(el('div', { text: line })));
+			// the numbers of the copy (bar, speed, time left) tell it better than the display's text: while they come in, only
+			// an alert is shown from the display
+			const live = data.copying && data.copying.live && data.copying.live.percent !== undefined && data.copying.now && data.copying.updated && data.copying.now - data.copying.updated <= 8;
+			if (!live || display.alert) lines.forEach((line) => linesNode.append(el('div', { text: line })));
 		} else if (lines.length) {
 			// idle: the message was split into short lines for the hardware display
 			linesNode.append(el('div', { text: T.last_message + ': ' + lines.join(' ') }));
