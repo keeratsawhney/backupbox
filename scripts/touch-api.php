@@ -1868,6 +1868,52 @@
 				'truncated'	=> $offset + count($entries) < $total,
 			));
 
+		case 'folder_size':
+			# the size of a folder of a mounted drive (the Files tab): the data in it, files and folders, counted on request.
+			# Hidden files and the thumbnail folders (tims) are left out, like in the list. Counted at the lowest priority;
+			# a very big folder is counted for 60 seconds and reported as "so far".
+			$key	= isset($_GET['medium']) ? (string)$_GET['medium'] : '';
+			$root	= touch_medium_path($constants, $key);
+			$root	= $root === false ? false : realpath($root);
+			$dir	= $root === false ? false : realpath($root . '/' . trim(isset($_GET['path']) ? (string)$_GET['path'] : '', '/'));
+			if ($dir === false or !is_dir($dir) or ($dir !== $root and !str_starts_with($dir, $root . '/'))) {
+				touch_fail('not found', 404);
+			}
+			$cache	= $WORKING_DIR . '/tmp/folder-size-' . md5($dir) . '.json';
+			$saved	= @json_decode((string)@file_get_contents($cache), true);
+			if (is_array($saved) and time() - (int)($saved['time'] ?? 0) < 300 and empty($_GET['again'])) {
+				touch_respond($saved + array('ok' => true));
+			}
+			$files	= $folders	= $bytes	= 0;
+			$partial	= false;
+			$command	= 'timeout 60 nice -n 19 ionice -c3 find ' . escapeshellarg($dir) . ' -mindepth 1 \\( -name tims -o -name ".*" \\) -prune -o \\( -type f -o -type d \\) -printf "%y %s\\n" 2>/dev/null';
+			$pipe	= popen($command, 'r');
+			if ($pipe) {
+				while (($line = fgets($pipe)) !== false) {
+					if ($line[0] === 'f') {
+						$files++;
+						$bytes	+= (int)substr($line, 2);
+					} else {
+						$folders++;
+					}
+				}
+				$partial	= pclose($pipe) === 124;
+			}
+			$result	= array(
+				'time'		=> time(),
+				'name'		=> basename($dir),
+				'bytes'		=> $bytes,
+				'files'		=> $files,
+				'folders'	=> $folders,
+				'partial'	=> $partial,
+				'free'		=> @disk_free_space($dir) ?: null,
+				'total'		=> @disk_total_space($dir) ?: null,
+			);
+			if (!$partial) {
+				@file_put_contents($cache, json_encode($result), LOCK_EX);
+			}
+			touch_respond($result + array('ok' => true));
+
 		case 'open_drive':
 			# file browser: open an attached drive. It is mounted read only without a backup role;
 			# only the drive chosen as backup drive on the home screen is mounted as target.
