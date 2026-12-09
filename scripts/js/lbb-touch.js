@@ -1407,6 +1407,7 @@
 		$('crumb-count').textContent = data.total ? count : '';
 		// jump to the first or the last files: for every folder with more than a screen of files (several pages: the
 		// first / last page is loaded, else the list is scrolled to its start / end)
+		$('files-info').hidden = !data.medium;
 		$('files-first').hidden = !(data.total > 5);
 		$('files-last').hidden = !(data.total > 5);
 		$('files-up').disabled = !data.path;
@@ -2284,6 +2285,42 @@
 		return button;
 	}
 
+	// how much data a folder holds (counted when asked: a big folder of a slow card takes a while)
+	async function openFolderSize() {
+		const medium = state.files.medium;
+		const path = state.files.path || '';
+		$('sheet-title').textContent = T.folder_size;
+		$('sheet-sub').textContent = path ? path.split('/').pop() : T.files;
+		const body = $('sheet-body');
+		body.replaceChildren(el('p', { class: 'sheet-note', text: T.folder_size_counting }));
+		if ($('drive-sheet').hidden) {
+			$('drive-sheet').hidden = false;
+			openOverlay(sheetBack);
+		}
+		let data;
+		try {
+			data = await api('folder_size', { medium: medium, path: path });
+		} catch (e) {
+			body.replaceChildren(el('p', { class: 'sheet-note warn', text: e.message }), sheetButton('check', T.close, '', async () => closeDriveSheet()));
+			return;
+		}
+		const line = (label, value) => el('div', { class: 'transfer-line' }, [el('span', { text: label }), el('b', { text: value })]);
+		body.replaceChildren(...[
+			el('div', { class: 'transfer-big moving' }, [el('b', { text: formatBytes(data.bytes) }), el('small', { text: data.files || data.folders ? '' : T.folder_size_empty })]),
+			data.partial ? el('p', { class: 'sheet-note warn', text: T.folder_size_partial }) : null,
+			line(fill(T.folder_size_files, { n: data.files.toLocaleString() }), ''),
+			data.folders ? line(fill(T.folder_size_folders, { n: data.folders.toLocaleString() }), '') : null,
+			data.total ? el('p', { class: 'sheet-note', text: fill(T.folder_size_drive, { free: formatBytes(data.free), total: formatBytes(data.total) }) }) : null,
+			sheetButton('reboot', T.refresh || 'Refresh', '', async () => {
+				body.replaceChildren(el('p', { class: 'sheet-note', text: T.folder_size_counting }));
+				await api('folder_size', { medium: medium, path: path, again: '1' });
+				closeDriveSheet();
+				openFolderSize();
+			}),
+			sheetButton('check', T.close, '', async () => closeDriveSheet()),
+		].filter(Boolean));
+	}
+
 	function openDriveSheet(drive) {
 		$('sheet-title').textContent = drive.name;
 		$('sheet-sub').textContent = [roleText(drive), formatBytes(drive.size), drive.fstype, drive.path].filter(Boolean).join('  ·  ');
@@ -2585,6 +2622,7 @@
 		$('btn-clock').addEventListener('click', openClock);
 		$('btn-mirror').addEventListener('click', openMirror);
 		$('files-search').addEventListener('click', openFind);
+		$('files-info').addEventListener('click', openFolderSize);
 		$('find-close').addEventListener('click', closeFind);
 		['input', 'change'].forEach((type) => $('find-input').addEventListener(type, () => {
 			clearTimeout(find.timer);
