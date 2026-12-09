@@ -2286,11 +2286,13 @@
 	}
 
 	// how much data a folder holds (counted when asked: a big folder of a slow card takes a while)
-	async function openFolderSize() {
+	async function openFolderSize(selection) {
+		// selection: the paths chosen in the Files tab (the menu of a long press); else the folder that is open
 		const medium = state.files.medium;
 		const path = state.files.path || '';
+		const query = Array.isArray(selection) && selection.length ? { medium: medium, paths: JSON.stringify(selection) } : { medium: medium, path: path };
 		$('sheet-title').textContent = T.folder_size;
-		$('sheet-sub').textContent = path ? path.split('/').pop() : T.files;
+		$('sheet-sub').textContent = Array.isArray(selection) && selection.length ? (selection.length === 1 ? selection[0].split('/').pop() : fill(T.selected, { n: selection.length })) : (path ? path.split('/').pop() : T.files);
 		const body = $('sheet-body');
 		body.replaceChildren(el('p', { class: 'sheet-note', text: T.folder_size_counting }));
 		if ($('drive-sheet').hidden) {
@@ -2299,7 +2301,7 @@
 		}
 		let data;
 		try {
-			data = await api('folder_size', { medium: medium, path: path });
+			data = await api('folder_size', query);
 		} catch (e) {
 			body.replaceChildren(el('p', { class: 'sheet-note warn', text: e.message }), sheetButton('check', T.close, '', async () => closeDriveSheet()));
 			return;
@@ -2308,14 +2310,15 @@
 		body.replaceChildren(...[
 			el('div', { class: 'transfer-big moving' }, [el('b', { text: formatBytes(data.bytes) }), el('small', { text: data.files || data.folders ? '' : T.folder_size_empty })]),
 			data.partial ? el('p', { class: 'sheet-note warn', text: T.folder_size_partial }) : null,
+			...(data.items || []).map((item) => line(item.name, formatBytes(item.bytes))),
 			line(fill(T.folder_size_files, { n: data.files.toLocaleString() }), ''),
 			data.folders ? line(fill(T.folder_size_folders, { n: data.folders.toLocaleString() }), '') : null,
 			data.total ? el('p', { class: 'sheet-note', text: fill(T.folder_size_drive, { free: formatBytes(data.free), total: formatBytes(data.total) }) }) : null,
 			sheetButton('reboot', T.refresh || 'Refresh', '', async () => {
 				body.replaceChildren(el('p', { class: 'sheet-note', text: T.folder_size_counting }));
-				await api('folder_size', { medium: medium, path: path, again: '1' });
+				await api('folder_size', Object.assign({ again: '1' }, query));
 				closeDriveSheet();
-				openFolderSize();
+				openFolderSize(selection);
 			}),
 			sheetButton('check', T.close, '', async () => closeDriveSheet()),
 		].filter(Boolean));
@@ -2564,7 +2567,7 @@
 			button.addEventListener('click', () => showSystemSection(button.dataset.section));
 		});
 		$('h-storage').textContent = T.drives;
-		[['sel-all', T.select_all], ['sel-copy', T.copy_to], ['sel-rename', T.rename], ['sel-delete', T.delete], ['sel-cancel', T.cancel], ['sheet-close', T.close]].forEach(([id, label]) => {
+		[['sel-all', T.select_all], ['sel-info', T.folder_size], ['sel-copy', T.copy_to], ['sel-rename', T.rename], ['sel-delete', T.delete], ['sel-cancel', T.cancel], ['sheet-close', T.close]].forEach(([id, label]) => {
 			$(id).setAttribute('aria-label', label);
 			$(id).title = label;
 		});
@@ -2598,6 +2601,7 @@
 			else renderSelection();
 		});
 		$('sel-copy').addEventListener('click', openCopy);
+		$('sel-info').addEventListener('click', () => openFolderSize([...state.files.selected]));
 		$('sel-rename').addEventListener('click', (event) => busy(event.currentTarget, async () => {
 			const path = [...state.files.selected][0];
 			const current = path.split('/').pop();

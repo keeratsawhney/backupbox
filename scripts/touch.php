@@ -233,6 +233,7 @@
 					<button class="btn btn-icon" id="sel-cancel" aria-label="cancel"><svg><use href="#i-close"/></svg></button>
 					<span class="files-crumb" id="sel-count"></span>
 					<button class="btn btn-icon" id="sel-all"><svg><use href="#i-checks"/></svg></button>
+					<button class="btn btn-icon" id="sel-info"><svg><use href="#i-info"/></svg></button>
 					<button class="btn btn-icon" id="sel-copy"><svg><use href="#i-copy"/></svg></button>
 					<button class="btn btn-icon" id="sel-rename"><svg><use href="#i-edit"/></svg></button>
 					<button class="btn btn-icon btn-danger" id="sel-delete"><svg><use href="#i-trash"/></svg></button>
