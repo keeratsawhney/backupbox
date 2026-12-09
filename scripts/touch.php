@@ -123,6 +123,7 @@
 		<symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></symbol>
 		<symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
 		<symbol id="i-checks" viewBox="0 0 24 24"><path d="M3 12l4 4 8-8M11 16l1 1 9-9"/></symbol>
+		<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
 		<symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></symbol>
 		<symbol id="i-close" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></symbol>
 		<symbol id="i-power" viewBox="0 0 24 24"><path d="M18.4 6.6a9 9 0 1 1-12.8 0M12 2v10"/></symbol>
@@ -214,6 +215,7 @@
 				<div class="files-bar" id="files-bar">
 					<button class="btn btn-icon" id="files-up" aria-label="up"><svg><use href="#i-left"/></svg></button>
 					<span class="files-crumb" id="files-crumb"><bdi class="crumb-path" id="crumb-path"></bdi><span class="crumb-count" id="crumb-count"></span></span>
+					<button class="btn btn-icon" id="files-info" aria-label="size" hidden><svg><use href="#i-info"/></svg></button>
 					<button class="btn btn-icon" id="files-search" aria-label="search"><svg><use href="#i-search"/></svg></button>
 					<button class="btn btn-icon" id="files-first" aria-label="first" hidden><svg><use href="#i-top"/></svg></button>
 					<button class="btn btn-icon" id="files-last" aria-label="last" hidden><svg><use href="#i-bottom"/></svg></button>
