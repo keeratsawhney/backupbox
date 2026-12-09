@@ -1869,50 +1869,71 @@
 			));
 
 		case 'folder_size':
-			# the size of a folder of a mounted drive (the Files tab): the data in it, files and folders, counted on request.
-			# Hidden files and the thumbnail folders (tims) are left out, like in the list. Counted at the lowest priority;
-			# a very big folder is counted for 60 seconds and reported as "so far".
-			$key	= isset($_GET['medium']) ? (string)$_GET['medium'] : '';
+			# the size of a folder (the Files tab), or of the selected files and folders (paths = JSON list): the data in it, files and
+			# folders, counted on request. Hidden files and the thumbnail folders (tims) are left out, like in the list. Counted at
+			# the lowest priority; what takes longer than 60 seconds in all is reported as "so far".
+			$key	= isset($_REQUEST['medium']) ? (string)$_REQUEST['medium'] : '';
 			$root	= touch_medium_path($constants, $key);
 			$root	= $root === false ? false : realpath($root);
-			$dir	= $root === false ? false : realpath($root . '/' . trim(isset($_GET['path']) ? (string)$_GET['path'] : '', '/'));
-			if ($dir === false or !is_dir($dir) or ($dir !== $root and !str_starts_with($dir, $root . '/'))) {
+			if ($root === false) {
 				touch_fail('not found', 404);
 			}
-			$cache	= $WORKING_DIR . '/tmp/folder-size-' . md5($dir) . '.json';
-			$saved	= @json_decode((string)@file_get_contents($cache), true);
-			if (is_array($saved) and time() - (int)($saved['time'] ?? 0) < 300 and empty($_GET['again'])) {
-				touch_respond($saved + array('ok' => true));
+			$paths	= isset($_REQUEST['paths']) ? @json_decode((string)$_REQUEST['paths'], true) : array(isset($_REQUEST['path']) ? (string)$_REQUEST['path'] : '');
+			if (!is_array($paths) or !$paths) {
+				touch_fail('nothing selected', 400);
 			}
-			$files	= $folders	= $bytes	= 0;
+			$again		= !empty($_REQUEST['again']);
+			$deadline	= time() + 60;
 			$partial	= false;
-			$command	= 'timeout 60 nice -n 19 ionice -c3 find ' . escapeshellarg($dir) . ' -mindepth 1 \\( -name tims -o -name ".*" \\) -prune -o \\( -type f -o -type d \\) -printf "%y %s\\n" 2>/dev/null';
-			$pipe	= popen($command, 'r');
-			if ($pipe) {
-				while (($line = fgets($pipe)) !== false) {
-					if ($line[0] === 'f') {
-						$files++;
-						$bytes	+= (int)substr($line, 2);
-					} else {
-						$folders++;
-					}
+			$items		= array();
+			foreach (array_slice($paths, 0, 200) as $path) {
+				$target	= realpath($root . '/' . trim((string)$path, '/'));
+				if ($target === false or ($target !== $root and !str_starts_with($target, $root . '/'))) {
+					continue;
 				}
-				$partial	= pclose($pipe) === 124;
+				if (is_file($target)) {
+					$items[]	= array('name' => basename($target), 'dir' => false, 'bytes' => (int)@filesize($target), 'files' => 1, 'folders' => 0);
+					continue;
+				}
+				$cache	= $WORKING_DIR . '/tmp/folder-size-' . md5($target) . '.json';
+				$saved	= @json_decode((string)@file_get_contents($cache), true);
+				if (!$again and is_array($saved) and time() - (int)($saved['time'] ?? 0) < 300) {
+					$items[]	= array('name' => basename($target), 'dir' => true, 'bytes' => (int)$saved['bytes'], 'files' => (int)$saved['files'], 'folders' => (int)$saved['folders']);
+					continue;
+				}
+				$files	= $folders	= $bytes	= 0;
+				$left	= max(1, $deadline - time());
+				$pipe	= popen('timeout ' . $left . ' nice -n 19 ionice -c3 find ' . escapeshellarg($target) . ' -mindepth 1 \\( -name tims -o -name ".*" \\) -prune -o \\( -type f -o -type d \\) -printf "%y %s\\n" 2>/dev/null', 'r');
+				$cut	= false;
+				if ($pipe) {
+					while (($line = fgets($pipe)) !== false) {
+						if ($line[0] === 'f') {
+							$files++;
+							$bytes	+= (int)substr($line, 2);
+						} else {
+							$folders++;
+						}
+					}
+					$cut	= pclose($pipe) === 124;
+				}
+				if ($cut) {
+					$partial	= true;
+				} else {
+					@file_put_contents($cache, json_encode(array('time' => time(), 'bytes' => $bytes, 'files' => $files, 'folders' => $folders)), LOCK_EX);
+				}
+				$items[]	= array('name' => basename($target), 'dir' => true, 'bytes' => $bytes, 'files' => $files, 'folders' => $folders);
 			}
-			$result	= array(
-				'time'		=> time(),
-				'name'		=> basename($dir),
-				'bytes'		=> $bytes,
-				'files'		=> $files,
-				'folders'	=> $folders,
+			touch_respond(array(
+				'ok'		=> true,
+				'name'		=> count($items) === 1 ? $items[0]['name'] : '',
+				'items'		=> count($items) > 1 ? $items : array(),
+				'bytes'		=> array_sum(array_column($items, 'bytes')),
+				'files'		=> array_sum(array_column($items, 'files')),
+				'folders'	=> array_sum(array_column($items, 'folders')),
 				'partial'	=> $partial,
-				'free'		=> @disk_free_space($dir) ?: null,
-				'total'		=> @disk_total_space($dir) ?: null,
-			);
-			if (!$partial) {
-				@file_put_contents($cache, json_encode($result), LOCK_EX);
-			}
-			touch_respond($result + array('ok' => true));
+				'free'		=> @disk_free_space($root) ?: null,
+				'total'		=> @disk_total_space($root) ?: null,
+			));
 
 		case 'open_drive':
 			# file browser: open an attached drive. It is mounted read only without a backup role;
