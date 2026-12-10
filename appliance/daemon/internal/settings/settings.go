@@ -1,0 +1,158 @@
+// Package settings stores the user's settings as one JSON file, written atomically.
+package settings
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+)
+
+// Settings are all user-changeable options. Zero values are safe; Defaults fills the useful ones.
+type Settings struct {
+	Language        string `json:"language"`         // en, de, es, fr
+	BrightnessPct   int    `json:"brightness"`       // 5..100
+	ScreenOffMin    int    `json:"screen_off_min"`   // 0 never, 1, 2, 5, 10
+	LightSleep      bool   `json:"light_sleep"`      // cores off / powersave when the screen is off
+	AfterBackup     string `json:"after_backup"`     // stay, sleep, off
+	IdleOffMin      int    `json:"idle_off_min"`     // 0 never, 30, 60, 120
+	AfterTransfer   string `json:"after_transfer"`   // stay, sleep, off
+	Timezone        string `json:"timezone"`         // IANA
+	Clock24h        bool   `json:"clock_24h"`        // UI shows 12 h unless true
+	MirrorDrive     string `json:"mirror_drive"`     // device ID of the second-copy drive
+	MirrorAuto      bool   `json:"mirror_auto"`      // start the second copy after every backup
+	BackupDrive     string `json:"backup_drive"`     // device ID chosen as backup drive ("" = first NVMe)
+	HotspotFallback bool   `json:"hotspot_fallback"` // open own network when no known Wi-Fi is in range
+	DeepVerify      bool   `json:"deep_verify"`      // also re-hash files that were already on the drive
+	SSHEnabled      bool   `json:"ssh_enabled"`      // off by default
+	LastProject     struct {
+		Client string `json:"client"`
+		Event  string `json:"event"`
+		Crew   string `json:"crew"`
+		Card   string `json:"card"`
+	} `json:"last_project"`
+	Battery struct {
+		Cells           int     `json:"cells"`
+		ShuntOhm        float64 `json:"shunt_ohm"`
+		CapacityMAh     int     `json:"capacity_mah"`
+		InternalMOhm    float64 `json:"internal_mohm"`
+		ShutdownPercent int     `json:"shutdown_percent"`
+		InvertCurrent   bool    `json:"invert_current"`
+	} `json:"battery"`
+}
+
+// Defaults returns the factory settings.
+func Defaults() Settings {
+	s := Settings{
+		Language: "en", BrightnessPct: 100, ScreenOffMin: 5, LightSleep: true, AfterBackup: "stay",
+		AfterTransfer: "stay", Timezone: "UTC", HotspotFallback: true,
+	}
+	s.Battery.InvertCurrent = true
+	return s
+}
+
+// Store keeps the settings in memory and on disk.
+type Store struct {
+	mu   sync.RWMutex
+	path string
+	cur  Settings
+	subs []func(Settings)
+}
+
+// Open loads path (defaults when missing or damaged).
+func Open(path string) *Store {
+	st := &Store{path: path, cur: Defaults()}
+	if b, err := os.ReadFile(path); err == nil {
+		s := Defaults()
+		if json.Unmarshal(b, &s) == nil {
+			st.cur = s
+		}
+	}
+	return st
+}
+
+// Get returns a copy of the settings.
+func (s *Store) Get() Settings {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.cur
+}
+
+// Subscribe registers a function called after every change.
+func (s *Store) Subscribe(f func(Settings)) {
+	s.mu.Lock()
+	s.subs = append(s.subs, f)
+	s.mu.Unlock()
+}
+
+// Validate rejects values the UI must never send.
+func Validate(n Settings) error {
+	in := func(v int, ok ...int) bool {
+		for _, o := range ok {
+			if v == o {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case !in(len(n.Language), 2) || (n.Language != "en" && n.Language != "de" && n.Language != "es" && n.Language != "fr"):
+		return fmt.Errorf("language must be en, de, es or fr")
+	case n.BrightnessPct < 5 || n.BrightnessPct > 100:
+		return fmt.Errorf("brightness must be 5-100")
+	case !in(n.ScreenOffMin, 0, 1, 2, 5, 10):
+		return fmt.Errorf("screen off must be never, 1, 2, 5 or 10 minutes")
+	case n.AfterBackup != "stay" && n.AfterBackup != "sleep" && n.AfterBackup != "off":
+		return fmt.Errorf("after backup must be stay, sleep or off")
+	case n.AfterTransfer != "stay" && n.AfterTransfer != "sleep" && n.AfterTransfer != "off":
+		return fmt.Errorf("after transfer must be stay, sleep or off")
+	case !in(n.IdleOffMin, 0, 30, 60, 120):
+		return fmt.Errorf("idle power-off must be never, 30, 60 or 120 minutes")
+	}
+	return nil
+}
+
+// Update validates and stores new settings.
+func (s *Store) Update(fn func(*Settings)) error {
+	s.mu.Lock()
+	n := s.cur
+	fn(&n)
+	if err := Validate(n); err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	b, _ := json.MarshalIndent(n, "", " ")
+	if err := writeAtomic(s.path, b); err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	s.cur = n
+	subs := append([]func(Settings){}, s.subs...)
+	s.mu.Unlock()
+	for _, f := range subs {
+		f(n)
+	}
+	return nil
+}
+
+func writeAtomic(path string, b []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(b); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	f.Close()
+	return os.Rename(tmp, path)
+}
