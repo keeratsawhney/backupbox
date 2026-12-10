@@ -114,9 +114,9 @@ func atomicWrite(path string, data []byte, mode os.FileMode) error {
 	return os.Rename(tmp, path)
 }
 
-// Identify reads (and if needed writes) the ID file at the root of a mounted card.
-// fsUUID is the file system UUID ("" if unknown). Never modifies existing files.
-func Identify(mount, fsUUID string) Identity {
+// Lookup reads the identity of a mounted card without changing anything. Source is "" when the
+// card has no ID file yet.
+func Lookup(mount, fsUUID string) Identity {
 	id := Identity{UUID: fsUUID}
 	if b, err := os.ReadFile(filepath.Join(mount, IDFile)); err == nil {
 		if v := sanitizeID(string(b)); v != "" {
@@ -139,21 +139,33 @@ func Identify(mount, fsUUID string) Identity {
 		sort.Strings(legacy)
 		id.LegacyID = legacy[len(legacy)-1]
 		id.ID, id.Source = id.LegacyID, "legacy"
-		return id
 	}
-	// a brand new card: write our ID file
+	return id
+}
+
+// Create gives a card without ID file a new one (an ID file on the card). When the card cannot be
+// written (locked, read-only) the file system UUID is the ID: it stays the same until the card is formatted.
+func Create(mount, fsUUID string) Identity {
+	id := Identity{UUID: fsUUID}
 	nid := "bbx-" + randHex(8)
 	if err := os.WriteFile(filepath.Join(mount, IDFile), []byte(nid+"\n"), 0o644); err == nil {
 		id.ID, id.Source, id.Writable = nid, "bbx", true
 		return id
 	}
-	// locked / read-only card: the file system UUID stays the same until the card is formatted
 	if fsUUID != "" {
 		id.ID, id.Source = "card_"+sanitizeID(fsUUID), "uuid"
 		return id
 	}
 	id.Source = "new"
 	return id
+}
+
+// Identify is Lookup followed by Create when the card has no ID yet. Never modifies existing files.
+func Identify(mount, fsUUID string) Identity {
+	if id := Lookup(mount, fsUUID); id.Source != "" {
+		return id
+	}
+	return Create(mount, fsUUID)
 }
 
 func randHex(n int) string {

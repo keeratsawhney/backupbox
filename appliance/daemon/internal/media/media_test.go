@@ -131,7 +131,7 @@ func TestFolderProvider(t *testing.T) {
 	root := t.TempDir()
 	os.MkdirAll(filepath.Join(root, "backup"), 0o755)
 	os.MkdirAll(filepath.Join(root, "cards/CARD_A"), 0o755)
-	write(t, filepath.Join(root, "cards/CARD_A/.uuid"), "AAAA-1111\n")
+	write(t, filepath.Join(root, "cards/CARD_A/.bbx-uuid"), "AAAA-1111\n")
 	devs, _ := Folder{root}.List()
 	if len(devs) != 2 || devs[0].Kind != KindBackup || devs[1].UUID != "AAAA-1111" || devs[1].Kind != KindCard {
 		t.Fatalf("%+v", devs)

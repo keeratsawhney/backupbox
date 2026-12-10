@@ -1,0 +1,535 @@
+// Package server is the HTTP + WebSocket API and the embedded UI.
+//
+// Access: the box's own screen (the kiosk browser on localhost) needs no login. Everything else
+// (phone, app, computer) needs the box's password, sent as HTTP Basic auth: that is what the Android
+// app already remembers. "ping" is open so the app can find the box.
+package server
+
+import (
+	"context"
+	"crypto/subtle"
+	"embed"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"net"
+	"net/http"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"bbxd/changelog"
+	"bbxd/internal/app"
+	"bbxd/internal/files"
+	"bbxd/internal/settings"
+	"bbxd/internal/thumbs"
+	"bbxd/internal/update"
+	"bbxd/internal/wifi"
+)
+
+//go:embed ui
+var uiFS embed.FS
+
+// Server wraps the app.
+type Server struct {
+	A   *app.App
+	mux *http.ServeMux
+}
+
+// New builds the routes.
+func New(a *app.App) *Server {
+	s := &Server{A: a, mux: http.NewServeMux()}
+	s.routes()
+	return s
+}
+
+// Handler is the whole site with authentication.
+func (s *Server) Handler() http.Handler { return s.auth(s.mux) }
+
+func isLocal(r *http.Request) bool {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(host)
+	// a request that came through a proxy header is never "local"
+	return ip != nil && ip.IsLoopback() && r.Header.Get("X-Forwarded-For") == ""
+}
+
+func (s *Server) auth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		if isLocal(r) || r.URL.Path == "/api/v1/ping" || (r.URL.Path == "/touch-api.php" && r.URL.Query().Get("action") == "ping") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		_, pw, ok := r.BasicAuth()
+		if !ok || subtle.ConstantTimeCompare([]byte(pw), []byte(s.A.Identity.Password)) != 1 {
+			w.Header().Set("WWW-Authenticate", `Basic realm="Backup Box"`)
+			http.Error(w, "password needed", http.StatusUnauthorized)
+			return
+		}
+		// use by a phone or computer counts against "power off when left alone"
+		if r.URL.Path != "/api/v1/ws" {
+			s.A.Power.Activity(s.A.Now())
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(code)
+	json.NewEncoder(w).Encode(v)
+}
+
+func fail(w http.ResponseWriter, code int, msg string) {
+	writeJSON(w, code, map[string]any{"ok": false, "error": msg})
+}
+
+func ok(w http.ResponseWriter, v any) {
+	if v == nil {
+		v = map[string]any{}
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "data": v})
+}
+
+func decode(r *http.Request, v any) error {
+	return json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20)).Decode(v)
+}
+
+func (s *Server) post(h func(w http.ResponseWriter, r *http.Request)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			fail(w, 405, "POST required")
+			return
+		}
+		// no cross-site writes: the page and the API are on the same origin
+		if o := r.Header.Get("Origin"); o != "" {
+			if u, err := parseHost(o); err != nil || u != r.Host {
+				fail(w, 403, "cross-site request refused")
+				return
+			}
+		}
+		h(w, r)
+	}
+}
+
+func parseHost(origin string) (string, error) {
+	i := strings.Index(origin, "://")
+	if i < 0 {
+		return "", errors.New("bad origin")
+	}
+	return origin[i+3:], nil
+}
+
+func (s *Server) routes() {
+	m, a := s.mux, s.A
+	m.HandleFunc("/api/v1/ping", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, map[string]any{"ok": true, "box": "backupbox", "hostname": a.Identity.Hostname})
+	})
+	m.HandleFunc("/api/v1/status", func(w http.ResponseWriter, r *http.Request) { ok(w, a.Status()) })
+	m.HandleFunc("/api/v1/ws", func(w http.ResponseWriter, r *http.Request) {
+		ch, cancel := a.Hub.Subscribe()
+		defer cancel()
+		serveWS(w, r, ch)
+	})
+
+	// ----- backup -----
+	m.HandleFunc("/api/v1/backup/start", s.post(func(w http.ResponseWriter, r *http.Request) {
+		var req app.StartRequest
+		if decode(r, &req) != nil {
+			fail(w, 400, "bad request")
+			return
+		}
+		j, err := a.StartBackup(req)
+		if err != nil {
+			code := 400
+			if errors.Is(err, app.ErrBusy) {
+				code = 409
+			}
+			fail(w, code, err.Error())
+			return
+		}
+		ok(w, j.Snapshot())
+	}))
+	m.HandleFunc("/api/v1/backup/stop", s.post(func(w http.ResponseWriter, r *http.Request) {
+		if err := a.StopBackup(); err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		ok(w, nil)
+	}))
+	m.HandleFunc("/api/v1/backup/mirror", s.post(func(w http.ResponseWriter, r *http.Request) {
+		if err := a.StartMirror(); err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		ok(w, nil)
+	}))
+	m.HandleFunc("/api/v1/backup/preview", func(w http.ResponseWriter, r *http.Request) {
+		ok(w, a.Preview(r.URL.Query().Get("card")))
+	})
+	m.HandleFunc("/api/v1/history", func(w http.ResponseWriter, r *http.Request) {
+		h := a.History.All()
+		if len(h) > 200 {
+			h = h[len(h)-200:]
+		}
+		ok(w, h)
+	})
+	m.HandleFunc("/api/v1/projects", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		root := ""
+		if d, found := a.Media.BackupDrive(); found {
+			root = d.Mount
+		}
+		if r.Method == http.MethodPost {
+			var b struct{ Kind, Client, Name string }
+			if decode(r, &b) != nil || a.Projects.Add(b.Kind, b.Client, b.Name) != nil {
+				fail(w, 400, "could not save the name")
+				return
+			}
+		}
+		out := map[string]any{"lists": a.Projects.Lists(q.Get("client"), root)}
+		if c, e, cr := q.Get("client"), q.Get("event"), q.Get("crew"); c != "" && e != "" && cr != "" {
+			out["next_card"] = nextCard(root, c, e, cr)
+		}
+		ok(w, out)
+	})
+
+	// ----- media and drives -----
+	m.HandleFunc("/api/v1/drives/eject", s.post(func(w http.ResponseWriter, r *http.Request) {
+		var b struct{ ID string }
+		if decode(r, &b) != nil {
+			fail(w, 400, "bad request")
+			return
+		}
+		if err := a.Eject(b.ID); err != nil {
+			fail(w, 409, err.Error())
+			return
+		}
+		ok(w, nil)
+	}))
+
+	// ----- files -----
+	m.HandleFunc("/api/v1/files", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		root, err := a.Root(q.Get("medium"))
+		if err != nil {
+			fail(w, 404, err.Error())
+			return
+		}
+		off, _ := strconv.Atoi(q.Get("offset"))
+		lim, _ := strconv.Atoi(q.Get("limit"))
+		l, err := files.List(root, q.Get("path"), files.ListOpts{Sort: q.Get("sort"), Desc: q.Get("desc") == "1", Offset: off, Limit: lim, Find: q.Get("find"), NewPath: a.NewPath(q.Get("medium"))})
+		if err != nil {
+			if errors.Is(err, files.ErrOutside) {
+				fail(w, 403, err.Error())
+			} else {
+				fail(w, 404, err.Error())
+			}
+			return
+		}
+		ok(w, l)
+	})
+	m.HandleFunc("/api/v1/files/size", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if id := q.Get("task"); id != "" {
+			t, found := a.Tasks.Get(id)
+			if !found {
+				fail(w, 404, "unknown task")
+				return
+			}
+			ok(w, t)
+			return
+		}
+		t, err := a.StartSize(q.Get("medium"), q.Get("path"), q.Get("refresh") == "1")
+		if err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		ok(w, t)
+	})
+	m.HandleFunc("/api/v1/files/op", s.post(func(w http.ResponseWriter, r *http.Request) {
+		var op app.FileOp
+		if decode(r, &op) != nil {
+			fail(w, 400, "bad request")
+			return
+		}
+		t, err := a.DoFileOp(op)
+		if err != nil {
+			code := 400
+			if errors.Is(err, app.ErrBusy) {
+				code = 409
+			} else if errors.Is(err, files.ErrOutside) {
+				code = 403
+			}
+			fail(w, code, err.Error())
+			return
+		}
+		ok(w, t)
+	}))
+	m.HandleFunc("/api/v1/thumb", s.thumb)
+	m.HandleFunc("/api/v1/file", s.file)
+	m.HandleFunc("/api/v1/tasks", func(w http.ResponseWriter, r *http.Request) {
+		if id := r.URL.Query().Get("id"); id != "" {
+			t, found := a.Tasks.Get(id)
+			if !found {
+				fail(w, 404, "unknown task")
+				return
+			}
+			ok(w, t)
+			return
+		}
+		ok(w, a.Tasks.Running())
+	})
+
+	// ----- settings and system -----
+	m.HandleFunc("/api/v1/settings", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			var patch map[string]json.RawMessage
+			if decode(r, &patch) != nil {
+				fail(w, 400, "bad request")
+				return
+			}
+			err := a.Settings.Update(func(cur *settings.Settings) {
+				b, _ := json.Marshal(cur)
+				merged := map[string]json.RawMessage{}
+				json.Unmarshal(b, &merged)
+				for k, v := range patch {
+					merged[k] = v
+				}
+				b, _ = json.Marshal(merged)
+				json.Unmarshal(b, cur)
+			})
+			if err != nil {
+				fail(w, 400, err.Error())
+				return
+			}
+			if v, has := patch["brightness"]; has {
+				var p int
+				if json.Unmarshal(v, &p) == nil {
+					a.PowerSys.SetBrightness(p)
+				}
+			}
+		}
+		ok(w, a.Settings.Get())
+	})
+	m.HandleFunc("/api/v1/credentials", s.credentials)
+	m.HandleFunc("/api/v1/system", func(w http.ResponseWriter, r *http.Request) { ok(w, s.system()) })
+	m.HandleFunc("/api/v1/log", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			a.Log.Clear()
+		}
+		ok(w, a.Log.Lines(300))
+	})
+	m.HandleFunc("/api/v1/power", s.post(func(w http.ResponseWriter, r *http.Request) {
+		var b struct{ Action string }
+		if decode(r, &b) != nil {
+			fail(w, 400, "bad request")
+			return
+		}
+		if err := a.PowerAction(b.Action); err != nil {
+			fail(w, 409, err.Error())
+			return
+		}
+		ok(w, nil)
+	}))
+	// the kiosk reports touches: the first one only wakes a sleeping screen
+	m.HandleFunc("/api/v1/screen/touch", s.post(func(w http.ResponseWriter, r *http.Request) {
+		if !isLocal(r) {
+			fail(w, 403, "only the box's own screen")
+			return
+		}
+		ok(w, map[string]any{"swallow": a.Power.Touch(a.Now())})
+	}))
+	m.HandleFunc("/api/v1/clock", s.post(func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Unix     int64
+			Timezone string
+		}
+		if decode(r, &b) != nil {
+			fail(w, 400, "bad request")
+			return
+		}
+		var t time.Time
+		if b.Unix > 0 {
+			t = time.Unix(b.Unix, 0)
+		}
+		if err := a.SetClock(t, b.Timezone); err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		ok(w, a.ClockStatus())
+	}))
+
+	// ----- wifi -----
+	m.HandleFunc("/api/v1/wifi", s.wifiList)
+	m.HandleFunc("/api/v1/wifi/connect", s.post(func(w http.ResponseWriter, r *http.Request) {
+		var b struct{ SSID, PSK string }
+		if decode(r, &b) != nil || a.Wifi == nil {
+			fail(w, 400, "Wi-Fi is not available")
+			return
+		}
+		if err := a.Wifi.Connect(b.SSID, b.PSK); err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		ok(w, nil)
+	}))
+	m.HandleFunc("/api/v1/wifi/forget", s.post(func(w http.ResponseWriter, r *http.Request) {
+		var b struct{ ID int }
+		if decode(r, &b) != nil || a.Wifi == nil {
+			fail(w, 400, "Wi-Fi is not available")
+			return
+		}
+		if err := a.Wifi.Forget(b.ID); err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		ok(w, nil)
+	}))
+
+	// ----- update -----
+	m.HandleFunc("/api/v1/update", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+		defer cancel()
+		if a.Cfg.ManifestURL == "" {
+			ok(w, update.Status{Installed: a.Cfg.Version, Error: "no update server configured", WhatsNew: update.WhatsNew(update.ParseChangelog(strings.NewReader(changelog.Text)), "", 6)})
+			return
+		}
+		ok(w, a.Updater.Check(ctx))
+	})
+	m.HandleFunc("/api/v1/update/install", s.post(func(w http.ResponseWriter, r *http.Request) {
+		if a.BackupRunning() {
+			fail(w, 409, "a backup is running")
+			return
+		}
+		t := a.Tasks.Start("update", "Updating", true, func(t *app.Task, upd func(int64, int64)) (any, error) {
+			return nil, a.Updater.Install(context.Background(), func(l string) { a.Log.Printf("update: %s", l) })
+		})
+		ok(w, t)
+	}))
+
+	// ----- app compatibility -----
+	m.HandleFunc("/touch-api.php", s.compat)
+	m.HandleFunc("/touch.php", func(w http.ResponseWriter, r *http.Request) { serveIndex(w, r) })
+
+	// ----- UI -----
+	ui, _ := fs.Sub(uiFS, "ui")
+	fsrv := http.FileServer(http.FS(ui))
+	m.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" || r.URL.Path == "/index.html" {
+			serveIndex(w, r)
+			return
+		}
+		fsrv.ServeHTTP(w, r)
+	})
+}
+
+func serveIndex(w http.ResponseWriter, r *http.Request) {
+	b, err := uiFS.ReadFile("ui/index.html")
+	if err != nil {
+		http.Error(w, "no ui", 500)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write(b)
+}
+
+func (s *Server) thumb(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	p, err := s.A.FilePath(q.Get("medium"), q.Get("path"))
+	if err != nil {
+		fail(w, 404, err.Error())
+		return
+	}
+	edge, _ := strconv.Atoi(q.Get("edge"))
+	if edge < 64 || edge > 2000 {
+		edge = 480
+	}
+	b, err := s.A.Thumbs.Thumb(r.Context(), p, edge)
+	switch {
+	case err == nil:
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Header().Set("Cache-Control", "private, max-age=3600")
+		w.Write(b)
+	case errors.Is(err, thumbs.ErrBusy):
+		// not a failure: the viewer asks again a moment later
+		w.Header().Set("Retry-After", "2")
+		fail(w, 503, "busy")
+	case errors.Is(err, thumbs.ErrNoPreview), errors.Is(err, thumbs.ErrUnsupported):
+		fail(w, 404, "no preview")
+	case errors.Is(err, thumbs.ErrTimeout):
+		fail(w, 504, "the preview took too long")
+	default:
+		fail(w, 500, err.Error())
+	}
+}
+
+func (s *Server) file(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	p, err := s.A.FilePath(q.Get("medium"), q.Get("path"))
+	if err != nil {
+		fail(w, 404, err.Error())
+		return
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		fail(w, 404, "no such file")
+		return
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil || st.IsDir() {
+		fail(w, 404, "no such file")
+		return
+	}
+	if q.Get("dl") == "1" {
+		name := strings.NewReplacer("\"", "", "\r", "", "\n", "").Replace(st.Name())
+		w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+	}
+	w.Header().Set("Cache-Control", "private, max-age=600")
+	http.ServeContent(w, r, st.Name(), st.ModTime(), f) // handles Range: videos seek
+}
+
+func (s *Server) wifiList(w http.ResponseWriter, r *http.Request) {
+	a := s.A
+	if a.Wifi == nil {
+		ok(w, map[string]any{"available": false})
+		return
+	}
+	saved, _ := a.Wifi.Saved()
+	cur, ip := a.Wifi.Status()
+	seen := a.Wifi.Seen()
+	if r.URL.Query().Get("scan") == "1" && !s.inHotspot() {
+		if ns, err := a.Wifi.Scan(); err == nil {
+			seen = ns
+		}
+	}
+	ok(w, map[string]any{"available": true, "connected": cur, "ip": ip, "hotspot": s.inHotspot(), "hotspot_enabled": a.Settings.Get().HotspotFallback,
+		"networks": wifi.Merge(seen, saved, cur), "saved": saved})
+}
+
+func (s *Server) inHotspot() bool { return s.A.Hotspot() }
+
+func (s *Server) system() map[string]any {
+	a := s.A
+	tot, avail := a.Sys.Memory()
+	un, since := a.Sys.UnderVoltage()
+	return map[string]any{"version": a.Cfg.Version, "hostname": a.Identity.Hostname, "uptime": int(a.Sys.Uptime().Seconds()), "mem_total": tot, "mem_avail": avail,
+		"under_voltage_now": un, "under_voltage_since_boot": since, "addresses": app.Addresses(), "clock": a.ClockStatus(), "login_hint": "The password is shown on the box's own screen."}
+}
+
+// Credentials is only served to the box's own screen: the transfer login and the phone password.
+func (s *Server) credentials(w http.ResponseWriter, r *http.Request) {
+	if !isLocal(r) {
+		fail(w, 403, "only on the box's own screen")
+		return
+	}
+	id := s.A.Identity
+	ok(w, map[string]any{"password": id.Password, "smb_user": id.SMBUser, "smb_password": id.SMBPassword, "hotspot_ssid": id.HotspotSSID, "hotspot_psk": id.HotspotPSK})
+}

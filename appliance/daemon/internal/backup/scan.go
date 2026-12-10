@@ -24,7 +24,7 @@ type FileInfo struct {
 var junkNames = map[string]bool{
 	".Trashes": true, ".Spotlight-V100": true, "System Volume Information": true, "$RECYCLE.BIN": true,
 	".fseventsd": true, ".TemporaryItems": true, ".DS_Store": true, "Thumbs.db": true, "lost+found": true,
-	"FOUND.000": true, ".bbx-id": true, "desktop.ini": true,
+	"FOUND.000": true, ".bbx-id": true, ".bbx-uuid": true, "desktop.ini": true,
 }
 
 // PartSuffix marks a file that is being copied.

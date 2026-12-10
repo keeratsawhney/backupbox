@@ -1,0 +1,339 @@
+// Package app ties the parts together: it owns the devices, the registry, the running backup, the
+// tasks, the settings and the periodic work (power, transfer meter, battery, Wi-Fi policy), and
+// builds the status document the UI shows.
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"bbxd/internal/backup"
+	"bbxd/internal/battery"
+	"bbxd/internal/cards"
+	"bbxd/internal/clock"
+	"bbxd/internal/files"
+	"bbxd/internal/identity"
+	"bbxd/internal/media"
+	"bbxd/internal/power"
+	"bbxd/internal/projects"
+	"bbxd/internal/settings"
+	"bbxd/internal/sysinfo"
+	"bbxd/internal/thumbs"
+	"bbxd/internal/transfer"
+	"bbxd/internal/update"
+	"bbxd/internal/wifi"
+)
+
+// Config is how the daemon was started.
+type Config struct {
+	DataDir     string // /data: settings, registry, history, identity
+	MediaBase   string // /run/media: where drives are mounted
+	DevRoot     string // development: folders stand in for card readers and drives
+	Version     string
+	ManifestURL string
+	EthIface    string
+	WifiIface   string
+	SysRoot     string // "/sys" (tests: a fixture)
+	ProcRoot    string // "/proc"
+	RealPower   bool   // really power off / reboot
+	Self        string // executable for thumbnail workers ("" = this one)
+	BootTime    time.Time
+	I2CBus      int // -1 = no battery monitor
+}
+
+// App is the whole box.
+type App struct {
+	Cfg      Config
+	Settings *settings.Store
+	Cards    *cards.Registry
+	History  *backup.History
+	Projects *projects.Store
+	Media    *media.Manager
+	Power    *power.Controller
+	PowerSys *power.Sys
+	Meter    *transfer.Meter
+	Thumbs   *thumbs.Service
+	Sizer    *files.Sizer
+	Sys      *sysinfo.Reader
+	Identity *identity.Identity
+	Updater  *update.Updater
+	Wifi     *wifi.WPA
+	Hub      *Hub
+	Log      *Logger
+	Tasks    *Tasks
+
+	mu          sync.Mutex
+	job         *Job
+	previews    map[string]*Preview
+	lastBackup  *LastBackup
+	battery     *battery.Chip
+	smooth      battery.Smoother
+	batStatus   *battery.Status
+	cdPoweroff  func()
+	clockManual bool
+	pairing     string
+	pairingEnd  time.Time
+	wifiForced  time.Time
+	hotspot     bool
+	lastStation time.Time
+	transferNow transfer.Info
+	// test hooks
+	Now func() time.Time
+}
+
+// ErrBusy is returned when something else is running.
+var ErrBusy = errors.New("a backup or task is running already")
+
+// New builds the app. It does not start anything.
+func New(cfg Config) (*App, error) {
+	if cfg.BootTime.IsZero() {
+		cfg.BootTime = time.Now()
+	}
+	if cfg.SysRoot == "" {
+		cfg.SysRoot = "/sys"
+	}
+	if cfg.ProcRoot == "" {
+		cfg.ProcRoot = "/proc"
+	}
+	if cfg.EthIface == "" {
+		cfg.EthIface = "eth0"
+	}
+	if cfg.WifiIface == "" {
+		cfg.WifiIface = "wlan0"
+	}
+	if err := os.MkdirAll(cfg.DataDir, 0o755); err != nil {
+		return nil, err
+	}
+	id, err := identity.Load(filepath.Join(cfg.DataDir, "identity"))
+	if err != nil {
+		return nil, fmt.Errorf("identity: %w", err)
+	}
+	a := &App{Cfg: cfg, Identity: id, previews: map[string]*Preview{}, Now: time.Now}
+	a.Log = NewLogger(filepath.Join(cfg.DataDir, "log", "bbx.log"))
+	a.Hub = NewHub()
+	a.Tasks = NewTasks(a.Hub)
+	a.Settings = settings.Open(filepath.Join(cfg.DataDir, "settings.json"))
+	a.Cards = cards.Open(filepath.Join(cfg.DataDir, "cards.json"))
+	a.History = backup.OpenHistory(filepath.Join(cfg.DataDir, "history.jsonl"))
+	a.Projects = projects.Open(filepath.Join(cfg.DataDir, "projects.json"))
+	a.Sys = &sysinfo.Reader{Sys: cfg.SysRoot, Proc: cfg.ProcRoot}
+	a.Sizer = files.NewSizer()
+	a.Thumbs = &thumbs.Service{Self: cfg.Self, CacheDir: filepath.Join(cfg.DataDir, "cache", "thumbs")}
+	a.Meter = transfer.NewMeter(cfg.EthIface, transfer.ProcNetDev(filepath.Join(cfg.ProcRoot, "net/dev")))
+	a.PowerSys = &power.Sys{CPU: filepath.Join(cfg.SysRoot, "devices/system/cpu"), LEDs: filepath.Join(cfg.SysRoot, "class/leds"), Backlight: filepath.Join(cfg.SysRoot, "class/backlight"), State: filepath.Join(os.TempDir(), "bbx-sleep.state")}
+	if cfg.RealPower {
+		a.PowerSys.State = "/run/bbx-sleep.state"
+	}
+	act := power.SysActuator{S: a.PowerSys, Saved: func() int { return a.Settings.Get().BrightnessPct }, Poweroff: a.powerOff}
+	a.Power = power.New(act, cfg.BootTime)
+	a.applyPowerConfig(a.Settings.Get())
+	a.Settings.Subscribe(a.applyPowerConfig)
+
+	var prov media.Provider
+	var mnt media.Mounter
+	if cfg.DevRoot != "" {
+		prov = media.Folder{Root: cfg.DevRoot}
+	} else {
+		s := media.NewSysfs()
+		s.Sys, s.Mountinfo = cfg.SysRoot, filepath.Join(cfg.ProcRoot, "self/mountinfo")
+		prov = s
+		mnt = media.SysMounter{}
+	}
+	a.Media = media.NewManager(prov, mnt, cfg.MediaBase)
+	a.Media.Backup = a.Settings.Get().BackupDrive
+	a.Media.Subscribe(a.onMedia)
+	a.Updater = &update.Updater{ManifestURL: cfg.ManifestURL, Installed: cfg.Version, Installer: update.RAUC{}}
+	return a, nil
+}
+
+func (a *App) applyPowerConfig(s settings.Settings) {
+	a.Power.SetConfig(power.Config{ScreenOffMin: s.ScreenOffMin, LightSleep: s.LightSleep, AfterBackup: s.AfterBackup, AfterTransfer: s.AfterTransfer, IdleOffMin: s.IdleOffMin})
+	if a.Media != nil {
+		a.Media.Backup = s.BackupDrive
+	}
+}
+
+func (a *App) powerOff() {
+	a.Log.Printf("powering off")
+	a.Hub.Publish("power", map[string]any{"state": "off"})
+	if a.Cfg.RealPower {
+		doPowerOff()
+		return
+	}
+	a.Log.Printf("(development: not really powering off)")
+}
+
+// PowerAction runs power off / reboot requested in the UI.
+func (a *App) PowerAction(action string) error {
+	switch action {
+	case "cancel":
+		a.Power.CancelCountdown()
+	case "off":
+		if a.job != nil && a.job.running() {
+			return ErrBusy
+		}
+		a.Power.Shutdown()
+	case "reboot":
+		if a.job != nil && a.job.running() {
+			return ErrBusy
+		}
+		a.Log.Printf("restarting")
+		a.Hub.Publish("power", map[string]any{"state": "reboot"})
+		if a.Cfg.RealPower {
+			doReboot()
+		}
+	case "sleep":
+		a.Power.Wake()
+	default:
+		return errors.New("unknown power action")
+	}
+	return nil
+}
+
+// Run starts the periodic work and blocks until ctx ends.
+func (a *App) Run(ctx context.Context) {
+	if a.Cfg.I2CBus >= 0 {
+		a.openBattery()
+	}
+	stop := make(chan struct{})
+	go func() { <-ctx.Done(); close(stop) }()
+	go a.Media.Run(time.Second, stop)
+	t := time.NewTicker(time.Second)
+	defer t.Stop()
+	var n int
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-t.C:
+			n++
+			a.tick(now, n)
+		}
+	}
+}
+
+func (a *App) tick(now time.Time, n int) {
+	a.Meter.Sample(now)
+	var info transfer.Info
+	info.Link, info.LinkMbps = transfer.Link(filepath.Join(a.Cfg.SysRoot, "class/net"), a.Cfg.EthIface)
+	a.Meter.Fill(&info)
+	a.mu.Lock()
+	a.transferNow = info
+	a.mu.Unlock()
+	if a.Meter.TakeFinished() {
+		a.Log.Printf("network transfer finished")
+	}
+	if n%2 == 0 {
+		a.readBattery()
+	}
+	running := a.job != nil && a.job.running()
+	in := power.Inputs{BackupRunning: running, TaskRunning: a.Tasks.Busy(), TransferActive: a.Meter.Active()}
+	prev := a.Power.State(now)
+	st := a.Power.Update(now, in)
+	if st != prev {
+		a.Hub.Publish("power", st)
+	}
+	if b := a.batteryStatus(); b != nil && battery.ShouldShutdown(*b, a.Settings.Get().Battery.ShutdownPercent) {
+		a.Log.Printf("battery at %d %%: safe shutdown", b.Percent)
+		a.Power.Shutdown()
+	}
+}
+
+// ---------- battery ----------
+
+func (a *App) openBattery() {
+	bus, err := battery.OpenI2C(a.Cfg.I2CBus)
+	if err != nil {
+		return
+	}
+	s := a.Settings.Get().Battery
+	chip, err := battery.Detect(bus, s.ShuntOhm, 0)
+	if err != nil {
+		bus.Close()
+		return
+	}
+	a.battery = chip
+	a.Log.Printf("battery monitor %s found at 0x%02x", chip.Family, chip.Addr)
+}
+
+func (a *App) readBattery() {
+	if a.battery == nil {
+		return
+	}
+	s := a.Settings.Get().Battery
+	r, err := a.battery.Read(s.InvertCurrent)
+	if err != nil {
+		return
+	}
+	r = a.smooth.Add(r)
+	st := battery.Estimate(r, battery.Settings{Cells: s.Cells, CapacityMAh: s.CapacityMAh, InternalMOhm: s.InternalMOhm})
+	a.mu.Lock()
+	a.batStatus = &st
+	a.mu.Unlock()
+}
+
+func (a *App) batteryStatus() *battery.Status {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.batStatus
+}
+
+// SetBatteryForTest injects a status (tests).
+func (a *App) SetBatteryForTest(s *battery.Status) {
+	a.mu.Lock()
+	a.batStatus = s
+	a.mu.Unlock()
+}
+
+// ---------- media events ----------
+
+func (a *App) onMedia(e media.Event) {
+	d := e.Device
+	a.Log.Printf("%s %s: %s %s", e.Type, d.Kind, d.Label, d.Dev)
+	a.Hub.Publish("media", map[string]any{"type": e.Type, "kind": d.Kind, "id": d.ID})
+	if d.Kind != media.KindCard {
+		return
+	}
+	a.mu.Lock()
+	if e.Type == "removed" {
+		delete(a.previews, d.ID)
+		a.mu.Unlock()
+		return
+	}
+	a.mu.Unlock()
+	go a.computePreview(d.ID)
+}
+
+// ---------- clock ----------
+
+// ClockStatus returns the clock state.
+func (a *App) ClockStatus() clock.Status {
+	return clock.Get(a.Now(), a.Settings.Get().Timezone, clock.KernelSynced(), a.clockManual)
+}
+
+// SetClock sets the time (from the UI or from a phone) and the time zone.
+func (a *App) SetClock(t time.Time, tz string) error {
+	if tz != "" {
+		if err := clock.ValidTimezone(tz); err != nil {
+			return err
+		}
+		if err := a.Settings.Update(func(s *settings.Settings) { s.Timezone = tz }); err != nil {
+			return err
+		}
+	}
+	if !t.IsZero() {
+		if a.Cfg.RealPower {
+			s := &clock.Setter{Settimeofday: clock.SetSystemTime, WriteRTC: clock.HwclockWrite}
+			if err := s.SetTime(t); err != nil {
+				return err
+			}
+		}
+		a.clockManual = true
+	}
+	return nil
+}

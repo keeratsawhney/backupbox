@@ -1,0 +1,286 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"time"
+
+	"bbxd/internal/backup"
+	"bbxd/internal/battery"
+	"bbxd/internal/clock"
+	"bbxd/internal/files"
+	"bbxd/internal/media"
+	"bbxd/internal/power"
+	"bbxd/internal/transfer"
+)
+
+// Storage describes a drive for the strip on the home screen.
+type Storage struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Kind      string `json:"kind"`
+	FSType    string `json:"fstype"`
+	Total     int64  `json:"total"`
+	Free      int64  `json:"free"`
+	Used      int64  `json:"used"`
+	Mounted   bool   `json:"mounted"`
+	ReadOnly  bool   `json:"read_only"`
+	CardsLeft *int   `json:"cards_left,omitempty"`
+
+	Known   *KnownCard `json:"known,omitempty"`
+	Preview *Preview   `json:"preview,omitempty"`
+}
+
+// StatusDoc is everything the home screen and the top bar need.
+type StatusDoc struct {
+	Running    bool            `json:"running"`
+	Job        *JobView        `json:"job"`
+	Backup     *Storage        `json:"backup_drive"`
+	Mirror     *Storage        `json:"mirror_drive"`
+	Cards      []Storage       `json:"cards"`
+	Drives     []Storage       `json:"drives"`
+	LastBackup *LastBackup     `json:"last_backup"`
+	LastProj   any             `json:"last_project"`
+	Transfer   *transfer.Info  `json:"transfer"`
+	Battery    *battery.Status `json:"battery"`
+	Temp       *float64        `json:"temp"`
+	UnderVolt  bool            `json:"under_voltage"`
+	Power      power.State     `json:"power"`
+	Clock      clock.Status    `json:"clock"`
+	Tasks      []Task          `json:"tasks"`
+	Version    string          `json:"version"`
+	Hostname   string          `json:"hostname"`
+	Uptime     int             `json:"uptime"`
+	Pairing    string          `json:"pairing,omitempty"`
+	Mirrorable bool            `json:"mirror_ready"`
+	Brightness *int            `json:"brightness"`
+	Time       int64           `json:"time"`
+}
+
+func (a *App) storage(d media.Device) Storage {
+	s := Storage{ID: d.ID, Name: d.Label, Kind: string(d.Kind), FSType: d.FSType, Mounted: d.Mount != "", ReadOnly: d.ReadOnly, Total: d.Size}
+	if s.Name == "" {
+		s.Name = d.Model
+	}
+	if s.Name == "" {
+		s.Name = d.Dev
+	}
+	if d.Mount != "" {
+		if tot, free, err := backup.DiskUsage(d.Mount); err == nil {
+			s.Total, s.Free, s.Used = tot, free, tot-free
+		}
+	}
+	return s
+}
+
+// Status builds the document.
+func (a *App) Status() StatusDoc {
+	now := a.Now()
+	doc := StatusDoc{Running: a.BackupRunning(), Job: a.Job(), LastBackup: a.recentBackup(now), Power: a.Power.State(now), Version: a.Cfg.Version, Hostname: a.Identity.Hostname, Time: now.Unix(), Cards: []Storage{}, Drives: []Storage{}}
+	doc.Clock = a.ClockStatus()
+	doc.Uptime = int(a.Sys.Uptime().Seconds())
+	if doc.Uptime == 0 {
+		doc.Uptime = int(now.Sub(a.Cfg.BootTime).Seconds())
+	}
+	set := a.Settings.Get()
+	doc.LastProj = set.LastProject
+	for _, d := range a.Media.Devices() {
+		s := a.storage(d)
+		switch d.Kind {
+		case media.KindBackup:
+			if doc.Backup == nil && (a.Settings.Get().BackupDrive == "" || a.Settings.Get().BackupDrive == d.ID) {
+				if n := a.History.CardsLeft(s.Free); n >= 0 {
+					s.CardsLeft = &n
+				}
+				doc.Backup = &s
+				continue
+			}
+			doc.Drives = append(doc.Drives, s)
+		case media.KindCard:
+			if d.Mount != "" {
+				kc, _, _ := a.Known(d)
+				s.Known = &kc
+				s.Preview = a.Preview(d.ID)
+			}
+			doc.Cards = append(doc.Cards, s)
+		default:
+			if set.MirrorDrive == d.ID {
+				doc.Mirror = &s
+			}
+			doc.Drives = append(doc.Drives, s)
+		}
+	}
+	_, doc.Mirrorable = a.MirrorDevice()
+	a.mu.Lock()
+	ti := a.transferNow
+	b := a.batStatus
+	a.mu.Unlock()
+	ti.SetShare(a.Identity.Hostname+".local", firstAddr(), a.Identity.SMBUser)
+	if ti.Link {
+		doc.Transfer = &ti
+	}
+	doc.Battery = b
+	if t, ok := a.Sys.CPUTemp(); ok {
+		doc.Temp = &t
+	}
+	doc.UnderVolt, _ = a.Sys.UnderVoltage()
+	doc.Tasks = a.Tasks.Running()
+	if a.PowerSys.BrightnessAvailable() {
+		p := a.PowerSys.Brightness()
+		doc.Brightness = &p
+	}
+	if code, end := a.pairingCode(); code != "" && now.Before(end) {
+		doc.Pairing = code
+	}
+	return doc
+}
+
+// recentBackup returns the last backup for a day (the home screen row).
+func (a *App) recentBackup(now time.Time) *LastBackup {
+	lb := a.LastBackup()
+	if lb == nil || now.Sub(time.Unix(lb.Time, 0)) > 24*time.Hour {
+		return nil
+	}
+	return lb
+}
+
+func (a *App) pairingCode() (string, time.Time) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.pairing, a.pairingEnd
+}
+
+// ShowPairing shows the Bluetooth pairing code in the top bar for one minute.
+func (a *App) ShowPairing(code string) {
+	a.mu.Lock()
+	a.pairing, a.pairingEnd = code, a.Now().Add(time.Minute)
+	a.mu.Unlock()
+	a.Hub.Publish("status", nil)
+}
+
+// ---------- files ----------
+
+// Root returns the mount point of a medium (a drive's ID).
+func (a *App) Root(medium string) (string, error) {
+	d, ok := a.Media.Get(medium)
+	if !ok || d.Mount == "" {
+		return "", errors.New("this drive is not connected")
+	}
+	return d.Mount, nil
+}
+
+// NewPath is the relative folder of the last backup if it is on this medium.
+func (a *App) NewPath(medium string) string {
+	lb := a.LastBackup()
+	if lb == nil {
+		return ""
+	}
+	if d, ok := a.Media.BackupDrive(); ok && d.ID == medium {
+		return lb.Folder
+	}
+	return ""
+}
+
+// StartSize counts a folder in the background; the UI polls the task.
+func (a *App) StartSize(medium, rel string, refresh bool) (*Task, error) {
+	root, err := a.Root(medium)
+	if err != nil {
+		return nil, err
+	}
+	abs, err := files.Jail(root, rel)
+	if err != nil {
+		return nil, err
+	}
+	return a.Tasks.Start("size", "Folder size", false, func(t *Task, upd func(int64, int64)) (any, error) {
+		return a.Sizer.Size(context.Background(), abs, refresh), nil
+	}), nil
+}
+
+// FileOp is a request of the selection menu.
+type FileOp struct {
+	Op     string   `json:"op"` // mkdir, rename, delete, copy
+	Medium string   `json:"medium"`
+	Path   string   `json:"path"` // folder (mkdir) or item (rename)
+	Paths  []string `json:"paths"`
+	Name   string   `json:"name"`
+	Dest   string   `json:"dest_medium"`
+	DestP  string   `json:"dest_path"`
+}
+
+// DoFileOp runs a file operation. mkdir and rename are immediate; delete and copy are tasks.
+func (a *App) DoFileOp(op FileOp) (*Task, error) {
+	root, err := a.Root(op.Medium)
+	if err != nil {
+		return nil, err
+	}
+	if a.BackupRunning() {
+		return nil, ErrBusy
+	}
+	switch op.Op {
+	case "mkdir":
+		return nil, files.Mkdir(root, op.Path, op.Name)
+	case "rename":
+		return nil, files.Rename(root, op.Path, op.Name)
+	case "delete":
+		if len(op.Paths) == 0 {
+			return nil, errors.New("nothing selected")
+		}
+		return a.Tasks.Start("delete", fmt.Sprintf("Deleting %d item(s)", len(op.Paths)), true, func(t *Task, upd func(int64, int64)) (any, error) {
+			res, err := files.Delete(context.Background(), root, op.Paths, func(d, tot int) { upd(int64(d), int64(tot)) })
+			a.Log.Printf("deleted %d files (%d MB)", res.Deleted, res.Bytes>>20)
+			return res, err
+		}), nil
+	case "copy":
+		dest, err := a.Root(op.Dest)
+		if err != nil {
+			return nil, err
+		}
+		if len(op.Paths) == 0 {
+			return nil, errors.New("nothing selected")
+		}
+		return a.Tasks.Start("copy", fmt.Sprintf("Copying %d item(s)", len(op.Paths)), true, func(t *Task, upd func(int64, int64)) (any, error) {
+			res, err := files.Copy(context.Background(), root, op.Paths, dest, op.DestP, func(p backup.Progress) { upd(p.DoneBytes, p.TotalBytes) })
+			if err == nil && !res.Complete {
+				err = errors.New("not every file could be verified on the destination")
+			}
+			if res != nil {
+				// the free space of the destination is part of the answer
+				for _, r := range res.Reports {
+					r.Missing = append([]string{}, r.Missing...)
+				}
+			}
+			return res, err
+		}), nil
+	}
+	return nil, errors.New("unknown operation")
+}
+
+// FilePath resolves a file below a medium for serving.
+func (a *App) FilePath(medium, rel string) (string, error) {
+	root, err := a.Root(medium)
+	if err != nil {
+		return "", err
+	}
+	return files.Jail(root, rel)
+}
+
+// Eject unmounts a drive so it can be unplugged.
+func (a *App) Eject(id string) error {
+	if a.BackupRunning() || a.Tasks.Busy() {
+		return ErrBusy
+	}
+	return a.Media.Eject(id)
+}
+
+// RelPath is for display: path relative to a medium.
+func RelPath(root, abs string) string {
+	r, err := filepath.Rel(root, abs)
+	if err != nil {
+		return abs
+	}
+	return filepath.ToSlash(r)
+}
+
+func firstAddr() string { return localAddr() }

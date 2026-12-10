@@ -1,0 +1,244 @@
+package app
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"bbxd/internal/settings"
+)
+
+type env struct {
+	a    *App
+	root string
+}
+
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	root := t.TempDir()
+	for _, d := range []string{"backup", "cards/CARD_A", "mirror"} {
+		os.MkdirAll(filepath.Join(root, d), 0o755)
+	}
+	os.WriteFile(filepath.Join(root, "backup/.bbx-uuid"), []byte("BK-1\n"), 0o644)
+	os.WriteFile(filepath.Join(root, "cards/CARD_A/.bbx-uuid"), []byte("CA-1\n"), 0o644)
+	os.WriteFile(filepath.Join(root, "mirror/.bbx-uuid"), []byte("MR-1\n"), 0o644)
+	a, err := New(Config{DataDir: filepath.Join(root, "data"), MediaBase: filepath.Join(root, "m"), DevRoot: root, Version: "2026.12.1", I2CBus: -1, SysRoot: filepath.Join(root, "sys"), ProcRoot: filepath.Join(root, "proc")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Media.Poll()
+	return &env{a, root}
+}
+
+func (e *env) shoot(t *testing.T, name string, size int, mt time.Time) {
+	p := filepath.Join(e.root, "cards/CARD_A/DCIM", name)
+	os.MkdirAll(filepath.Dir(p), 0o755)
+	os.WriteFile(p, make([]byte, size), 0o644)
+	os.Chtimes(p, mt, mt)
+}
+
+func (e *env) wait(t *testing.T) *JobView {
+	t.Helper()
+	for i := 0; i < 400; i++ {
+		if !e.a.BackupRunning() {
+			return e.a.Job()
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("backup did not finish")
+	return nil
+}
+
+var t0 = time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+
+func TestFullFlow_NewCardThenKnownCardOnlyNewFiles(t *testing.T) {
+	e := newEnv(t)
+	a := e.a
+	e.shoot(t, "A.JPG", 1000, t0)
+	e.shoot(t, "B.JPG", 2000, t0)
+	card := a.Media.Cards()[0]
+
+	// a card the box has never seen
+	kc, _, _ := a.Known(card)
+	if kc.Known {
+		t.Fatal("new card reported as known")
+	}
+	// nothing starts by itself
+	if a.BackupRunning() || a.LastBackup() != nil {
+		t.Fatal("a backup started without being asked")
+	}
+	// incomplete request is refused
+	if _, err := a.StartBackup(StartRequest{CardID: card.ID, Client: "Acme", Event: "Wedding"}); err == nil {
+		t.Fatal("crew and card are needed for a new card")
+	}
+	if _, err := a.StartBackup(StartRequest{CardID: card.ID, Client: "Acme", Crew: "Crew A", Card: "Card 1"}); err == nil {
+		t.Fatal("the event is always needed")
+	}
+	if _, err := a.StartBackup(StartRequest{CardID: card.ID, Client: "Acme", Event: "Wedding", Crew: "Crew A", Card: "Card 1"}); err != nil {
+		t.Fatal(err)
+	}
+	j := e.wait(t)
+	if j.State != "done" || !j.Report.Complete || j.Report.Copied != 2 || j.Plan.Known {
+		t.Fatalf("%+v %+v", j, j.Report)
+	}
+	if _, err := os.Stat(filepath.Join(e.root, "backup/Acme/Wedding/Crew A/Card 1/DCIM/A.JPG")); err != nil {
+		t.Fatal("not at the expected folder")
+	}
+	lb := a.LastBackup()
+	if lb == nil || !lb.Complete || lb.Folder != "Acme/Wedding/Crew A/Card 1" || lb.Files != 2 {
+		t.Fatalf("%+v", lb)
+	}
+	if rec, ok := a.History.Last(); !ok || rec.New != 2 || !rec.Full {
+		t.Fatalf("%+v", rec)
+	}
+
+	// the same card returns, more files, another event: known card, only the event is asked
+	e.shoot(t, "C.JPG", 3000, t0.Add(time.Hour))
+	card = a.Media.Cards()[0]
+	kc, _, _ = a.Known(card)
+	if !kc.Known || kc.Client != "Acme" || kc.Crew != "Crew A" || kc.Card != "Card 1" {
+		t.Fatalf("not recognised: %+v", kc)
+	}
+	a.computePreview(card.ID)
+	pv := a.Preview(card.ID)
+	if pv == nil || pv.State != "ready" || pv.New != 1 || pv.Already != 2 {
+		t.Fatalf("preview should say 1 new, 2 already backed up: %+v", pv)
+	}
+	if _, err := a.StartBackup(StartRequest{CardID: card.ID, Event: "Reception"}); err != nil {
+		t.Fatal(err)
+	}
+	j = e.wait(t)
+	if j.State != "done" || j.Report.Copied != 1 || j.Report.Already != 2 || !j.Plan.Known || j.Report.Full {
+		t.Fatalf("%+v %+v", j, j.Report)
+	}
+	if _, err := os.Stat(filepath.Join(e.root, "backup/Acme/Reception/Crew A/Card 1/DCIM/C.JPG")); err != nil {
+		t.Fatal("new file not in the new event's folder")
+	}
+	if _, err := os.Stat(filepath.Join(e.root, "backup/Acme/Reception/Crew A/Card 1/DCIM/A.JPG")); err == nil {
+		t.Fatal("a file that was backed up already was copied again")
+	}
+	// cards-left: the evening top-up is not a measure of a card
+	if rec, _ := a.History.Last(); rec.Full {
+		t.Fatal("top-up must not count as a full backup")
+	}
+	// the status document says what the UI needs
+	st := a.Status()
+	if st.Backup == nil || st.Backup.Total == 0 || len(st.Cards) != 1 || st.Cards[0].Known == nil || !st.Cards[0].Known.Known || st.LastBackup == nil || st.LastBackup.New != 1 || st.LastBackup.Already != 2 {
+		t.Fatalf("%+v", st)
+	}
+}
+
+func TestCardWithLegacyIDFileIsKnownThroughImportedRegistry(t *testing.T) {
+	e := newEnv(t)
+	os.WriteFile(filepath.Join(e.root, "cards/CARD_A/lbb_20240101120000_12345.lbbid"), nil, 0o644)
+	old := filepath.Join(e.root, "old-cards.json")
+	os.WriteFile(old, []byte(`{"cards":{"lbb_20240101120000_12345":{"uuid":"CA-1","client":"Old Client","crew":"Old Crew","card":"Card 9","folders":[]}}}`), 0o644)
+	if n, err := e.a.ImportLegacy(old); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	kc, _, _ := e.a.Known(e.a.Media.Cards()[0])
+	if !kc.Known || kc.Client != "Old Client" || kc.Card != "Card 9" {
+		t.Fatalf("an old card must be recognised: %+v", kc)
+	}
+}
+
+func TestSecondCopyAfterBackupAndPowerWaitsForIt(t *testing.T) {
+	e := newEnv(t)
+	a := e.a
+	_ = a.Settings.Update(func(s *settings.Settings) { s.MirrorDrive, s.MirrorAuto, s.AfterBackup = "MR-1", true, "off" })
+	e.shoot(t, "A.JPG", 1000, t0)
+	card := a.Media.Cards()[0]
+	if _, err := a.StartBackup(StartRequest{CardID: card.ID, Client: "Acme", Event: "E", Crew: "C", Card: "Card 1"}); err != nil {
+		t.Fatal(err)
+	}
+	j := e.wait(t)
+	if j.Mirror == nil || j.Mirror.State != "ok" || !j.Mirror.Report.Complete {
+		t.Fatalf("second copy: %+v", j.Mirror)
+	}
+	if _, err := os.Stat(filepath.Join(e.root, "mirror/Acme/E/C/Card 1/DCIM/A.JPG")); err != nil {
+		t.Fatal("mirror file missing")
+	}
+	if lb := a.LastBackup(); lb.Mirror != "ok" {
+		t.Fatalf("%+v", lb)
+	}
+	// complete + mirror ok + "off": a 30 s countdown is running
+	if st := a.Power.State(a.Now()); st.Countdown == 0 || st.Reason != "backup" {
+		t.Fatalf("expected the power-off countdown: %+v", st)
+	}
+	a.Power.CancelCountdown()
+}
+
+func TestStopKeepsCopiedFilesAndNextRunContinues(t *testing.T) {
+	e := newEnv(t)
+	a := e.a
+	// a big file so that the run is still going when we stop it
+	big := filepath.Join(e.root, "cards/CARD_A/DCIM/BIG.MP4")
+	os.MkdirAll(filepath.Dir(big), 0o755)
+	f, _ := os.Create(big)
+	f.Truncate(200 << 20)
+	f.Close()
+	os.Chtimes(big, t0, t0)
+	card := a.Media.Cards()[0]
+	if _, err := a.StartBackup(StartRequest{CardID: card.ID, Client: "A", Event: "E", Crew: "C", Card: "Card 1"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.StartBackup(StartRequest{CardID: card.ID, Client: "A", Event: "E", Crew: "C", Card: "Card 1"}); err != ErrBusy {
+		t.Fatalf("a second backup must be refused while one runs: %v", err)
+	}
+	time.Sleep(30 * time.Millisecond)
+	if err := a.StopBackup(); err != nil {
+		t.Fatal(err)
+	}
+	j := e.wait(t)
+	if j.State != "stopped" && j.State != "done" {
+		t.Fatalf("%+v", j)
+	}
+	if lb := a.LastBackup(); j.State == "stopped" && lb != nil {
+		t.Fatal("a stopped backup is not a finished backup")
+	}
+	if err := a.StopBackup(); err == nil {
+		t.Fatal("nothing to stop")
+	}
+}
+
+func TestNoBackupWithoutDriveOrCard(t *testing.T) {
+	e := newEnv(t)
+	os.RemoveAll(filepath.Join(e.root, "backup"))
+	e.a.Media.Poll()
+	card := e.a.Media.Cards()[0]
+	if _, err := e.a.StartBackup(StartRequest{CardID: card.ID, Client: "A", Event: "E", Crew: "C", Card: "1"}); err == nil {
+		t.Fatal("no backup drive")
+	}
+	if _, err := e.a.StartBackup(StartRequest{CardID: "nope", Client: "A", Event: "E", Crew: "C", Card: "1"}); err == nil {
+		t.Fatal("no such card")
+	}
+}
+
+func TestFileOpsAreTasksAndRefusedDuringBackup(t *testing.T) {
+	e := newEnv(t)
+	a := e.a
+	d := filepath.Join(e.root, "backup/X")
+	os.MkdirAll(d, 0o755)
+	os.WriteFile(filepath.Join(d, "a.jpg"), []byte("12345"), 0o644)
+	bk, _ := a.Media.BackupDrive()
+	tk, err := a.DoFileOp(FileOp{Op: "delete", Medium: bk.ID, Paths: []string{"X"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 200; i++ {
+		if got, _ := a.Tasks.Get(tk.ID); got.State != TaskRunning {
+			if got.State != TaskDone {
+				t.Fatalf("%+v", got)
+			}
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if _, err := os.Stat(d); err == nil {
+		t.Fatal("not deleted")
+	}
+	if _, err := a.DoFileOp(FileOp{Op: "mkdir", Medium: bk.ID, Path: "", Name: "../x"}); err == nil {
+		t.Fatal("bad name")
+	}
+}

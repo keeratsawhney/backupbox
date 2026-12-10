@@ -15,7 +15,7 @@ type Folder struct{ Root string }
 func (f Folder) List() ([]Device, error) {
 	var out []Device
 	add := func(dir, name string, kind Kind, removable bool) {
-		uuid := strings.TrimSpace(readFile(filepath.Join(dir, ".uuid")))
+		uuid := strings.TrimSpace(readFile(filepath.Join(dir, ".bbx-uuid")))
 		label := name
 		id := uuid
 		if id == "" {
