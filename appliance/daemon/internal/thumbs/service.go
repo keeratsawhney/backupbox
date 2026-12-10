@@ -30,7 +30,7 @@ type Service struct {
 	CacheDir  string        // where finished previews are kept
 	Timeout   time.Duration // wall clock limit of one worker (default 40 s)
 	QueueWait time.Duration // how long a request waits for its turn (default 25 s)
-	MemLimit  int64         // bytes of address space of a worker (default 1.5 GiB)
+	MemLimit  int64         // bytes of data memory of a worker (default 1.5 GiB)
 	CPULimit  int           // CPU seconds of a worker (default 40)
 	CacheMax  int64         // bytes of cache kept (default 256 MiB)
 	UID, GID  uint32        // run workers as this user when non-zero

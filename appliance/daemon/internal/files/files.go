@@ -212,6 +212,9 @@ func sortEntries(es []Entry, by string, desc bool) {
 		if a.Dir != b.Dir {
 			return a.Dir // folders first, always
 		}
+		if a.System != b.System {
+			return b.System // the box's own _replaced / _reports folders after the photographer's folders
+		}
 		var less, eq bool
 		switch by {
 		case "date":

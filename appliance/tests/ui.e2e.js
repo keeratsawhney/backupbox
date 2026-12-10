@@ -1,0 +1,98 @@
+// End-to-end UI check. Needs a running daemon on fixture folders, e.g.
+//   bbxd -dev FIX -data FIX/data -http 127.0.0.1:18080 -https ""   (FIX/backup, FIX/cards/EOS_DIGITAL with JPEGs, FIX/mirror; each with a .bbx-uuid file)
+// then: BBX_OUT=shots NODE_PATH=$(npm root -g) node tests/ui.e2e.js   (screenshots at 533x320 @2x and 390x844 @2x)
+const { chromium } = require('playwright');
+const SP = process.env.BBX_OUT || '.';
+(async () => {
+  const browser = await chromium.launch();
+  const errs = [];
+  async function run(name, vp, scale) {
+    const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: scale || 1, hasTouch: name === 'phone', isMobile: name === 'phone' });
+    const p = await ctx.newPage();
+    p.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errs.push(name + ' console: ' + m.text()); });
+    p.on('pageerror', e => errs.push(name + ' pageerror: ' + e.message));
+    p.on('requestfailed', r => errs.push(name + ' reqfail: ' + r.url()));
+    p.on('response', r => { if (r.status() >= 400 && r.status() !== 503) errs.push(name + ' http ' + r.status() + ' ' + r.url()); });
+    const shot = n => p.screenshot({ path: `${SP}/shots/${name}-${n}.png` });
+    await p.goto(process.env.BBX_URL || 'http://localhost:18080/');
+    await p.waitForSelector('#tabs button');
+    await p.waitForTimeout(600);
+    await shot('01-home');
+    // wizard
+    await p.click('text=Back up…');
+    await p.waitForSelector('#nm');
+    await shot('02-wizard-client');
+    const nsteps = await p.locator('.steps i').count();
+    const kiosk = name === 'kiosk';
+    const adv = async () => kiosk ? p.click('#osk .act') : p.click('text=Next');
+    if (nsteps === 4) {
+      await p.fill('#nm', 'Acme'); await shot('02b-osk'); await adv();
+      await p.waitForSelector('#nm'); await p.fill('#nm', 'Wedding'); await adv();
+      await p.waitForSelector('#nm'); await p.fill('#nm', 'Crew A'); await adv();
+      await p.waitForSelector('#nm'); await shot('03-wizard-card'); if (kiosk) await p.focus('#nm'); await adv();
+    } else {
+      await p.fill('#nm', 'Day 2'); await adv();
+    }
+    await p.waitForSelector('#go'); await p.waitForTimeout(1200);
+    await shot('04-confirm');
+    // nothing started yet
+    const st0 = await p.evaluate(() => fetch('/api/v1/status').then(r => r.json()));
+    if (st0.data.running) errs.push(name + ': backup started without confirmation');
+    await p.click('#go');
+    await p.waitForSelector('text=Backup complete', { timeout: 20000 });
+    await shot('05-done');
+    // files
+    await p.click('#tabs [data-tab=files]');
+    await p.waitForSelector('.f');
+    await p.waitForTimeout(1500);
+    await shot('06-files');
+    await p.click('.f >> nth=0'); await p.waitForTimeout(800); await shot('07-files-in');
+    await p.waitForSelector('.f .nm');
+    if (name === 'phone') { await p.click('.subtabs .chip:has-text("EOS_DIGITAL")'); await p.waitForTimeout(500); }
+    // open a folder chain until images
+    for (let i = 0; i < 5 && !(await p.$('.f .th[style*=background-image]')); i++) {
+      const dirs = await p.$$('.f .th:has-text("📁")'); if (!dirs.length) break; await dirs[0].click(); await p.waitForTimeout(900);
+    }
+    await p.waitForTimeout(1500); await shot('08-thumbs');
+    const th = await p.$$('.f .th[style*=background-image]'); if (!th.length) errs.push(name + ': no thumbnails rendered');
+    if (th.length) { await th[0].click(); await p.waitForSelector('.full img', { timeout: 8000 }); await shot('09-viewer'); await p.click('.full .nav[style*=right]'); await p.waitForTimeout(800); await p.click('.full .bar2 button'); }
+    // select mode + delete confirm
+    await p.click('.row .btn.small >> nth=1'); await p.click('.f >> nth=0'); await shot('10-select');
+    await p.click('text=Delete'); await shot('11-delete-confirm'); await p.click('.sheet >> text=Cancel');
+    // system
+    await p.click('#tabs [data-tab=system]'); await p.waitForTimeout(400); await shot('12-system');
+    await p.click('[data-part=settings]'); await p.waitForTimeout(1200); await shot('13-settings');
+    await p.click('[data-part=drives]'); await p.waitForTimeout(300); await shot('14-drives');
+    await p.click('[data-part=power]'); await shot('15-power');
+    await p.click('#poweroff'); await shot('16-poweroff-confirm'); await p.click('.sheet >> text=Cancel');
+    await p.evaluate(async () => {
+      await fetch('/api/v1/settings', { method: 'POST', body: JSON.stringify({ after_backup: 'off' }) });
+      const st = (await fetch('/api/v1/status').then(r => r.json())).data;
+      const c = st.cards[0], k = c.known && c.known.known ? c.known : { client: 'Acme', crew: 'Crew A', card: 'Card 9' };
+      await fetch('/api/v1/backup/start', { method: 'POST', body: JSON.stringify({ card_id: c.id, client: k.client, event: 'Countdown', crew: k.crew, card: k.card }) });
+    });
+    await p.waitForSelector('.cd', { timeout: 20000 }); await shot('16b-countdown');
+    await p.click('.scrim >> text=Cancel'); await p.waitForTimeout(800);
+    if (await p.$('.cd')) errs.push(name + ': countdown not cancelled');
+    await p.evaluate(() => fetch('/api/v1/settings', { method: 'POST', body: JSON.stringify({ after_backup: 'stay' }) }));
+    await p.click('#tabs [data-tab=log]'); await p.waitForTimeout(600); await shot('17-log');
+    // language
+    await p.click('#tabs [data-tab=system]'); await p.click('[data-part=settings]'); await p.waitForTimeout(800);
+    await p.click('[data-part=settings]'); await p.waitForTimeout(800); await p.click('#chk'); await p.waitForTimeout(1500); await shot('17b-update');
+    for (const l of ['de','es','fr','en']) {
+      const sel = p.locator('select:has(option[value=de])'); await sel.selectOption(l); await p.waitForTimeout(900);
+      await p.click('[data-part=settings]'); await p.waitForTimeout(700);
+      if (l !== 'en') await shot('18-lang-' + l);
+    }
+    const lg = await p.evaluate(() => fetch('/api/v1/settings').then(r => r.json()));
+    if (lg.data.language !== 'en') errs.push(name + ': language not saved');
+    // known card: second run asks only for the event
+    await p.click('#tabs [data-tab=home]'); await p.waitForTimeout(800);
+    await p.click('text=Back up…'); await p.waitForSelector('#nm'); await shot('19-known-card'); if (await p.locator('.steps i').count() !== 1) errs.push(name + ': known card did not skip to the event');
+    await ctx.close();
+  }
+  await run('kiosk', { width: 533, height: 320 }, 2);
+  await run('phone', { width: 390, height: 844 }, 2);
+  console.log(errs.length ? errs.join('\n') : 'NO ERRORS');
+  await browser.close();
+})().catch(e => { console.error('FAIL', e); process.exit(1); });

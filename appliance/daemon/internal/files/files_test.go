@@ -56,10 +56,10 @@ func TestListSortHideAndPaging(t *testing.T) {
 	for _, e := range l.Entries {
 		names = append(names, e.Name)
 	}
-	if strings.Join(names, ",") != "_replaced,Sub,IMG_1.JPG,IMG_2.JPG,IMG_10.JPG" {
+	if strings.Join(names, ",") != "Sub,_replaced,IMG_1.JPG,IMG_2.JPG,IMG_10.JPG" {
 		t.Fatalf("natural sort, folders first, hidden gone: %v", names)
 	}
-	if !l.Entries[0].System {
+	if !l.Entries[1].System {
 		t.Fatal("_replaced is a system folder")
 	}
 	l, _ = List(root, "", ListOpts{Sort: "size", Desc: true})
@@ -218,5 +218,18 @@ func TestCopyFolderIntoItselfRefused(t *testing.T) {
 	mk(t, root, "A/x.jpg", 1, base)
 	if _, err := Copy(context.Background(), root, []string{"A"}, root, "A/sub", nil); err == nil {
 		t.Fatal("copy into itself must be refused")
+	}
+}
+
+func TestSystemFoldersSortLast(t *testing.T) {
+	es := []Entry{{Name: "_reports", Dir: true, System: true}, {Name: "Card 2", Dir: true}, {Name: "Card 1", Dir: true}, {Name: "a.txt"}}
+	sortEntries(es, "name", false)
+	got := es[0].Name + "," + es[1].Name + "," + es[2].Name + "," + es[3].Name
+	if got != "Card 1,Card 2,_reports,a.txt" {
+		t.Fatal(got)
+	}
+	sortEntries(es, "date", true)
+	if es[2].Name != "_reports" {
+		t.Fatal("system folder moved up when sorting by date")
 	}
 }

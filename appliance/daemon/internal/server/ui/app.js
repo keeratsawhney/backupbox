@@ -1,0 +1,645 @@
+(function () {
+'use strict';
+// ---------- helpers ----------
+const $ = (s, r = document) => r.querySelector(s);
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const k in (attrs || {})) {
+    const v = attrs[k];
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'style') e.style.cssText = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat(9)) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c)));
+  return e;
+}
+const KIOSK = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) || /[?&]kiosk=1/.test(location.search);
+let S = null;          // last status
+let CFG = {};          // settings
+let lang = 'en';
+const t = k => (I18N[lang] && I18N[lang][k]) || I18N.en[k] || k;
+
+async function api(path, body) {
+  const o = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  let r;
+  try { r = await fetch('/api/v1/' + path, o); } catch (e) { throw new Error('No connection'); }
+  let j = {};
+  try { j = await r.json(); } catch (e) {}
+  if (!r.ok || j.ok === false) throw new Error(j.error || ('Error ' + r.status));
+  return j.data;
+}
+function toast(msg, bad) {
+  const el = h('div', { class: 'toast' + (bad ? ' bad' : '') }, msg);
+  document.body.append(el);
+  setTimeout(() => el.remove(), bad ? 4500 : 2200);
+}
+const fail = e => toast(e.message || String(e), true);
+
+// ---------- formatting ----------
+function bytes(n) {
+  if (n == null) return '';
+  const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0;
+  while (n >= 1000 && i < 4) { n /= 1000; i++; }
+  return (i > 1 ? n.toFixed(n >= 100 ? 0 : 1) : Math.round(n)) + ' ' + u[i];
+}
+const mbps = v => (v / 1e6).toFixed(v >= 1e8 ? 0 : 1);
+function dur(s) { if (s == null || s < 0) return '–'; const m = Math.floor(s / 60); return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ':' + String(s % 60).padStart(2, '0'); }
+let clockBase = null;
+function clockText() {
+  if (!clockBase) return '--:--';
+  const ms = (clockBase.unix + clockBase.offset) * 1000 + (Date.now() - clockBase.at);
+  const d = new Date(ms); let hh = d.getUTCHours(); const mm = String(d.getUTCMinutes()).padStart(2, '0');
+  if (CFG.clock_24h) return String(hh).padStart(2, '0') + ':' + mm;
+  const ap = hh >= 12 ? 'PM' : 'AM'; hh = hh % 12 || 12; return hh + ':' + mm + ' ' + ap;
+}
+function fmtDate(unix) {
+  if (!unix) return '';
+  const off = clockBase ? clockBase.offset : 0;
+  const d = new Date((unix + off) * 1000);
+  const mo = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()];
+  let hh = d.getUTCHours(); const mm = String(d.getUTCMinutes()).padStart(2, '0');
+  const tm = CFG.clock_24h ? String(hh).padStart(2, '0') + ':' + mm : (hh % 12 || 12) + ':' + mm + ' ' + (hh >= 12 ? 'PM' : 'AM');
+  return mo + ' ' + d.getUTCDate() + ', ' + tm;
+}
+
+// ---------- drag scroll for mouse (touch scrolls natively) ----------
+function dragScroll(el) {
+  let down = null, moved = false;
+  el.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse' || e.button !== 0 || e.target.closest('input,select,textarea,button,.sw,input[type=range]')) return;
+    down = { y: e.clientY, top: el.scrollTop }; moved = false;
+  });
+  window.addEventListener('pointermove', e => {
+    if (!down) return;
+    const dy = e.clientY - down.y;
+    if (Math.abs(dy) > 6) { moved = true; el.classList.add('grabbing'); }
+    if (moved) el.scrollTop = down.top - dy;
+  });
+  window.addEventListener('pointerup', () => { down = null; el.classList.remove('grabbing'); });
+  el.addEventListener('click', e => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
+}
+function scroller(...kids) { const s = h('div', { class: 'scroll' }, ...kids); dragScroll(s); return s; }
+
+// ---------- overlays ----------
+const layer = $('#layer');
+function sheet(title, body, buttons, opts) {
+  opts = opts || {};
+  const scrim = h('div', { class: 'scrim' + (opts.center ? ' center' : ''), onclick: e => { if (e.target === scrim && !opts.sticky) close(); } });
+  const close = () => { scrim.remove(); if (opts.onclose) opts.onclose(); };
+  const sh = h('div', { class: 'sheet' }, title && h('h2', null, title), body, buttons && h('div', { class: 'row end' }, buttons(close)));
+  scrim.append(sh); layer.append(scrim);
+  return { close, el: sh };
+}
+function confirmDlg(title, text, okLabel, danger, onOk) {
+  sheet(title, h('div', { class: 'muted' }, text), close => [
+    h('button', { class: 'btn', onclick: close }, t('cancel')),
+    h('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), onclick: () => { close(); onOk(); } }, okLabel)], { center: true });
+}
+
+// ---------- on-screen keyboard (only on the box's own screen) ----------
+const osk = $('#osk');
+let oskTarget = null, oskShift = false, oskSym = false;
+const ROWS = ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+const SYMS = ['1234567890', '-_./:;()@&', '!?,\'"#%+=*', '[]{}<>~^$|'];
+function oskDraw() {
+  osk.replaceChildren();
+  const rows = oskSym ? SYMS : ROWS;
+  rows.forEach((r, i) => {
+    const row = h('div', { class: 'kr' });
+    if (i === 3) row.append(h('button', { class: oskShift ? 'act' : '', onmousedown: ev => ev.preventDefault(), onclick: () => { oskShift = !oskShift; oskDraw(); } }, '⇧'));
+    for (const c of r) row.append(h('button', { onmousedown: ev => ev.preventDefault(), onclick: () => oskType(oskShift && !oskSym ? c.toUpperCase() : c) }, oskShift && !oskSym ? c.toUpperCase() : c));
+    if (i === 3) row.append(h('button', { onmousedown: ev => ev.preventDefault(), onclick: () => oskKey('back') }, '⌫'));
+    osk.append(row);
+  });
+  osk.append(h('div', { class: 'kr' },
+    h('button', { onmousedown: ev => ev.preventDefault(), onclick: () => { oskSym = !oskSym; oskDraw(); } }, oskSym ? 'abc' : '123'),
+    h('button', { class: 'w', onmousedown: ev => ev.preventDefault(), onclick: () => oskType(' ') }, ' '),
+    h('button', { class: 'act', onmousedown: ev => ev.preventDefault(), onclick: () => oskKey('enter') }, '↵')));
+}
+function oskType(c) { if (!oskTarget) return; const el = oskTarget, s = el.selectionStart ?? el.value.length, e = el.selectionEnd ?? s; el.setRangeText(c, s, e, 'end'); el.dispatchEvent(new Event('input', { bubbles: true })); if (oskShift) { oskShift = false; oskDraw(); } }
+function oskKey(k) {
+  if (!oskTarget) return;
+  if (k === 'back') { const el = oskTarget, s = el.selectionStart, e = el.selectionEnd; if (s !== e) el.setRangeText('', s, e, 'end'); else if (s > 0) el.setRangeText('', s - 1, s, 'end'); el.dispatchEvent(new Event('input', { bubbles: true })); }
+  else { oskTarget.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); oskTarget.blur(); }
+}
+if (KIOSK) {
+  document.addEventListener('focusin', e => {
+    if (e.target.matches('input[type=text],input[type=password],input[type=search]')) {
+      oskTarget = e.target; oskDraw(); osk.hidden = false; document.body.classList.add('osk'); document.documentElement.style.setProperty('--osk', osk.offsetHeight + 'px');
+      setTimeout(() => e.target.scrollIntoView({ block: 'center' }), 50);
+    }
+  });
+  document.addEventListener('focusout', () => setTimeout(() => {
+    if (!document.activeElement || !document.activeElement.matches('input')) { osk.hidden = true; oskTarget = null; document.body.classList.remove('osk'); document.documentElement.style.setProperty('--osk', '0px'); }
+  }, 80));
+}
+
+// ---------- status, events ----------
+let refreshing = false, again = false, view = null, tab = 'home';
+async function refresh() {
+  if (refreshing) { again = true; return; }
+  refreshing = true;
+  try {
+    S = await api('status');
+    for (const k of ['cards', 'drives', 'tasks']) if (!Array.isArray(S[k])) S[k] = [];
+    clockBase = { unix: S.clock.unix, offset: S.clock.offset, at: Date.now() };
+    $('#clock').textContent = clockText(); drawTop(); drawPowerLayers();
+    if (view && view.status) view.status();
+  } catch (e) { drawTop(true); }
+  refreshing = false;
+  if (again) { again = false; setTimeout(refresh, 100); }
+}
+let wsTimer = null;
+function connectWS() {
+  let ws;
+  try { ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/v1/ws'); } catch (e) { return; }
+  ws.onmessage = ev => {
+    let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+    if (m.type === 'progress' && S && S.job) { S.job.progress = m.data.progress; S.job.state = m.data.state; if (view && view.status) view.status(); return; }
+    if (m.type === 'power' && m.data && m.data.state) { showBig(m.data.state === 'reboot' ? t('restarting') : t('poweringOff')); return; }
+    clearTimeout(wsTimer); wsTimer = setTimeout(refresh, 150);
+  };
+  ws.onclose = () => setTimeout(connectWS, 2000);
+}
+
+function drawTop(offline) {
+  const p = $('#pills'); p.replaceChildren();
+  if (offline) { p.append(h('span', { class: 'pill bad' }, '⚠ offline')); return; }
+  if (S.under_voltage) p.append(h('span', { class: 'pill bad' }, '⚡ ' + t('underVoltage')));
+  if (S.clock.suspect) p.append(h('span', { class: 'pill warn' }, '🕒 ?'));
+  if (S.temp != null) p.append(h('span', { class: 'pill' + (S.temp > 75 ? ' bad' : S.temp > 65 ? ' warn' : '') }, Math.round(S.temp) + '°C'));
+  const b = S.battery;
+  if (b && b.present) p.append(h('span', { class: 'pill ' + (b.level === 'critical' ? 'bad' : b.level === 'low' ? 'warn' : 'good') }, (b.state === 'charging' ? '⚡' : '🔋') + ' ' + b.percent + '%' + (b.minutes != null ? ' · ' + Math.floor(b.minutes / 60) + ':' + String(b.minutes % 60).padStart(2, '0') : '')));
+}
+setInterval(() => { $('#clock').textContent = clockText(); }, 1000);
+
+let wakeEl = null, bigEl = null, cdEl = null;
+function drawPowerLayers() {
+  const pw = S.power || {};
+  // sleeping screen: the first touch only wakes it
+  if (KIOSK && (pw.screen === 'off' || pw.sleeping)) {
+    if (!wakeEl) { wakeEl = h('div', { class: 'wake', onpointerdown: async e => { e.preventDefault(); try { await api('screen/touch', {}); } catch (x) {} wakeEl.remove(); wakeEl = null; refresh(); } }); document.body.append(wakeEl); }
+  } else if (wakeEl) { wakeEl.remove(); wakeEl = null; }
+  if (pw.countdown > 0) {
+    if (!cdEl) { cdEl = h('div', { class: 'scrim center', style: 'z-index:92' }); layer.append(cdEl); }
+    cdEl.replaceChildren(h('div', { class: 'sheet' }, h('h2', null, t('powerOffIn')), h('div', { class: 'cd num' }, pw.countdown + ' s'),
+      h('div', { class: 'row end' }, h('button', { class: 'btn primary', onclick: () => api('power', { action: 'cancel' }).then(refresh).catch(fail) }, t('cancel')))));
+  } else if (cdEl) { cdEl.remove(); cdEl = null; }
+}
+function showBig(text) { if (!bigEl) { bigEl = h('div', { class: 'bigstate' }); document.body.append(bigEl); } bigEl.textContent = text; }
+
+// ---------- tabs ----------
+const TABS = [['home', '⌂'], ['backup', '⤓'], ['log', '☰'], ['files', '▦'], ['system', '⚙']];
+function drawTabs() {
+  const n = $('#tabs'); n.replaceChildren();
+  for (const [id, ic] of TABS) n.append(h('button', { class: id === tab ? 'on' : '', 'data-tab': id, onclick: () => go(id) }, h('b', null, ic), t(id)));
+}
+const VIEWS = {};
+function go(id) {
+  tab = id; view = null; drawTabs();
+  const v = $('#view'); v.replaceChildren();
+  view = VIEWS[id](v) || {};
+  if (S && view.status) view.status();
+}
+
+// ---------- HOME ----------
+VIEWS.home = function (root) {
+  const sc = scroller(); root.append(sc);
+  let key = '';
+  function status() {
+    const sig = JSON.stringify([S.job, S.cards, S.backup_drive, S.transfer, S.last_backup, S.mirror_drive, S.tasks.length, lang]);
+    if (S.job && S.job.state && ['copying', 'verifying', 'planning', 'mirror'].includes(S.job.state)) { drawJob(); return; }
+    if (sig === key) return; key = sig; draw();
+  }
+  function drawJob() {
+    const j = S.job, p = j.progress || {};
+    let card = sc.querySelector('#jobcard');
+    if (!card) {
+      sc.replaceChildren(); key = '';
+      card = h('div', { class: 'card', id: 'jobcard' }); sc.append(card);
+    }
+    const label = j.state === 'mirror' ? t('mirrorRunning') : j.state === 'verifying' ? t('verifying') : j.state === 'planning' ? t('planning') : t('copying');
+    card.replaceChildren(
+      h('div', { class: 'row between' }, h('div', { class: 'big' }, label), h('div', { class: 'big num' }, Math.floor(p.percent || 0) + '%')),
+      h('div', { class: 'bar thick', style: 'margin:8px 0' }, h('i', { style: 'width:' + (p.percent || 0) + '%' })),
+      h('div', { class: 'row between wrap' },
+        h('div', { class: 'num' }, mbps(p.speed || 0) + ' ' + t('speed')),
+        h('div', { class: 'num muted' }, (p.done_files || 0) + ' / ' + (p.total_files || 0) + ' ' + t('files_')),
+        h('div', { class: 'num' }, p.eta >= 0 ? dur(p.eta) + ' ' + t('eta') : '')),
+      h('div', { class: 'small muted trunc', style: 'margin:6px 0' }, j.folder || ''),
+      h('div', { class: 'small muted trunc' }, p.current || ''),
+      h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn danger', onclick: () => confirmDlg(t('confirmStop'), t('confirmStopText'), t('stop'), true, () => api('backup/stop', {}).then(refresh).catch(fail)) }, t('stop'))));
+  }
+  function draw() {
+    sc.replaceChildren();
+    const j = S.job;
+    if (j && ['done', 'failed', 'stopped'].includes(j.state)) sc.append(resultCard(j));
+    // cards
+    if (!S.cards.length) {
+      if (!S.backup_drive) sc.append(h('div', { class: 'empty' }, h('b', null, '💾'), h('div', { class: 'big' }, t('noDrive')), h('div', null, t('noDriveHint'))));
+      else sc.append(h('div', { class: 'empty' }, h('b', null, '🗂'), h('div', { class: 'big' }, t('noCard')), h('div', null, t('noCardHint'))));
+    }
+    for (const c of S.cards) {
+      const pv = c.preview;
+      sc.append(h('div', { class: 'card' },
+        h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'big trunc' }, c.name), h('div', { class: 'small muted' }, bytes(c.used) + ' ' + t('used') + ' · ' + c.fstype + (c.known && c.known.known ? ' · ' + t('knownCard') : ''))),
+          h('button', { class: 'btn primary', disabled: !S.backup_drive || S.running, onclick: () => { startWizard(c.id); } }, t('backUp')),
+          h('button', { class: 'btn small', onclick: () => confirmEject(c) }, '⏏')),
+        pv && pv.state === 'ready' ? h('div', { class: 'small muted', style: 'margin-top:6px' }, pv.new + ' ' + t('willCopy') + ' (' + bytes(pv.new_bytes) + ') · ' + pv.already + ' ' + t('alreadyDone')) : null));
+    }
+    if (S.cards.length && !S.backup_drive) sc.append(h('div', { class: 'card muted' }, t('noDriveHint')));
+    // transfer mode
+    const tr = S.transfer;
+    if (tr && tr.link) {
+      sc.append(h('div', { class: 'card' }, h('h3', null, t('transfer')),
+        tr.active ? h('div', { class: 'big num' }, mbps(tr.mbps * 1e6) + ' MB/s ' + (tr.direction === 'to' ? t('toBox') : t('fromBox'))) : h('div', { class: 'muted' }, t('transferHint')),
+        h('div', { class: 'small', style: 'margin-top:6px' }, h('span', { class: 'muted' }, t('address') + ': '), h('b', null, tr.share || tr.smb_url || tr.addr)),
+        h('div', { class: 'small muted' }, tr.link_mbps + ' Mb/s')));
+    }
+    // drives
+    const ds = [S.backup_drive, S.mirror_drive].filter(Boolean);
+    if (ds.length) sc.append(h('div', { class: 'card' }, h('h3', null, t('drives')), ds.map(d => storageRow(d, d === S.backup_drive ? t('backup') : t('secondCopy')))));
+    // mirror
+    if (S.mirror_ready && S.backup_drive && !S.running) {
+      const m = S.job && S.job.mirror;
+      sc.append(h('div', { class: 'card row between' }, h('div', null, h('b', null, t('secondCopy')), m ? h('div', { class: 'small muted' }, m.state === 'ok' ? t('mirrorOk') : m.state === 'failed' ? (m.error || t('failedBackup')) : t('mirrorRunning')) : null),
+        h('button', { class: 'btn', onclick: () => api('backup/mirror', {}).then(refresh).catch(fail) }, t('startMirror'))));
+    }
+    const lb = S.last_backup;
+    sc.append(h('div', { class: 'card' }, h('h3', null, t('lastBackup')), lb ? h('div', null, h('div', { class: 'trunc' }, lb.folder), h('div', { class: 'small muted' }, fmtDate(lb.time) + ' · ' + lb.files + ' ' + t('files_') + ' · ' + (lb.complete ? t('complete') : t('incomplete')))) : h('div', { class: 'muted' }, t('never'))));
+    sc.append(h('div', { class: 'small muted', style: 'text-align:center;padding:4px' }, t('copyOnly')));
+  }
+  return { status };
+};
+function resultCard(j) {
+  const r = j.report, ok = j.state === 'done' && r && r.complete;
+  const title = j.state === 'stopped' ? t('stopped') : ok ? t('finished') : t('failedBackup');
+  return h('div', { class: 'card', style: 'border-color:' + (ok ? 'var(--good)' : 'var(--bad)') },
+    h('div', { class: 'big', style: 'color:' + (ok ? 'var(--good)' : 'var(--bad)') }, (ok ? '✓ ' : '! ') + title),
+    h('div', { class: 'trunc small muted' }, j.folder),
+    r ? h('div', { style: 'margin-top:4px' }, ok ? t('verifiedAll') : '', (r.missing && r.missing.length) ? r.missing.length + ' ' + t('missingFiles') + '. ' : '', (r.errors && r.errors.length) ? r.errors.length + ' ' + t('errorsCount') + '. ' : '',
+      h('div', { class: 'small muted' }, r.copied + ' ' + t('files_') + ' · ' + bytes(r.copied_bytes) + (r.already ? ' · ' + r.already + ' ' + t('alreadyDone') : ''))) : (j.error ? h('div', null, j.error) : null));
+}
+function storageRow(d, label) {
+  const pct = d.total ? Math.round(d.used / d.total * 100) : 0;
+  return h('div', { style: 'margin:6px 0' }, h('div', { class: 'row between small' }, h('span', { class: 'trunc' }, (label ? label + ' · ' : '') + d.name), h('span', { class: 'muted num' }, bytes(d.free) + ' ' + t('free') + ' ' + t('of') + ' ' + bytes(d.total))),
+    h('div', { class: 'bar' + (pct > 92 ? ' bad' : ''), style: 'margin-top:3px' }, h('i', { style: 'width:' + pct + '%' })));
+}
+function confirmEject(c) { confirmDlg(t('ejectCard'), c.name, t('eject'), false, () => api('drives/eject', { id: c.id }).then(() => { toast(t('ejected')); refresh(); }).catch(fail)); }
+
+// ---------- BACKUP wizard ----------
+function startWizard(cardId) { tab = 'backup'; drawTabs(); const v = $('#view'); v.replaceChildren(); view = wizard(v, cardId); }
+VIEWS.backup = function (root) {
+  const cs = (S && S.cards) || [];
+  if (S && S.running) { go('home'); return; }
+  if (cs.length === 1) return wizard(root, cs[0].id);
+  const sc = scroller(); root.append(sc);
+  if (!cs.length) sc.append(h('div', { class: 'empty' }, h('b', null, '🗂'), h('div', { class: 'big' }, t('noCard')), h('div', null, t('noCardHint'))));
+  else { sc.append(h('h2', null, t('pickCard'))); sc.append(h('div', { class: 'card list' }, cs.map(c => h('div', { class: 'item tap', onclick: () => startWizard(c.id) }, h('div', { class: 'grow' }, h('b', null, c.name), h('div', { class: 'small muted' }, bytes(c.used))), '›')))); }
+};
+function wizard(root, cardId) {
+  const card = (S.cards || []).find(c => c.id === cardId);
+  if (!card) { go('home'); return {}; }
+  const known = card.known && card.known.known ? card.known : null;
+  const v = { card_id: cardId, client: known ? known.client : '', event: '', crew: known ? known.crew : '', card: known ? known.card : '' };
+  const steps = known ? ['event'] : ['client', 'event', 'crew', 'card'];
+  let i = 0, lists = { clients: [], events: [], crews: [] };
+  const sc = scroller(); root.append(sc);
+  async function load() { try { lists = (await api('projects?client=' + encodeURIComponent(v.client || ''))).lists; } catch (e) {} }
+  async function draw() {
+    sc.replaceChildren();
+    if (i >= steps.length) return confirmStep();
+    const st = steps[i];
+    await load();
+    const items = (st === 'client' ? lists.clients : st === 'event' ? lists.events : st === 'crew' ? lists.crews : []) || [];
+    const titles = { client: t('pickClient'), event: t('pickEvent'), crew: t('pickCrew'), card: t('pickCardName') };
+    sc.replaceChildren(...[
+      h('div', { class: 'steps' }, steps.map((_, k) => h('i', { class: k <= i ? 'on' : '' }))),
+      known ? h('div', { class: 'card small' }, h('b', null, t('knownCard')), h('div', { class: 'muted' }, [known.client, known.crew, known.card].filter(Boolean).join(' · '))) : null,
+      h('div', { class: 'row between' }, h('h2', { style: 'margin:0' }, titles[st]), h('div', { class: 'muted small trunc' }, card.name))].filter(Boolean));
+    const inp = h('input', { type: 'text', placeholder: t('newName'), autocomplete: 'off', value: st === 'event' && known ? '' : v[st] || '', id: 'nm' });
+    const chips = h('div', { class: 'chips' });
+    const pick = val => { v[st] = val; i++; draw(); };
+    const useTyped = () => { const x = inp.value.trim(); if (x) pick(x); };
+    for (const x of items.slice(0, 24)) chips.append(h('button', { class: 'chip' + (v[st] === x ? ' on' : ''), onclick: () => pick(x) }, x));
+    if (st === 'card') {
+      let sug = 'Card 1';
+      if (v.client && v.event && v.crew) { try { const r = await api('projects?client=' + encodeURIComponent(v.client) + '&event=' + encodeURIComponent(v.event) + '&crew=' + encodeURIComponent(v.crew)); sug = r.next_card || sug; } catch (e) {} }
+      if (!inp.value) inp.value = sug;
+    }
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') useTyped(); });
+    sc.append(chips, h('label', { class: 'field' }, inp),
+      h('div', { class: 'row end', style: 'justify-content:space-between' },
+        h('button', { class: 'btn', onclick: () => { if (i === 0) go('home'); else { i--; draw(); } } }, t('back')),
+        h('button', { class: 'btn primary', onclick: useTyped }, t('next'))));
+  }
+  async function confirmStep() {
+    sc.replaceChildren();
+    const box = h('div', { class: 'card' });
+    const pvEl = h('div', { class: 'muted' }, t('counting'));
+    box.append(h('h3', null, t('summary')), h('div', { class: 'big trunc' }, [v.client, v.event, v.crew, v.card].filter(Boolean).join(' / ')), h('div', { class: 'small muted' }, card.name), pvEl);
+    const go_ = h('button', { class: 'btn primary', id: 'go' }, t('startBackup'));
+    go_.onclick = async () => { go_.disabled = true; try { await api('backup/start', v); await refresh(); go('home'); } catch (e) { go_.disabled = false; fail(e); } };
+    sc.append(box, h('div', { class: 'row', style: 'justify-content:space-between' }, h('button', { class: 'btn', onclick: () => { i = steps.length - 1; draw(); } }, t('back')), go_));
+    for (let n = 0; n < 60; n++) {
+      let p; try { p = await api('backup/preview?card=' + encodeURIComponent(cardId)); } catch (e) { break; }
+      if (p.state === 'ready') { pvEl.replaceChildren(h('b', { class: 'big num' }, p.new + ' '), t('willCopy') + ' (' + bytes(p.new_bytes) + ')', h('div', { class: 'muted' }, p.already + ' ' + t('alreadyDone'))); break; }
+      if (p.state === 'error') { pvEl.textContent = p.error; break; }
+      await new Promise(r => setTimeout(r, 500));
+      if (!document.body.contains(go_)) return;
+    }
+  }
+  draw();
+  return {};
+}
+
+// ---------- LOG ----------
+VIEWS.log = function (root) {
+  const sc = scroller(); root.append(sc);
+  (async () => {
+    try {
+      const hist = (await api('history')).slice().reverse();
+      const lines = await api('log');
+      sc.append(h('h3', { class: 'muted' }, t('history')));
+      if (!hist.length) sc.append(h('div', { class: 'card muted' }, t('noHistory')));
+      else sc.append(h('div', { class: 'card list' }, hist.map(x => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('div', { class: 'trunc' }, x.folder), h('div', { class: 'small muted' }, fmtDate(x.time) + ' · ' + x.new + ' / ' + x.files + ' ' + t('files_') + (x.mirror ? ' · ' + t('secondCopy') + ': ' + x.mirror : ''))),
+        h('span', { class: 'pill ' + (x.complete ? 'good' : 'bad') }, x.complete ? '✓ ' + t('complete') : '! ' + t('incomplete'))))));
+      sc.append(h('div', { class: 'row between' }, h('h3', { class: 'muted' }, t('systemLog')), h('button', { class: 'btn small', onclick: () => api('log', {}).then(() => go('log')) }, t('clear'))));
+      sc.append(h('pre', { class: 'card small', style: 'white-space:pre-wrap;word-break:break-word;margin:0' }, (lines || []).join('\n')));
+    } catch (e) { fail(e); }
+  })();
+};
+
+// ---------- FILES ----------
+const FS = { medium: null, path: '', sort: 'name', desc: false, find: '', select: false, sel: new Set() };
+VIEWS.files = function (root) {
+  const sc = scroller(); root.append(sc);
+  const media = () => [S.backup_drive, S.mirror_drive, ...(S.cards || []), ...((S.drives || []).filter(d => d !== S.backup_drive))].filter(Boolean).filter((d, i, a) => a.findIndex(x => x.id === d.id) === i && d.mounted !== false);
+  let entries = [], total = 0;
+  async function load() {
+    const ms = media();
+    if (!ms.length) { sc.replaceChildren(h('div', { class: 'empty' }, h('b', null, '🗂'), t('noDrive'))); return; }
+    if (!FS.medium || !ms.find(m => m.id === FS.medium)) { FS.medium = ms[0].id; FS.path = ''; }
+    let l;
+    try { l = await api('files?medium=' + encodeURIComponent(FS.medium) + '&path=' + encodeURIComponent(FS.path) + '&sort=' + FS.sort + '&desc=' + (FS.desc ? 1 : 0) + '&limit=400' + (FS.find ? '&find=' + encodeURIComponent(FS.find) : '')); }
+    catch (e) { fail(e); FS.path = ''; if (e.message) l = { entries: [], total: 0 }; }
+    entries = l.entries || []; total = l.total || 0; draw();
+  }
+  function crumbs() {
+    const parts = FS.path ? FS.path.split('/') : [];
+    const c = h('div', { class: 'crumbs' }, h('button', { onclick: () => { FS.path = ''; FS.sel.clear(); load(); } }, (media().find(m => m.id === FS.medium) || {}).name || '/'));
+    let acc = '';
+    parts.forEach(p => { acc = acc ? acc + '/' + p : p; const to = acc; c.append(h('span', null, '›'), h('button', { onclick: () => { FS.path = to; FS.sel.clear(); load(); } }, p)); });
+    return c;
+  }
+  function draw() {
+    const top = sc.scrollTop;
+    sc.replaceChildren();
+    const ms = media();
+    if (ms.length > 1) sc.append(h('div', { class: 'subtabs' }, ms.map(m => h('button', { class: 'chip' + (m.id === FS.medium ? ' on' : ''), onclick: () => { FS.medium = m.id; FS.path = ''; FS.sel.clear(); load(); } }, m.name))));
+    const search = h('input', { type: 'search', placeholder: t('search'), value: FS.find, style: 'max-width:140px;min-height:34px' });
+    search.addEventListener('keydown', e => { if (e.key === 'Enter') { FS.find = search.value.trim(); load(); } });
+    sc.append(h('div', { class: 'row', style: 'margin-bottom:8px' }, crumbs(), search,
+      h('button', { class: 'btn small', onclick: sortDlg }, '⇅'), h('button', { class: 'btn small' + (FS.select ? ' primary' : ''), onclick: () => { FS.select = !FS.select; FS.sel.clear(); draw(); } }, '☑'),
+      h('button', { class: 'btn small', title: t('info'), onclick: folderInfo }, 'ⓘ')));
+    if (!entries.length) sc.append(h('div', { class: 'empty' }, h('b', null, '∅'), t('noFiles')));
+    const g = h('div', { class: 'files' });
+    entries.forEach((en, idx) => g.append(tile(en, idx)));
+    sc.append(g);
+    if (total > entries.length) sc.append(h('div', { class: 'small muted', style: 'text-align:center;padding:8px' }, entries.length + ' / ' + total));
+    if (FS.select) sc.append(actionBar());
+    sc.scrollTop = top;
+  }
+  const rel = en => FS.path ? FS.path + '/' + en.name : en.name;
+  function tile(en, idx) {
+    const th = h('div', { class: 'th' }, en.dir ? '📁' : en.kind === 'video' ? '🎞' : en.kind === 'audio' ? '♪' : en.kind === 'image' || en.kind === 'raw' ? '' : '📄');
+    if (!en.dir && (en.kind === 'image' || en.kind === 'raw' || en.kind === 'video')) lazyThumb(th, rel(en));
+    const f = h('div', { class: 'f' + (FS.sel.has(en.name) ? ' sel' : ''), onclick: () => {
+      if (FS.select) { FS.sel.has(en.name) ? FS.sel.delete(en.name) : FS.sel.add(en.name); draw(); return; }
+      if (en.dir) { FS.path = rel(en); FS.find = ''; load(); } else open(idx);
+    } }, th, h('div', { class: 'nm trunc' }, en.name), en.new ? h('span', { class: 'tag' }, t('newTag')) : null, h('span', { class: 'ck' }, '✓'));
+    return f;
+  }
+  const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); e.target._go && e.target._go(); } }), { root: sc, rootMargin: '200px' }) : null;
+  function lazyThumb(el, p) {
+    el._go = async () => {
+      const url = '/api/v1/thumb?medium=' + encodeURIComponent(FS.medium) + '&path=' + encodeURIComponent(p) + '&edge=240';
+      for (let n = 0; n < 8; n++) {
+        const r = await fetch(url).catch(() => null);
+        if (r && r.ok) { el.style.backgroundImage = 'url(' + URL.createObjectURL(await r.blob()) + ')'; el.textContent = ''; return; }
+        if (!r || r.status !== 503) return;
+        await new Promise(x => setTimeout(x, 1500));
+        if (!document.body.contains(el)) return;
+      }
+    };
+    io ? io.observe(el) : el._go();
+  }
+  function sortDlg() {
+    const s = sheet(t('sort'), h('div', { class: 'chips' }, [['name', t('name')], ['date', t('date')], ['size', t('size')]].map(([k, l]) => h('button', { class: 'chip' + (FS.sort === k ? ' on' : ''), onclick: () => { if (FS.sort === k) FS.desc = !FS.desc; else { FS.sort = k; FS.desc = k !== 'name'; } s.close(); load(); } }, l + (FS.sort === k ? (FS.desc ? ' ↓' : ' ↑') : '')))), c => [h('button', { class: 'btn', onclick: c }, t('close'))]);
+  }
+  async function folderInfo() {
+    const body = h('div', { class: 'big num' }, '…');
+    const s = sheet(t('info'), body, c => [h('button', { class: 'btn', onclick: c }, t('close'))]);
+    try {
+      let tk = await api('files/size?medium=' + encodeURIComponent(FS.medium) + '&path=' + encodeURIComponent(FS.path));
+      for (let n = 0; n < 80 && tk.state === 'running'; n++) { await new Promise(r => setTimeout(r, 500)); tk = await api('files/size?task=' + tk.id); }
+      const r = tk.result;
+      if (r) body.replaceChildren(h('div', { class: 'big num' }, bytes(r.bytes)), h('div', { class: 'muted' }, r.files + ' ' + t('filesCount') + ' · ' + r.folders + ' folders' + (r.partial ? ' +' : '')), h('div', { class: 'muted' }, bytes(r.free) + ' ' + t('free')));
+      else body.textContent = tk.error || '';
+    } catch (e) { body.textContent = e.message; }
+  }
+  function actionBar() {
+    const n = FS.sel.size;
+    const run = async (op, extra) => { try { const tk = await api('files/op', Object.assign({ op, medium: FS.medium, paths: [...FS.sel].map(x => FS.path ? FS.path + '/' + x : x) }, extra)); toast('…'); FS.sel.clear(); await waitTask(tk); await load(); } catch (e) { fail(e); } };
+    return h('div', { class: 'actionbar' },
+      h('button', { class: 'btn small', onclick: nameDlg.bind(null, t('newFolder'), '', v => api('files/op', { op: 'mkdir', medium: FS.medium, path: FS.path, name: v }).then(load).catch(fail)) }, '＋ ' + t('newFolder')),
+      h('button', { class: 'btn small', disabled: n !== 1, onclick: () => { const nm = [...FS.sel][0]; nameDlg(t('rename'), nm, v => api('files/op', { op: 'rename', medium: FS.medium, path: FS.path ? FS.path + '/' + nm : nm, name: v }).then(() => { FS.sel.clear(); load(); }).catch(fail)); } }, t('rename')),
+      h('button', { class: 'btn small', disabled: !n, onclick: () => pickFolder(async (m, p) => run('copy', { dest_medium: m, dest_path: p })) }, t('copyTo')),
+      h('button', { class: 'btn small danger', disabled: !n, onclick: () => confirmDlg(t('deleteQ'), t('deleteText') + ' (' + n + ')', t('delete_'), true, () => run('delete', {})) }, t('delete_')));
+  }
+  function nameDlg(title, val, cb) {
+    const inp = h('input', { type: 'text', value: val, autocomplete: 'off' });
+    const s = sheet(title, h('label', { class: 'field' }, inp), c => [h('button', { class: 'btn', onclick: c }, t('cancel')), h('button', { class: 'btn primary', onclick: () => { const x = inp.value.trim(); if (x) { c(); cb(x); } } }, t('ok'))], { center: true });
+    setTimeout(() => inp.focus(), 50);
+  }
+  function pickFolder(cb) {
+    let m = FS.medium, p = '';
+    const body = h('div'), s = sheet(t('chooseFolder'), body, c => [h('button', { class: 'btn', onclick: c }, t('cancel')), h('button', { class: 'btn primary', onclick: () => { c(); cb(m, p); } }, t('copyHere'))]);
+    async function ld() {
+      let l; try { l = await api('files?medium=' + encodeURIComponent(m) + '&path=' + encodeURIComponent(p) + '&limit=300'); } catch (e) { fail(e); return; }
+      body.replaceChildren(h('div', { class: 'subtabs' }, media().map(x => h('button', { class: 'chip' + (x.id === m ? ' on' : ''), onclick: () => { m = x.id; p = ''; ld(); } }, x.name))),
+        h('div', { class: 'small muted' }, '/' + p),
+        h('div', { class: 'list' }, p ? h('div', { class: 'item tap', onclick: () => { p = p.split('/').slice(0, -1).join('/'); ld(); } }, '↩ ..') : null,
+          (l.entries || []).filter(x => x.dir).map(x => h('div', { class: 'item tap', onclick: () => { p = p ? p + '/' + x.name : x.name; ld(); } }, '📁 ' + x.name))));
+    }
+    ld();
+  }
+  // viewer with swipe
+  function open(idx) {
+    const list = entries.map((e, i) => [e, i]).filter(([e]) => !e.dir && ['image', 'raw', 'video', 'audio'].includes(e.kind));
+    let pos = list.findIndex(([, i]) => i === idx);
+    if (pos < 0) { const en = entries[idx]; window.open('/api/v1/file?medium=' + encodeURIComponent(FS.medium) + '&path=' + encodeURIComponent(rel(en)) + '&dl=1'); return; }
+    const stage = h('div', { class: 'stage' });
+    const title = h('div', { class: 'grow trunc' });
+    const dl = h('a', { class: 'btn small', style: 'text-decoration:none' }, '⬇');
+    const ov = h('div', { class: 'full' }, h('div', { class: 'bar2' }, h('button', { class: 'btn small', onclick: () => ov.remove() }, '✕'), title, dl), stage);
+    const prev = h('button', { class: 'nav', style: 'left:0', onclick: () => step(-1) }, '‹'), next = h('button', { class: 'nav', style: 'right:0', onclick: () => step(1) }, '›');
+    function step(d) { const np = pos + d; if (np >= 0 && np < list.length) { pos = np; show(); } }
+    async function show() {
+      const en = list[pos][0], p = rel(en), q = 'medium=' + encodeURIComponent(FS.medium) + '&path=' + encodeURIComponent(p);
+      title.textContent = en.name + ' · ' + bytes(en.size); dl.href = '/api/v1/file?' + q + '&dl=1'; dl.setAttribute('download', en.name);
+      stage.replaceChildren(prev, next);
+      prev.hidden = pos === 0; next.hidden = pos === list.length - 1;
+      if (en.kind === 'video') stage.prepend(h('video', { src: '/api/v1/file?' + q, controls: true, autoplay: true }));
+      else if (en.kind === 'audio') stage.prepend(h('audio', { src: '/api/v1/file?' + q, controls: true, autoplay: true }));
+      else {
+        const msg = h('div', { class: 'muted' }, '…'); stage.prepend(msg);
+        const my = pos;
+        for (let n = 0; n < 20 && my === pos; n++) {
+          const r = await fetch('/api/v1/thumb?' + q + '&edge=1600').catch(() => null);
+          if (r && r.ok) { msg.replaceWith(h('img', { src: URL.createObjectURL(await r.blob()) })); return; }
+          if (!r || r.status !== 503) { msg.textContent = '–'; return; }
+          await new Promise(x => setTimeout(x, 1500));
+        }
+      }
+    }
+    let sx = null;
+    stage.addEventListener('pointerdown', e => { sx = e.clientX; });
+    stage.addEventListener('pointerup', e => { if (sx != null && Math.abs(e.clientX - sx) > 60) step(e.clientX < sx ? 1 : -1); sx = null; });
+    document.body.append(ov); show();
+  }
+  async function waitTask(tk) { for (let n = 0; n < 7200 && tk && tk.state === 'running'; n++) { await new Promise(r => setTimeout(r, 600)); try { tk = await api('tasks?id=' + tk.id); } catch (e) { return; } } if (tk && tk.state === 'failed') throw new Error(tk.error); }
+  load();
+  return { status: () => {} };
+};
+
+// ---------- SYSTEM ----------
+const SYS = { part: 'status' };
+VIEWS.system = function (root) {
+  const sc = scroller(); root.append(sc);
+  function draw() {
+    sc.replaceChildren(h('div', { class: 'subtabs' }, [['status', 'status'], ['drives', 'drives'], ['settings', 'settings'], ['power', 'power']].map(([k, l]) => h('button', { class: 'chip' + (SYS.part === k ? ' on' : ''), 'data-part': k, onclick: () => { SYS.part = k; draw(); } }, t(l)))));
+    const body = h('div'); sc.append(body);
+    PARTS[SYS.part](body);
+  }
+  draw();
+  return { status: () => { if (SYS.part === 'status' || SYS.part === 'drives') { const b = sc.lastChild; if (b && b.tagName === 'DIV' && !b.classList.contains('subtabs')) { const top = sc.scrollTop; b.replaceChildren(); PARTS[SYS.part](b); sc.scrollTop = top; } } } };
+};
+const kv = (k, v) => h('div', { class: 'row between', style: 'padding:4px 0' }, h('span', { class: 'muted' }, k), h('span', { class: 'num' }, v));
+const PARTS = {
+  status(b) {
+    const bt = S.battery;
+    b.append(h('div', { class: 'card' }, kv(t('version'), S.version), kv(t('host'), S.hostname), kv(t('uptime'), dur(S.uptime)), kv(t('temp'), S.temp != null ? Math.round(S.temp) + ' °C' : '–'),
+      bt && bt.present ? kv(t('battery'), bt.percent + '% · ' + bt.volts.toFixed(2) + ' V · ' + bt.watts.toFixed(1) + ' W' + (bt.state === 'charging' ? ' · ' + t('charging') : '')) : null,
+      S.clock.suspect ? h('div', { class: 'small', style: 'color:var(--warn)' }, t('dateTimeSuspect')) : null));
+  },
+  drives(b) {
+    const all = [...(S.backup_drive ? [S.backup_drive] : []), ...(S.mirror_drive ? [S.mirror_drive] : []), ...S.drives.filter(d => d !== S.backup_drive && d !== S.mirror_drive), ...S.cards];
+    const seen = new Set();
+    for (const d of all) { if (seen.has(d.id)) continue; seen.add(d.id);
+      b.append(h('div', { class: 'card' }, storageRow(d, d.kind), h('div', { class: 'row between' }, h('span', { class: 'small muted' }, d.fstype + (d.read_only ? ' · ro' : '')), h('button', { class: 'btn small', onclick: () => confirmDlg(t('eject'), d.name, t('eject'), false, () => api('drives/eject', { id: d.id }).then(() => { toast(t('ejected')); refresh(); }).catch(fail)) }, '⏏ ' + t('eject'))))); }
+    if (!seen.size) b.append(h('div', { class: 'empty' }, t('noDrive')));
+  },
+  async settings(b) {
+    try { CFG = await api('settings'); } catch (e) { return fail(e); }
+    const set = async (k, v) => { try { CFG = await api('settings', { [k]: v }); if (k === 'language') { lang = v; drawTabs(); go('system'); } else if (k === 'clock_24h') $('#clock').textContent = clockText(); } catch (e) { fail(e); } };
+    const sel = (key, opts, num) => { const s = h('select', { onchange: () => set(key, num ? +s.value : s.value) }, opts.map(([v, l]) => h('option', { value: v, selected: String(CFG[key]) === String(v) }, l))); return s; };
+    const sw = key => { const e = h('div', { class: 'sw' + (CFG[key] ? ' on' : ''), role: 'switch', onclick: () => set(key, !CFG[key]).then(() => e.classList.toggle('on', !!CFG[key])) }); return e; };
+    const row = (label, ctl) => h('div', { class: 'row between', style: 'padding:6px 0;gap:12px' }, h('span', null, label), h('div', { style: 'min-width:150px;display:flex;justify-content:flex-end' }, ctl));
+    const mins = [[0, t('never_')], [1, '1 ' + t('min')], [2, '2 ' + t('min')], [5, '5 ' + t('min')], [10, '10 ' + t('min')]];
+    const act = [['stay', t('stay')], ['sleep', t('sleep')], ['off', t('off')]];
+    const br = h('input', { type: 'range', min: 5, max: 100, step: 5, value: CFG.brightness });
+    br.addEventListener('change', () => set('brightness', +br.value));
+    b.append(h('div', { class: 'card' }, h('h3', null, t('settings')),
+      h('div', { style: 'padding:6px 0' }, h('div', null, t('brightness')), br),
+      row(t('screenOff'), sel('screen_off_min', mins, true)), row(t('lightSleep'), sw('light_sleep')),
+      row(t('afterBackup'), sel('after_backup', act)), row(t('afterTransfer'), sel('after_transfer', act)),
+      row(t('idleOff'), sel('idle_off_min', [[0, t('never_')], [30, '30 ' + t('min')], [60, '60 ' + t('min')], [120, '120 ' + t('min')]], true))));
+    const zones = ['UTC', 'Europe/London', 'Europe/Berlin', 'Europe/Paris', 'Europe/Madrid', 'Europe/Athens', 'Asia/Kolkata', 'Asia/Dubai', 'Asia/Tokyo', 'Australia/Sydney', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles'];
+    if (CFG.timezone && !zones.includes(CFG.timezone)) zones.unshift(CFG.timezone);
+    b.append(h('div', { class: 'card' }, h('h3', null, t('language') + ' · ' + t('timezone')),
+      row(t('language'), sel('language', [['en', 'English'], ['de', 'Deutsch'], ['es', 'Español'], ['fr', 'Français']])),
+      row(t('timezone'), sel('timezone', zones.map(z => [z, z]))), row(t('clock24'), sw('clock_24h')),
+      h('div', { class: 'row end' }, h('button', { class: 'btn small', onclick: clockDlg }, t('setClock')))));
+    const dr = [['', t('auto')], ...[...S.drives].filter(d => d.kind !== 'card').map(d => [d.id, d.name])];
+    b.append(h('div', { class: 'card' }, h('h3', null, t('backup')),
+      row(t('backupDrive'), sel('backup_drive', dr)), row(t('mirrorDrive'), sel('mirror_drive', [['', t('none')], ...dr.slice(1)])),
+      row(t('mirrorAuto'), sw('mirror_auto')), row(t('deepVerify'), sw('deep_verify'))));
+    const wf = h('div'); b.append(wf); wifiCard(wf, set, row, sw);
+    const up = h('div'); b.append(up); updateCard(up);
+    if (KIOSK) b.append(h('div', { class: 'card' }, h('h3', null, t('access')), h('button', { class: 'btn', id: 'showpw', onclick: credDlg }, t('showPw'))));
+  },
+  power(b) {
+    b.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'gap:10px' },
+      h('button', { class: 'btn danger grow', id: 'poweroff', onclick: () => confirmDlg(t('powerOffQ'), '', t('powerOff'), true, () => api('power', { action: 'off' }).then(() => { }).catch(fail)) }, '⏻ ' + t('powerOff')),
+      h('button', { class: 'btn grow', onclick: () => confirmDlg(t('restartQ'), '', t('restart'), false, () => api('power', { action: 'reboot' }).then(() => showBig(t('restarting'))).catch(fail)) }, '↻ ' + t('restart')))));
+  }
+};
+function clockDlg() {
+  const d = new Date(); const pad = n => String(n).padStart(2, '0');
+  const inp = h('input', { type: 'text', value: d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) });
+  sheet(t('setClock'), h('label', { class: 'field' }, h('span', null, 'YYYY-MM-DD HH:MM'), inp), c => [h('button', { class: 'btn', onclick: c }, t('cancel')), h('button', { class: 'btn primary', onclick: async () => {
+    const m = inp.value.match(/^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)$/); if (!m) return toast('Format', true);
+    const off = S.clock.offset; const u = Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5]) / 1000 - off;
+    try { await api('clock', { unix: u }); c(); refresh(); } catch (e) { fail(e); } } }, t('ok'))], { center: true });
+}
+async function credDlg() {
+  try {
+    const c = await api('credentials');
+    sheet(t('loginTitle'), h('div', null,
+      h('div', { class: 'muted small' }, t('password')), h('div', { class: 'pw' }, c.password),
+      h('div', { class: 'muted small', style: 'margin-top:8px' }, t('transfer') + ' · ' + t('user')), h('div', { class: 'pw' }, c.smb_user),
+      h('div', { class: 'muted small', style: 'margin-top:8px' }, t('transfer') + ' · ' + t('password')), h('div', { class: 'pw' }, c.smb_password),
+      c.hotspot_ssid ? h('div', { class: 'muted small', style: 'margin-top:8px' }, 'Wi-Fi: ' + c.hotspot_ssid + ' / ' + c.hotspot_psk) : null), c2 => [h('button', { class: 'btn', onclick: c2 }, t('close'))]);
+  } catch (e) { fail(e); }
+}
+async function wifiCard(box, set, row, sw) {
+  box.append(h('div', { class: 'card' }, h('h3', null, t('wifi')), h('div', { class: 'muted' }, '…')));
+  let w; try { w = await api('wifi'); } catch (e) { box.replaceChildren(); return; }
+  const card = h('div', { class: 'card' }, h('h3', null, t('wifi')));
+  if (!w.available) { card.append(h('div', { class: 'muted' }, t('noWifi'))); box.replaceChildren(card); return; }
+  if (w.hotspot) card.append(h('div', { class: 'pill good' }, t('hotspotOn')));
+  if (w.connected) card.append(h('div', { style: 'margin:6px 0' }, h('b', null, w.connected), h('span', { class: 'muted' }, ' · ' + (w.ip || ''))));
+  card.append(row(t('hotspot'), sw('hotspot_fallback')));
+  card.append(h('div', { class: 'list' }, (w.networks || []).map(n => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('div', { class: 'trunc' }, n.ssid), h('div', { class: 'small muted' }, (n.connected ? t('connected') : n.saved ? t('saved') : '') + (n.signal ? ' ' + n.signal + ' dBm' : '') + (n.secure ? ' 🔒' : ''))),
+    n.connected ? null : h('button', { class: 'btn small', onclick: () => joinDlg(n) }, t('connect')),
+    n.saved ? h('button', { class: 'btn small', onclick: () => { const s = (w.saved || []).find(x => x.ssid === n.ssid); if (s) api('wifi/forget', { id: s.id }).then(() => go('system')).catch(fail); } }, t('forget')) : null))));
+  card.append(h('div', { class: 'row end' }, h('button', { class: 'btn small', onclick: async () => { box.replaceChildren(); box.append(h('div', { class: 'card muted' }, '…')); const r = await api('wifi?scan=1').catch(() => null); box.replaceChildren(); wifiCard(box, set, row, sw); } }, t('scan'))));
+  box.replaceChildren(card);
+}
+function joinDlg(n) {
+  const inp = h('input', { type: 'password', placeholder: t('wifiPw'), autocomplete: 'off' });
+  const s = sheet(n.ssid, n.secure && !n.saved ? h('label', { class: 'field' }, inp) : null, c => [h('button', { class: 'btn', onclick: c }, t('cancel')), h('button', { class: 'btn primary', onclick: async () => { try { await api('wifi/connect', { ssid: n.ssid, psk: inp.value }); c(); toast(t('connected')); } catch (e) { fail(e); } } }, t('connect'))], { center: true });
+}
+async function updateCard(box) {
+  const card = h('div', { class: 'card' }, h('h3', null, t('update')), h('div', { class: 'row between' }, h('span', null, t('installed')), h('b', null, S.version)));
+  const out = h('div'); card.append(out, h('div', { class: 'row end', style: 'margin-top:8px' }, h('button', { class: 'btn small', id: 'chk', onclick: check }, t('checkUpdate'))));
+  box.append(card);
+  async function check() {
+    out.replaceChildren(h('div', { class: 'muted' }, '…'));
+    try {
+      const u = await api('update');
+      out.replaceChildren(h('div', null,
+        u.error ? h('div', { class: 'small muted' }, u.error) : u.available ? h('div', { class: 'row between' }, h('b', { style: 'color:var(--accent)' }, t('updAvail') + ': ' + u.latest), h('button', { class: 'btn small primary', onclick: () => confirmDlg(t('install'), u.latest, t('install'), false, () => api('update/install', {}).then(() => toast('…')).catch(fail)) }, t('install'))) : h('div', { class: 'muted' }, t('upToDate')),
+        h('h3', { style: 'margin-top:10px' }, t('whatsNew')),
+        (u.whats_new || []).map(e => h('div', { style: 'margin-bottom:8px' }, h('b', null, e.version + ' · ' + e.title), h('div', { class: 'small muted', style: 'white-space:pre-wrap' }, e.text)))));
+    } catch (e) { out.replaceChildren(h('div', { class: 'small muted' }, e.message)); }
+  }
+}
+
+// ---------- start ----------
+async function boot() {
+  try { CFG = await api('settings'); lang = CFG.language || 'en'; document.documentElement.lang = lang; } catch (e) {}
+  drawTabs();
+  await refresh();
+  go('home');
+  connectWS();
+  setInterval(refresh, 3000);
+  // tell the daemon about touches on the box's own screen (idle timers)
+  if (KIOSK) { let last = 0; document.addEventListener('pointerdown', () => { const n = Date.now(); if (n - last > 4000) { last = n; fetch('/api/v1/screen/touch', { method: 'POST', body: '{}' }).catch(() => { }); } }, true); }
+  window.__bbx = { go, get S() { return S; } };
+}
+boot();
+})();

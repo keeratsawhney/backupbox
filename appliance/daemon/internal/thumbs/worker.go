@@ -40,7 +40,9 @@ func WorkerMain(args []string) int {
 
 func limitSelf() {
 	if v, _ := strconv.ParseInt(os.Getenv("BBX_MEM"), 10, 64); v > 0 {
-		syscall.Setrlimit(syscall.RLIMIT_AS, &syscall.Rlimit{Cur: uint64(v), Max: uint64(v)})
+		// RLIMIT_DATA, not RLIMIT_AS: the Go runtime reserves a lot of address space it never touches, which an
+		// address-space limit counts; the data limit counts what is really allocated (and is inherited by heif-dec / ffmpeg).
+		syscall.Setrlimit(syscall.RLIMIT_DATA, &syscall.Rlimit{Cur: uint64(v), Max: uint64(v)})
 	}
 	if v, _ := strconv.ParseInt(os.Getenv("BBX_CPU"), 10, 64); v > 0 {
 		syscall.Setrlimit(syscall.RLIMIT_CPU, &syscall.Rlimit{Cur: uint64(v), Max: uint64(v) + 2})
