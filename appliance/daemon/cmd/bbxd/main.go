@@ -62,6 +62,9 @@ func main() {
 			a.Wifi = &wifi.WPA{Run: wpaCli(a.Cfg.WifiIface), Cache: filepath.Join(*data, "wifi-seen.json")}
 		}
 	}
+	if *dev == "" && *real {
+		a.Xfer = &app.ExecXfer{Iface: a.Cfg.EthIface, MediaBase: *media, DataDir: *data, Dir: "/run/bbx"}
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	go a.Run(ctx)

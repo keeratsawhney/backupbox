@@ -82,6 +82,9 @@ type App struct {
 	hotspot     bool
 	lastStation time.Time
 	transferNow transfer.Info
+	Xfer        XferHelper // file transfer mode (nil in development)
+	xferUp      bool
+	xferAddr    string
 	// test hooks
 	Now func() time.Time
 }
@@ -145,7 +148,7 @@ func New(cfg Config) (*App, error) {
 		mnt = media.SysMounter{}
 	}
 	a.Media = media.NewManager(prov, mnt, cfg.MediaBase)
-	a.Media.Backup = a.Settings.Get().BackupDrive
+	a.Media.SetBackup(a.Settings.Get().BackupDrive)
 	a.Media.Subscribe(a.onMedia)
 	a.Updater = &update.Updater{ManifestURL: cfg.ManifestURL, Installed: cfg.Version, Installer: update.RAUC{}}
 	return a, nil
@@ -154,7 +157,7 @@ func New(cfg Config) (*App, error) {
 func (a *App) applyPowerConfig(s settings.Settings) {
 	a.Power.SetConfig(power.Config{ScreenOffMin: s.ScreenOffMin, LightSleep: s.LightSleep, AfterBackup: s.AfterBackup, AfterTransfer: s.AfterTransfer, IdleOffMin: s.IdleOffMin})
 	if a.Media != nil {
-		a.Media.Backup = s.BackupDrive
+		a.Media.SetBackup(s.BackupDrive)
 	}
 }
 
@@ -225,6 +228,7 @@ func (a *App) tick(now time.Time, n int) {
 	a.mu.Lock()
 	a.transferNow = info
 	a.mu.Unlock()
+	a.xferTick(info.Link)
 	if a.Meter.TakeFinished() {
 		a.Log.Printf("network transfer finished")
 	}

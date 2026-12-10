@@ -172,11 +172,15 @@ func Link(sysNet, iface string) (up bool, mbps int) {
 // Settings carried over from the old box: SMB2+ only, sendfile and async I/O for gigabit,
 // no extended attributes and DOS attributes (exFAT drives have none: Finder copies failed with
 // error 100060 otherwise), multichannel off, no guest access (Windows 10/11 refuse it anyway).
-func SambaConf(user, shareRoot, host string) string {
+func SambaConf(user, shareRoot, host, iface string) string {
 	var sb strings.Builder
 	w := func(s string, a ...any) { fmt.Fprintf(&sb, s+"\n", a...) }
 	w("[global]")
 	w("   workgroup = WORKGROUP")
+	if iface != "" { // the share is for the cable only: not on Wi-Fi, not on the box's own hotspot
+		w("   interfaces = lo %s", iface)
+		w("   bind interfaces only = yes")
+	}
 	w("   netbios name = %s", strings.ToUpper(strings.ReplaceAll(host, "-", "")))
 	w("   server string = Backup Box")
 	w("   server min protocol = SMB2_10")

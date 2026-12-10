@@ -117,7 +117,7 @@ func (a *App) Status() StatusDoc {
 	ti := a.transferNow
 	b := a.batStatus
 	a.mu.Unlock()
-	ti.SetShare(a.Identity.Hostname+".local", firstAddr(), a.Identity.SMBUser)
+	ti.SetShare(a.Identity.Hostname+".local", a.cableAddr(), a.Identity.SMBUser)
 	if ti.Link {
 		doc.Transfer = &ti
 	}
@@ -284,3 +284,13 @@ func RelPath(root, abs string) string {
 }
 
 func firstAddr() string { return localAddr() }
+
+// cableAddr is the address on the Ethernet cable once transfer mode is up, else any address of the box.
+func (a *App) cableAddr() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.xferAddr != "" {
+		return a.xferAddr
+	}
+	return firstAddr()
+}

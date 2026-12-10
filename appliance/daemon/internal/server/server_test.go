@@ -3,6 +3,7 @@ package server
 import (
 	"bufio"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -260,14 +261,19 @@ func TestWebSocketHandshakeAndEvents(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	f.a.Hub.Publish("progress", map[string]any{"x": 1})
 	conn.SetReadDeadline(time.Now().Add(2 * time.Second))
-	hdr := make([]byte, 2)
-	if _, err := r.Read(hdr); err != nil || hdr[0] != 0x81 {
-		t.Fatalf("frame header %v %v", hdr, err)
-	}
-	payload := make([]byte, hdr[1])
-	n, _ := r.Read(payload)
-	if !strings.Contains(string(payload[:n]), `"type":"progress"`) {
-		t.Fatalf("%s", payload[:n])
+	conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	for { // other events (a media preview) may come first
+		hdr := make([]byte, 2)
+		if _, err := io.ReadFull(r, hdr); err != nil || hdr[0] != 0x81 {
+			t.Fatalf("frame header %v %v", hdr, err)
+		}
+		payload := make([]byte, hdr[1])
+		if _, err := io.ReadFull(r, payload); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(payload), `"type":"progress"`) {
+			return
+		}
 	}
 }
 

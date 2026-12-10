@@ -177,6 +177,13 @@ func (m *Manager) Get(id string) (Device, bool) {
 	return d, ok
 }
 
+// SetBackup chooses the backup drive by ID ("" = the first one of kind backup).
+func (m *Manager) SetBackup(id string) {
+	m.mu.Lock()
+	m.Backup = id
+	m.mu.Unlock()
+}
+
 // BackupDrive returns the chosen backup drive (or the first one of kind backup).
 func (m *Manager) BackupDrive() (Device, bool) {
 	m.mu.Lock()

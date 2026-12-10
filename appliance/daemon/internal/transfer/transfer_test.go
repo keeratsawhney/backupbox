@@ -108,8 +108,8 @@ func TestLink(t *testing.T) {
 }
 
 func TestSambaConfHasNoPasswordNoGuestAndOldTuning(t *testing.T) {
-	c := SambaConf("bbx", "/run/media", "bbx-ab12")
-	for _, must := range []string{"server min protocol = SMB2_10", "use sendfile = yes", "aio read size = 1", "ea support = no", "store dos attributes = no", "server multi channel support = no", "map to guest = Never", "valid users = bbx", "path = /run/media"} {
+	c := SambaConf("bbx", "/run/media", "bbx-ab12", "eth0")
+	for _, must := range []string{"server min protocol = SMB2_10", "use sendfile = yes", "aio read size = 1", "ea support = no", "store dos attributes = no", "server multi channel support = no", "map to guest = Never", "valid users = bbx", "path = /run/media", "interfaces = lo eth0", "bind interfaces only = yes"} {
 		if !strings.Contains(c, must) {
 			t.Errorf("missing %q", must)
 		}

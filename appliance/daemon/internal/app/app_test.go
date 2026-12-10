@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"bbxd/internal/power"
 	"bbxd/internal/settings"
 )
 
@@ -163,7 +164,14 @@ func TestSecondCopyAfterBackupAndPowerWaitsForIt(t *testing.T) {
 		t.Fatalf("%+v", lb)
 	}
 	// complete + mirror ok + "off": a 30 s countdown is running
-	if st := a.Power.State(a.Now()); st.Countdown == 0 || st.Reason != "backup" {
+	var st power.State
+	for i := 0; i < 100; i++ { // the countdown starts a moment after the job state flips to done
+		if st = a.Power.State(a.Now()); st.Countdown > 0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if st.Countdown == 0 || st.Reason != "backup" {
 		t.Fatalf("expected the power-off countdown: %+v", st)
 	}
 	a.Power.CancelCountdown()
@@ -240,5 +248,33 @@ func TestFileOpsAreTasksAndRefusedDuringBackup(t *testing.T) {
 	}
 	if _, err := a.DoFileOp(FileOp{Op: "mkdir", Medium: bk.ID, Path: "", Name: "../x"}); err == nil {
 		t.Fatal("bad name")
+	}
+}
+
+type fakeXfer struct{ ups, downs int }
+
+func (f *fakeXfer) Up(user, pw, host string) (string, error) { f.ups++; return "192.168.7.1", nil }
+func (f *fakeXfer) Down()                                    { f.downs++ }
+
+func TestTransferModeFollowsTheCable(t *testing.T) {
+	a := newEnv(t).a
+	f := &fakeXfer{}
+	a.Xfer = f
+	a.xferTick(false)
+	a.xferTick(true)
+	a.xferTick(true) // still plugged in: not started twice
+	if f.ups != 1 || f.downs != 0 {
+		t.Fatalf("%+v", f)
+	}
+	a.mu.Lock()
+	a.transferNow.Link = true
+	a.mu.Unlock()
+	if got := a.Status().Transfer.Share; got != `\\192.168.7.1\media` {
+		t.Fatalf("share shown on the screen: %q", got)
+	}
+	a.xferTick(false)
+	a.xferTick(false)
+	if f.downs != 1 {
+		t.Fatalf("%+v", f)
 	}
 }

@@ -266,6 +266,11 @@ func (a *App) StartBackup(req StartRequest) (*Job, error) {
 }
 
 func (a *App) setProgress(job *Job, state string, p backup.Progress) {
+	if state == "done" {
+		// the engine is done, the job is not: the card, history and last backup are written next, and
+		// a second copy may follow. The job turns "done" only when all of that is finished.
+		state = "verifying"
+	}
 	job.mu.Lock()
 	job.State = state
 	job.Progress = p
@@ -323,14 +328,23 @@ func (a *App) runBackup(ctx context.Context, job *Job, card, drv media.Device, i
 	lb := &LastBackup{Folder: folder, Time: a.Now().Unix(), Complete: rep.Complete, Files: rep.SourceFiles, Bytes: rep.SourceBytes, New: rep.Copied, Already: rep.Already,
 		Missing: len(rep.Missing), Client: req.Client, Event: req.Event, Crew: req.Crew, Card: req.Card, Report: rep.ReportFile}
 	a.setLastBackup(lb)
+	mirrorNext := set.MirrorAuto && rep.Complete
 	job.mu.Lock()
-	job.Report, job.State = rep, "done"
+	job.Report = rep
+	if mirrorNext {
+		job.State = "mirror" // the box is still busy: it must not sleep or power off before the second copy is done
+	} else {
+		job.State = "done"
+	}
 	job.mu.Unlock()
 	a.Log.Printf("backup finished: %d copied, %d already there, %d missing", rep.Copied, rep.Already, len(rep.Missing))
 
 	mirrorOK := true
-	if set.MirrorAuto && rep.Complete {
+	if mirrorNext {
 		mirrorOK = a.runMirror(ctx, job, drv, folder, lb)
+		job.mu.Lock()
+		job.State = "done"
+		job.mu.Unlock()
 	}
 	a.Hub.Publish("job", job.Snapshot())
 	// "after backup" waits for the second copy and acts only on a complete, verified result
