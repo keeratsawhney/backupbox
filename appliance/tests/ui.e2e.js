@@ -62,6 +62,11 @@ const SP = process.env.BBX_OUT || '.';
     // system
     await p.click('#tabs [data-tab=system]'); await p.waitForTimeout(400); await shot('12-system');
     await p.click('[data-part=settings]'); await p.waitForTimeout(1200); await shot('13-settings');
+    if (name === 'kiosk') { // drag scroll with the mouse (touch scrolls natively)
+      const sc = p.locator('.scroll'); const bb = await sc.boundingBox();
+      await p.mouse.move(bb.x + 120, bb.y + 220); await p.mouse.down(); await p.mouse.move(bb.x + 120, bb.y + 60, { steps: 8 }); await p.mouse.up();
+      if ((await sc.evaluate(e => e.scrollTop)) <= 0) errs.push(name + ': drag scroll did not scroll');
+    }
     await p.click('[data-part=drives]'); await p.waitForTimeout(300); await shot('14-drives');
     await p.click('[data-part=power]'); await shot('15-power');
     await p.click('#poweroff'); await shot('16-poweroff-confirm'); await p.click('.sheet >> text=Cancel');

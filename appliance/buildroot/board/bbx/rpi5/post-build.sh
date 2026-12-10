@@ -6,7 +6,7 @@ B="${2:-$(dirname "$0")}"
 
 # Nothing but the daemon starts services. Samba, dnsmasq and hostapd are started by bbxd only when
 # they are needed (file transfer mode, hotspot): never at boot, never reachable by default.
-for s in S91smb S80dnsmasq S50hostapd S49ntp S50avahi-daemon; do rm -f "$T/etc/init.d/$s"; done
+for s in S91smb S80dnsmasq S50avahi-daemon; do rm -f "$T/etc/init.d/$s"; done
 
 # No login at all: the serial console and tty1 have no getty, root has a locked password, and there is
 # no SSH server in the image.

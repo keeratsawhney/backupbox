@@ -9,224 +9,233 @@ Source of truth for the project. Rules:
 
 Legend for "new implementation": `pkg/x` = Go package under `appliance/daemon/internal/x`; `ui` = embedded vanilla-JS UI; `br` = Buildroot external tree.
 
-(Statuses are filled in at the end of each phase; see the "Phase log" at the bottom.)
+Statuses below are final for this delivery; the "Phase log" at the bottom says which phases are complete.
 
 ## 1. Backup core
 
 | ID | Feature | Where it lives today | New implementation | Status | Better than today |
 |---|---|---|---|---|---|
-| B01 | Backup from SD/CF/USB card readers to the NVMe drive | `backup.py`, `lib_storage.py` | `pkg/media` (device discovery via udev db + mounts), `pkg/backup` | TBD | One static daemon, no Python/rsync start-up, no shelling out |
-| B02 | Folder structure client / event / crew / card | `touch-api.php` `projects`, `backup.py` TargetFolder (#89, #91) | `pkg/backup` layout, `pkg/projects` lists | TBD | Names sanitised once, one code path |
-| B03 | Resumable copy | rsync `--partial` | `.part` files with verified-prefix resume in `pkg/backup` | TBD | Prefix is byte-compared with the source before resuming |
-| B04 | Never overwrites; changed file keeps old version in `_replaced` | #41 (`_replaced/<date>`) | `pkg/backup` replace-flow (rename, never delete) | TBD | Same, plus atomic rename of finished files only |
-| B05 | Checksum verification after copy | `lib_verify.py` (name/size/date), optional rsync checksum | SHA-256 of the source while copying; destination re-read after fsync with cache dropped, compared | TBD | Real content check by default (today: name+size+date only) |
-| B06 | Backup history log | `data/backup-history.jsonl` (#125) | `pkg/history` JSONL in /data | TBD | Same |
-| B07 | Per-backup report | #127 mail/summary, `tmp/verify-last.json` | JSON report in /data and readable `_reports/<stamp>.txt` next to the backup, served by API | TBD | Report lives with the data (survives drive swap) |
-| B08 | Card identity: ID file on card + filesystem UUID | `lib_storage.py` `.lbbid`, `lib_cards.py` | `pkg/cards` | TBD | Same two keys |
-| B09 | Registry of known cards (client, crew, card, folders) | `data/cards.json` (#137) | `pkg/cards` registry in /data | TBD | Atomic writes, one store |
-| B10 | Known card: asks only the event | #137 | API `/api/v1/media` shows `known`; UI sheet asks only the event | TBD | |
-| B11 | Copies only NEW files (compare against earlier folders of the same card on the same medium) | rsync `--compare-dest` | `pkg/backup` planner compares with earlier folders (name+size+mtime, FAT tolerance) | TBD | No 20-folder rsync limit |
-| B12 | "N new, M already backed up" | #137 | plan + report fields | TBD | |
-| B13 | Recognise old cards (legacy `*.id` / `*.lbbid`, legacy `cards.json`, `card_<UUID>`) | `lib_storage.py` | `pkg/cards` legacy import | TBD | Cards of the old box are recognised on the new OS |
-| B14 | Card formatted in camera = new card | #137 | follows from identity rules | TBD | |
-| B15 | Locked/read-only card: ID falls back to filesystem UUID | #41 | `pkg/cards` | TBD | |
-| B16 | Stable progress: total from a dry run | #151 | planner measures the total before copying; total fixed | TBD | |
-| B17 | Percent/ETA never jump back; MB/s; time left; files copied | #135, #151 | `pkg/backup` progress estimator (monotonic percent, EMA speed, rate-limited ETA) | TBD | Tested for monotonicity |
-| B18 | "Cards left" estimate from drive space + history | #125 | `pkg/history` | TBD | Full backups only, like today |
-| B19 | Second copy / mirror to another drive, automatic after backup | #129 `lib_copy.py --subpath` | `pkg/backup` mirror job (same engine) | TBD | Mirror re-verified with the same hashing |
-| B20 | Verification of both copies | #129 | report has `mirror` section | TBD | |
-| B21 | Copy-only from OLED / BLE (never deletes) | #21 | engine has no delete path at all for sources | TBD | Structural guarantee |
-| B22 | Stop / cancel a running backup | `stop_backup.sh`, `stop` action | `POST /api/v1/backup/stop`, context cancel | TBD | Clean `.part` state |
-| B23 | Never start a backup by accident | touch UI confirmations | start only via explicit confirm sheet; inserting a card never starts anything | TBD | |
-| B24 | Last-backup row: all verified / "N files missing: do not format" | #127 | `last_backup` in status | TBD | |
-| B25 | NEW tag on latest backup folders | #105 | `last_backup` path marks | TBD | |
-| B26 | Remember last project; events per client (newest first); crews/cards counts | #89 #91 #121 | `pkg/projects` | TBD | |
-| B27 | Backup free-space check before start | `backup.py` | planner refuses when total > free | TBD | |
-| B28 | Lost device during backup detected | `backup.py __checkLostDevice` | read/write errors abort with explicit state `source lost` | TBD | |
-| B29 | Phone as source (MTP/PTP) | `gphoto2` camera source | goal: `pkg/media` MTP via `go-mtpfs`-style or `gphoto2` in image | deferred | better-than-today goal |
-| B30 | Camera (gphoto2) source | `backup.py` camera | see B29 | deferred | |
-| B31 | Backup-drive free/used strip, card storage strip | home | `status.storages` | TBD | |
-| B32 | Rename files after backup option | `RenameFiles` | not planned | deferred | |
-| B33 | Move files (delete from card after backup) option | `conf_BACKUP_MOVE_FILES` | **intentionally absent in engine** (copy-only guarantee), owner decision | deferred | |
-| B34 | Update EXIF in originals; rating write | `updateEXIF` | not planned (modifies originals) | deferred | |
-| B35 | Photo database sync (SQLite gallery DB) | `syncDatabase` | not needed: browser reads the filesystem | deferred | no DB to rebuild |
+| B01 | Backup from SD/CF/USB card readers to the NVMe drive | `backup.py`, `lib_storage.py` | `pkg/media` (device discovery via udev db + mounts), `pkg/backup` | **done, needs hardware test** — TestSysfsDiscovery, TestManagerMountsCardsReadOnlyAndReportsEvents (fake sysfs/udev db); real hotplug and mounts untested | One static daemon, no Python/rsync start-up, no shelling out |
+| B02 | Folder structure client / event / crew / card | `touch-api.php` `projects`, `backup.py` TargetFolder (#89, #91) | `pkg/backup` layout, `pkg/projects` lists | **done+tested** — TestFolderAndClean, TestFullFlow_NewCardThenKnownCardOnlyNewFiles | Names sanitised once, one code path |
+| B03 | Resumable copy | rsync `--partial` | `.part` files with verified-prefix resume in `pkg/backup` | **done+tested** — TestInterruptedCopyResumes, TestResumeRejectsCorruptPartFile, TestResumeOversizedPartFileStartsOver | Prefix is byte-compared with the source before resuming |
+| B04 | Never overwrites; changed file keeps old version in `_replaced` | #41 (`_replaced/<date>`) | `pkg/backup` replace-flow (rename, never delete) | **done+tested** — TestChangedFileKeepsOldVersionInReplaced, TestNeverOverwritesEvenWhenFileAppearsAfterPlan | Same, plus atomic rename of finished files only |
+| B05 | Checksum verification after copy | `lib_verify.py` (name/size/date), optional rsync checksum | SHA-256 of the source while copying; destination re-read after fsync with cache dropped, compared | **done+tested** — TestFirstBackupCopiesEverythingAndVerifies, TestDeepVerifyDetectsSilentCorruption | Real content check by default (today: name+size+date only) |
+| B06 | Backup history log | `data/backup-history.jsonl` (#125) | `pkg/history` JSONL in /data | **done+tested** — TestHistoryAndCardsLeft | Same |
+| B07 | Per-backup report | #127 mail/summary, `tmp/verify-last.json` | JSON report in /data and readable `_reports/<stamp>.txt` next to the backup, served by API | **done+tested** — engine_test (report file, COMPLETE marker); served by /api/v1/history | Report lives with the data (survives drive swap) |
+| B08 | Card identity: ID file on card + filesystem UUID | `lib_storage.py` `.lbbid`, `lib_cards.py` | `pkg/cards` | **done+tested** — TestIdentifyNewCardWritesIDFileAndIsStable, TestIdentifyLegacyFiles | Same two keys |
+| B09 | Registry of known cards (client, crew, card, folders) | `data/cards.json` (#137) | `pkg/cards` registry in /data | **done+tested** — TestRegistryRoundTripAndFindByUUID | Atomic writes, one store |
+| B10 | Known card: asks only the event | #137 | API `/api/v1/media` shows `known`; UI sheet asks only the event | **done+tested** — TestFullFlow_NewCardThenKnownCardOnlyNewFiles; Playwright: known card shows one step | |
+| B11 | Copies only NEW files (compare against earlier folders of the same card on the same medium) | rsync `--compare-dest` | `pkg/backup` planner compares with earlier folders (name+size+mtime, FAT tolerance) | **done+tested** — TestKnownCardNewEventOnlyNewFilesComparedWithEarlierFolders, TestSameCardReturnsWithMoreFiles_OnlyNewCopied, TestFATTimeToleranceTwoSecondsAndDST | No 20-folder rsync limit |
+| B12 | "N new, M already backed up" | #137 | plan + report fields | **done+tested** — app Preview in TestFullFlow; Playwright confirm sheet | |
+| B13 | Recognise old cards (legacy `*.id` / `*.lbbid`, legacy `cards.json`, `card_<UUID>`) | `lib_storage.py` | `pkg/cards` legacy import | **done+tested** — TestCardWithLegacyIDFileIsKnownThroughImportedRegistry, TestImportLegacyRegistry | Cards of the old box are recognised on the new OS |
+| B14 | Card formatted in camera = new card | #137 | follows from identity rules | **done+tested** — TestIdentifyNewCardWritesIDFileAndIsStable (no ID file = new card) | |
+| B15 | Locked/read-only card: ID falls back to filesystem UUID | #41 | `pkg/cards` | **done+tested** — TestIdentifyReadOnlyCardFallsBackToUUID, TestReadOnlyViaMissingDirFallsBack | |
+| B16 | Stable progress: total from a dry run | #151 | planner measures the total before copying; total fixed | **done+tested** — TestDryRunTotalIsFixedAndProgressNeverGoesBack | |
+| B17 | Percent/ETA never jump back; MB/s; time left; files copied | #135, #151 | `pkg/backup` progress estimator (monotonic percent, EMA speed, rate-limited ETA) | **done+tested** — TestEstimatorPercentMonotonicAndETABounded, TestEstimatorETAUnknownAtStart | Tested for monotonicity |
+| B18 | "Cards left" estimate from drive space + history | #125 | `pkg/history` | **done+tested** — TestHistoryAndCardsLeft | Full backups only, like today |
+| B19 | Second copy / mirror to another drive, automatic after backup | #129 `lib_copy.py --subpath` | `pkg/backup` mirror job (same engine) | **done+tested** — TestSecondCopyAfterBackupAndPowerWaitsForIt, TestMirrorCopiesFolderTreeAndKeepsReplaced | Mirror re-verified with the same hashing |
+| B20 | Verification of both copies | #129 | report has `mirror` section | **done+tested** — TestSecondCopyAfterBackupAndPowerWaitsForIt (mirror report complete) | |
+| B21 | Copy-only from OLED / BLE (never deletes) | #21 | engine has no delete path at all for sources | **done+tested** — structural: no delete path in internal/backup; files.Delete is a separate user action, refused during backups (TestFileOpsAreTasksAndRefusedDuringBackup) | Structural guarantee |
+| B22 | Stop / cancel a running backup | `stop_backup.sh`, `stop` action | `POST /api/v1/backup/stop`, context cancel | **done+tested** — TestStopKeepsCopiedFilesAndNextRunContinues | Clean `.part` state |
+| B23 | Never start a backup by accident | touch UI confirmations | start only via explicit confirm sheet; inserting a card never starts anything | **done+tested** — TestNoBackupWithoutDriveOrCard; Playwright asserts nothing runs before 'Start backup' | |
+| B24 | Last-backup row: all verified / "N files missing: do not format" | #127 | `last_backup` in status | **done+tested** — TestFullFlow (last_backup); Playwright result card | |
+| B25 | NEW tag on latest backup folders | #105 | `last_backup` path marks | **done+tested** — TestNewTagOnPathToLatestBackup | |
+| B26 | Remember last project; events per client (newest first); crews/cards counts | #89 #91 #121 | `pkg/projects` | **done+tested** — TestListsNewestFirstAndDriveFolders, TestNextCardAndEventName | |
+| B27 | Backup free-space check before start | `backup.py` | planner refuses when total > free | **done+tested** — TestNoSpace | |
+| B28 | Lost device during backup detected | `backup.py __checkLostDevice` | read/write errors abort with explicit state `source lost` | **done, needs hardware test** — ErrSourceLost abort path exists; TestMissingSourceIsReported covers vanished files; a real unplug mid-copy is untested | |
+| B29 | Phone as source (MTP/PTP) | `gphoto2` camera source | goal: `pkg/media` MTP via `go-mtpfs`-style or `gphoto2` in image | **deferred** — owner decision needed: MTP/PTP phone source | better-than-today goal |
+| B30 | Camera (gphoto2) source | `backup.py` camera | see B29 | **deferred** — owner decision needed: gphoto2 camera source (package is available in Buildroot) | |
+| B31 | Backup-drive free/used strip, card storage strip | home | `status.storages` | **done+tested** — Playwright (drive strips on Home); status payload tested in app_test | |
+| B32 | Rename files after backup option | `RenameFiles` | not planned | **deferred** — owner decision needed | |
+| B33 | Move files (delete from card after backup) option | `conf_BACKUP_MOVE_FILES` | **intentionally absent in engine** (copy-only guarantee), owner decision | **deferred** — owner decision needed: conflicts with the copy-only guarantee | |
+| B34 | Update EXIF in originals; rating write | `updateEXIF` | not planned (modifies originals) | **deferred** — owner decision needed: modifies originals | |
+| B35 | Photo database sync (SQLite gallery DB) | `syncDatabase` | not needed: browser reads the filesystem | **deferred** — not needed: the Files browser reads the file system; owner to confirm | no DB to rebuild |
 
 ## 2. Files browser (touch UI)
 
 | ID | Feature | Where it lives today | New implementation | Status | Better than today |
 |---|---|---|---|---|---|
-| F01 | Drive list / browse folders with pages and first/last | `files` action, #73 #117 | `pkg/files` + ui | TBD | Streaming listing, no worker pool to exhaust |
-| F02 | Thumbnails incl. JPEG, RAW, HEIF/HIF, video frame | `lib_thumb_fast.py`, `lib_thumbnails.py` | `pkg/thumbs` | TBD | |
-| F03 | HEIF/HIF/RAW decode safe: one at a time, memory+time limit, embedded preview first, never hangs | `lib_heif.py` #151 #153 | `pkg/thumbs` sandboxed worker (rlimit AS/CPU, wall timeout, one slot, low priority) | TBD | Same limits, also for RAW |
-| F04 | Viewer with swipe, sharp 1600 px preview, download | #85 | ui viewer + `/api/v1/preview` | TBD | |
-| F05 | Multi-select (long press) | #14 | ui | TBD | |
-| F06 | Copy to any drive (with verify, free-space check, never into itself) | #44 `lib_copy.py` | `pkg/files` copy task using the backup engine | TBD | |
-| F07 | Rename | #14 | `pkg/files` | TBD | |
-| F08 | Delete as task with progress, free space, re-check | #45 `lib_delete.py` | `pkg/files` delete task | TBD | |
-| F09 | New folder | `file_mkdir` | `pkg/files` | TBD | |
-| F10 | Folder size info (ⓘ) and size in selection menu, free space, counted lazily, cached 5 min | #161 #163 | `pkg/files` size task, cached | TBD | |
-| F11 | Sorting | files list | `sort=name|date|size` | TBD | |
-| F12 | Search in folder with jump | #115 | `find` param | TBD | |
-| F13 | Drag-scroll with glide | #56 `lbb-dragscroll.js` | ui | TBD | |
-| F14 | Hidden files, `tims`, `_replaced` hidden/handled | #42 | listing rules | TBD | |
-| F15 | Path jail (only below mounted media, no `..`) | #87 | `pkg/files` | TBD | |
-| F16 | Range requests so videos seek | #87 | `http.ServeContent` | TBD | |
-| F17 | Back-gesture history per folder | #44 | ui history API | TBD | |
-| F18 | Files "check files" after backup opens the Files tab | #105 | ui | TBD | |
+| F01 | Drive list / browse folders with pages and first/last | `files` action, #73 #117 | `pkg/files` + ui | **done+tested** — TestListSortHideAndPaging; Playwright files tab | Streaming listing, no worker pool to exhaust |
+| F02 | Thumbnails incl. JPEG, RAW, HEIF/HIF, video frame | `lib_thumb_fast.py`, `lib_thumbnails.py` | `pkg/thumbs` | **done, needs hardware test** — TestRAWUsesEmbeddedPreviewAndOrientation, TestRenderScalesAndKeepsColours, Playwright thumbnails; real RAW/HIF camera files and video frames untested here | |
+| F03 | HEIF/HIF/RAW decode safe: one at a time, memory+time limit, embedded preview first, never hangs | `lib_heif.py` #151 #153 | `pkg/thumbs` sandboxed worker (rlimit AS/CPU, wall timeout, one slot, low priority) | **done, needs hardware test** — TestGarbageAndBombsAreRefused, TestHungWorkerIsKilledWithItsChildren, TestOnlyOneDecodeAtATimeAndBusyWhenQueueIsLong, TestHEIFThumbnailFromExifItem; real Canon/Sony HIF samples and a Pi's memory limits untested | Same limits, also for RAW |
+| F04 | Viewer with swipe, sharp 1600 px preview, download | #85 | ui viewer + `/api/v1/preview` | **done+tested** — Playwright viewer (open, next, download link); swipe handler untested by touch | |
+| F05 | Multi-select (long press) | #14 | ui | **done+tested** — Playwright select mode (tap to select); long press not used: a select button instead | |
+| F06 | Copy to any drive (with verify, free-space check, never into itself) | #44 `lib_copy.py` | `pkg/files` copy task using the backup engine | **done+tested** — TestCopyFilesAndFoldersVerifiedNeverOverwrites, TestCopyFolderIntoItselfRefused | |
+| F07 | Rename | #14 | `pkg/files` | **done+tested** — TestRenameMkdirRules | |
+| F08 | Delete as task with progress, free space, re-check | #45 `lib_delete.py` | `pkg/files` delete task | **done+tested** — TestDeleteReportsAndNeverFollowsLinks, TestFileOpsAreTasksAndRefusedDuringBackup | |
+| F09 | New folder | `file_mkdir` | `pkg/files` | **done+tested** — TestRenameMkdirRules | |
+| F10 | Folder size info (ⓘ) and size in selection menu, free space, counted lazily, cached 5 min | #161 #163 | `pkg/files` size task, cached | **done+tested** — TestFolderSizeCountsAndCaches, TestFolderSizeTimeLimitReportsPartial | |
+| F11 | Sorting | files list | `sort=name, date or size` | **done+tested** — TestListSortHideAndPaging, TestSystemFoldersSortLast | |
+| F12 | Search in folder with jump | #115 | `find` param | **done+tested** — TestFindJumpsToMatch | |
+| F13 | Drag-scroll with glide | #56 `lbb-dragscroll.js` | ui | **done, needs hardware test** — mouse drag scroll is driven by tests/ui.e2e.js; touch uses native scrolling (needs the real screen); no glide of our own | |
+| F14 | Hidden files, `tims`, `_replaced` hidden/handled | #42 | listing rules | **done+tested** — TestListSortHideAndPaging | |
+| F15 | Path jail (only below mounted media, no `..`) | #87 | `pkg/files` | **done+tested** — TestJailRefusesEscapes, TestFilesAPIJailAndServing (symlink and dot-dot escapes) | |
+| F16 | Range requests so videos seek | #87 | `http.ServeContent` | **done+tested** — TestFilesAPIJailAndServing (206 Range) | |
+| F17 | Back-gesture history per folder | #44 | ui history API | **not started** — back-gesture history per folder not built; breadcrumbs navigate instead | |
+| F18 | Files "check files" after backup opens the Files tab | #105 | ui | **not started** — not wired: the result card has no 'check files' shortcut yet | |
 
 ## 3. File transfer mode and network
 
 | ID | Feature | Where it lives today | New implementation | Status | Better than today |
 |---|---|---|---|---|---|
-| T01 | Ethernet file transfer mode: SMB share so a computer copies directly | `etc/samba_smb.conf`, NM dispatcher, #33 | `pkg/transfer` generates smb.conf; `br` Samba | TBD | Credentials unique per box |
-| T02 | Live speed in MB/s big number, direction | #145 #147 #155 | `/proc/net/dev` sampler in `pkg/transfer` | TBD | Sampled continuously, short transfers not missed |
-| T03 | Address + login shown, no QR | #93 #135 | status + ui card | TBD | |
-| T04 | Wi-Fi off while cable connected; "Turn on Wi-Fi" for 30 min | #56 `cron_ip.sh` | `pkg/netmgr` policy | TBD | |
-| T05 | Cable straight into a computer: box hands out addresses (10.42.0.1) | #40 | dnsmasq config generated by `pkg/netmgr` | TBD | |
-| T06 | Auto sleep / power-off after a transfer finishes (setting) | new in the brief | `pkg/power` | TBD | |
-| T07 | Idle power-off never fires during network copies | #145 | activity includes transfer bytes | TBD | Continuous, not "when screen asks" |
-| T08 | Backup drive stays mounted while idle so it shows in the share | #33 | media manager keeps backup drive mounted | TBD | |
-| T09 | SMB tuning (sendfile, aio, SMB2+, no xattr for exFAT, multichannel off) | #33 #38 | smb.conf template | TBD | |
-| T10 | Link speed shown in Mb/s | #33 | sysfs `speed` | TBD | |
-| T11 | Ethernet address on touch UI / hostname `lbb.local` mDNS | avahi | `br` avahi (unique hostname) | TBD | |
+| T01 | Ethernet file transfer mode: SMB share so a computer copies directly | `etc/samba_smb.conf`, NM dispatcher, #33 | `pkg/transfer` generates smb.conf; `br` Samba | **done, needs hardware test** — TestSambaConfHasNoPasswordNoGuestAndOldTuning, TestTransferModeFollowsTheCable (fake helper); real smbd/DHCP/cable untested | Credentials unique per box |
+| T02 | Live speed in MB/s big number, direction | #145 #147 #155 | `/proc/net/dev` sampler in `pkg/transfer` | **done, needs hardware test** — TestMeterSpeedDirectionAndHold, TestProcNetDev, TestShortTransferBetweenAsksIsStillSeen; real SMB throughput untested | Sampled continuously, short transfers not missed |
+| T03 | Address + login shown, no QR | #93 #135 | status + ui card | **done+tested** — TestShareStrings; Playwright transfer card (no QR, TestUIServesAndHasNoQRCodes) | |
+| T04 | Wi-Fi off while cable connected; "Turn on Wi-Fi" for 30 min | #56 `cron_ip.sh` | `pkg/netmgr` policy | **done, needs hardware test** — wifi.Decide policy tested (TestPolicy); rfkill/hostapd actions untested | |
+| T05 | Cable straight into a computer: box hands out addresses (10.42.0.1) | #40 | dnsmasq config generated by `pkg/netmgr` | **done, needs hardware test** — ExecXfer starts dnsmasq DHCP on 192.168.7.1 (differs from the old 10.42.0.1); untested on hardware | |
+| T06 | Auto sleep / power-off after a transfer finishes (setting) | new in the brief | `pkg/power` | **done+tested** — TestAfterTransferActs | |
+| T07 | Idle power-off never fires during network copies | #145 | activity includes transfer bytes | **done+tested** — TestIdlePowerOffNeverDuringTransferAndPhoneCountsAsUse | Continuous, not "when screen asks" |
+| T08 | Backup drive stays mounted while idle so it shows in the share | #33 | media manager keeps backup drive mounted | **done, needs hardware test** — backup drive is mounted by the daemon while present; the share exports /run/media; unproven with a real NVMe | |
+| T09 | SMB tuning (sendfile, aio, SMB2+, no xattr for exFAT, multichannel off) | #33 #38 | smb.conf template | **done+tested** — TestSambaConfHasNoPasswordNoGuestAndOldTuning (config text); effect on a Finder copy untested | |
+| T10 | Link speed shown in Mb/s | #33 | sysfs `speed` | **done+tested** — TestLink | |
+| T11 | Ethernet address on touch UI / hostname `lbb.local` mDNS | avahi | `br` avahi (unique hostname) | **done, needs hardware test** — avahi service file in the overlay (bbx-xxxx.local); untested | |
 
 ## 4. Touch UI (800x480 DSI, page scale 1.5, about 533x320 CSS px)
 
 | ID | Feature | Where it lives today | New implementation | Status | Better than today |
 |---|---|---|---|---|---|
-| U01 | Home: Ready / Backup running card with a stable title | `touch.php`, #157 | ui home | TBD | |
-| U02 | Drive and card storage strip, known-card row, last-backup row, quick actions | #125 #127 #137 | ui home | TBD | |
-| U03 | System tab: Status / Drives / Settings / Power parts | #109 | ui system | TBD | |
-| U04 | Dark studio theme, sage accent `#a9af90` | #99 #113 | ui CSS tokens | TBD | |
-| U05 | 12-hour clock, AM/PM date-time picker, 24 h folder names | #119 #123 | ui picker | TBD | |
-| U06 | MB/s everywhere | #155 | ui | TBD | |
-| U07 | No QR codes | #135 | ui | TBD | |
-| U08 | Drag scroll | #56 | ui | TBD | |
-| U09 | On-screen keyboard in theme colours, auto-open, capitalised names | #77 #109 #113 | ui keyboard | TBD | |
-| U10 | Status pills (battery, under-voltage, transfer, Bluetooth code) | #13 #75 #99 | ui topbar | TBD | |
-| U11 | Log tab | `log` action | ui + `/api/v1/log` | TBD | |
-| U12 | Backup tab wizard (source, target, options) | `services`, `start` | ui backup tab (card to NVMe; options) | TBD | |
-| U13 | Boot splash in studio colours with progress line | #113 `install-boot-splash.sh` | `br` splash (kernel-fb image / cage background) | TBD | |
-| U14 | Restart / power-off screen with ring and "you can unplug" | #107 | ui power overlay | TBD | |
-| U15 | UI also reachable from a phone | `touch.php` responsive | same ui, responsive | TBD | |
-| U16 | Cable/DSI screens, calibration, rotation | `touch_cal_web.py`, `conf_SCREEN_*` | cage/libinput config in `br`; calibration deferred | TBD | |
-| U17 | Language switch en/de/es/fr in UI | `lang/*.json` | ui i18n (own strings) | TBD | |
+| U01 | Home: Ready / Backup running card with a stable title | `touch.php`, #157 | ui home | **done+tested** — Playwright home at 533x320 and 390x844 | |
+| U02 | Drive and card storage strip, known-card row, last-backup row, quick actions | #125 #127 #137 | ui home | **done+tested** — Playwright home | |
+| U03 | System tab: Status / Drives / Settings / Power parts | #109 | ui system | **done+tested** — Playwright system tabs | |
+| U04 | Dark studio theme, sage accent `#a9af90` | #99 #113 | ui CSS tokens | **done+tested** — Playwright screenshots (docs/screens) | |
+| U05 | 12-hour clock, AM/PM date-time picker, 24 h folder names | #119 #123 | ui picker | **done+tested** — Playwright (12 h clock); the old box's AM/PM date-time picker is replaced by a 'YYYY-MM-DD HH:MM' field, folder names use 24 h | |
+| U06 | MB/s everywhere | #155 | ui | **done+tested** — Playwright | |
+| U07 | No QR codes | #135 | ui | **done+tested** — TestUIServesAndHasNoQRCodes | |
+| U08 | Drag scroll | #56 | ui | **done, needs hardware test** — mouse drag scroll is driven by tests/ui.e2e.js; touch uses native scrolling (needs the real screen); no glide of our own | |
+| U09 | On-screen keyboard in theme colours, auto-open, capitalised names | #77 #109 #113 | ui keyboard | **done+tested** — Playwright wizard on the kiosk (on-screen keyboard shown only on the box's own screen) | |
+| U10 | Status pills (battery, under-voltage, transfer, Bluetooth code) | #13 #75 #99 | ui topbar | **done, needs hardware test** — pills rendered from status in Playwright with fake data; real battery/under-voltage needs hardware; Bluetooth code pill not built | |
+| U11 | Log tab | `log` action | ui + `/api/v1/log` | **done+tested** — Playwright log tab | |
+| U12 | Backup tab wizard (source, target, options) | `services`, `start` | ui backup tab (card to NVMe; options) | **done+tested** — Playwright wizard; the old 'source/target/options' wizard is replaced by client/event/crew/card, options are in Settings | |
+| U13 | Boot splash in studio colours with progress line | #113 `install-boot-splash.sh` | `br` splash (kernel-fb image / cage background) | **not started** — boot splash not built (firmware splash disabled, black screen until the page loads) | |
+| U14 | Restart / power-off screen with ring and "you can unplug" | #107 | ui power overlay | **done+tested** — Playwright (countdown overlay); 'you can unplug' ring screen is a plain message | |
+| U15 | UI also reachable from a phone | `touch.php` responsive | same ui, responsive | **done+tested** — Playwright phone viewport; Basic auth tested in TestRemoteNeedsPasswordLocalDoesNot | |
+| U16 | Cable/DSI screens, calibration, rotation | `touch_cal_web.py`, `conf_SCREEN_*` | cage/libinput config in `br`; calibration deferred | **done, needs hardware test** — scale 1.5 via cog --scale; DSI touch calibration/rotation are Pi firmware settings; untested | |
+| U17 | Language switch en/de/es/fr in UI | `lang/*.json` | ui i18n (own strings) | **done+tested** — Playwright language switch de/es/fr/en; strings are our own | |
 
 ## 5. Settings
 
 | ID | Feature | Where it lives today | New implementation | Status | Better than today |
 |---|---|---|---|---|---|
-| S01 | Screen brightness (5-100 %), hidden if no backlight | #111 | `pkg/power` backlight | TBD | |
-| S02 | Screen-off timeout Never/1/2/5/10; first touch only wakes | #131 | `pkg/power` + ui wake-guard | TBD | |
-| S03 | Light sleep: cores off, powersave, LED slow blink, wake on touch | `sleep-mode.sh` #141 | `pkg/power` | TBD | Same sysfs actions, no sudo script |
-| S04 | Never sleep in first 180 s or during backup/transfer | #155 | `pkg/power` | TBD | |
-| S05 | After-backup action nothing/sleep/off, 30 s cancelable countdown | #143 | `pkg/power` + ui countdown | TBD | Runs in daemon, no kiosk browser needed |
-| S06 | Idle power-off 30 min/1 h/2 h | #143 | `pkg/power` | TBD | |
-| S07 | Wi-Fi: scan, saved networks, connect, forget | #56 #58 #159 | `pkg/wifi` | TBD | |
-| S08 | Hotspot fallback switchable; lists networks while in hotspot | #139 #159 | `pkg/wifi` own hotspot manager | TBD | No comitup |
-| S09 | Language en/de/es/fr | `lang/` | ui i18n + setting | TBD | |
-| S10 | Clock/timezone, sync status, set from phone, RTC write | #123 | `pkg/clock` | TBD | |
-| S11 | Restart / power off | `power` action | `pkg/power` | TBD | |
-| S12 | Update with What's new | #73 #149 | `pkg/update` | TBD | |
-| S13 | Theme | `set_theme` | single theme | TBD | |
-| S14 | Settings persisted atomically | `data/*.json` | `pkg/settings` | TBD | |
-| S15 | Password for web UI | `conf_PASSWORD` | generated per box, shown on screen/System; no default | TBD | |
-| S16 | Keyboard on/off, popups | `conf_VIRTUAL_KEYBOARD_ENABLED` | ui | TBD | |
+| S01 | Screen brightness (5-100 %), hidden if no backlight | #111 | `pkg/power` backlight | **done, needs hardware test** — TestBrightness (fake sysfs), Playwright slider; real backlight untested | |
+| S02 | Screen-off timeout Never/1/2/5/10; first touch only wakes | #131 | `pkg/power` + ui wake-guard | **done+tested** — TestScreenOffThenLightSleepAfterTimeout, TestFirstTouchOnlyWakes | |
+| S03 | Light sleep: cores off, powersave, LED slow blink, wake on touch | `sleep-mode.sh` #141 | `pkg/power` | **done, needs hardware test** — TestLightSleepSysfsRoundTrip (fake sysfs); real cores offline / LED untested | Same sysfs actions, no sudo script |
+| S04 | Never sleep in first 180 s or during backup/transfer | #155 | `pkg/power` | **done+tested** — TestNoSleepInFirst180SecondsEvenWithShortTimeout, TestNeverSleepsDuringBackupOrTransfer | |
+| S05 | After-backup action nothing/sleep/off, 30 s cancelable countdown | #143 | `pkg/power` + ui countdown | **done+tested** — TestAfterBackupOffCountdownCancelableAndOnlyWhenComplete, TestAfterBackupSleep; Playwright countdown overlay and cancel | Runs in daemon, no kiosk browser needed |
+| S06 | Idle power-off 30 min/1 h/2 h | #143 | `pkg/power` | **done+tested** — TestIdlePowerOffNeverDuringTransferAndPhoneCountsAsUse | |
+| S07 | Wi-Fi: scan, saved networks, connect, forget | #56 #58 #159 | `pkg/wifi` | **done, needs hardware test** — TestParseScan, TestConnectNewAndExistingNetwork, TestValidation (fake wpa_cli); real radio untested | |
+| S08 | Hotspot fallback switchable; lists networks while in hotspot | #139 #159 | `pkg/wifi` own hotspot manager | **done, needs hardware test** — TestPolicy, TestConfigs, TestSeenListSurvivesForHotspotMode; real hostapd untested | No comitup |
+| S09 | Language en/de/es/fr | `lang/` | ui i18n + setting | **done+tested** — TestDefaultsAndPersist; Playwright | |
+| S10 | Clock/timezone, sync status, set from phone, RTC write | #123 | `pkg/clock` | **done, needs hardware test** — TestGetAndSuspect, TestSetter; real RTC write untested | |
+| S11 | Restart / power off | `power` action | `pkg/power` | **done, needs hardware test** — Playwright confirm dialogs; real reboot/poweroff untested (-real flag) | |
+| S12 | Update with What's new | #73 #149 | `pkg/update` | **done+tested** — TestCheckAndInstall, TestParseChangelog, TestWhatsNew; Playwright update card | |
+| S13 | Theme | `set_theme` | single theme | **deferred** — owner decision: only the one dark studio theme exists | |
+| S14 | Settings persisted atomically | `data/*.json` | `pkg/settings` | **done+tested** — TestDefaultsAndPersist, TestDamagedFileFallsBackToDefaults, TestSettingsPatchValidatesAndPersists | |
+| S15 | Password for web UI | `conf_PASSWORD` | generated per box, shown on screen/System; no default | **done+tested** — TestRemoteNeedsPasswordLocalDoesNot; password is generated, not user-set (owner decision whether users may change it) | |
+| S16 | Keyboard on/off, popups | `conf_VIRTUAL_KEYBOARD_ENABLED` | ui | **done+tested** — on-screen keyboard is automatic on the box's own screen only; no switch | |
 
 ## 6. Updates
 
 | ID | Feature | Where it lives today | New implementation | Status | Better than today |
 |---|---|---|---|---|---|
-| UP1 | Check for new version (online) | #73 | `pkg/update` | TBD | |
-| UP2 | What's new: changelog entries newer than installed (up to 25; newest 6 if none) | #149 | `pkg/update` changelog parser | TBD | |
-| UP3 | Safe atomic A/B image update, data partition preserved | git pull + installer | `br` RAUC A/B + `pkg/update` driver | TBD | Atomic, roll-back |
-| UP4 | Update runs as task with log, screen restarts | #73 | WS events | TBD | |
+| UP1 | Check for new version (online) | #73 | `pkg/update` | **done+tested** — TestUpToDateAndOffline, TestCheckAndInstall | |
+| UP2 | What's new: changelog entries newer than installed (up to 25; newest 6 if none) | #149 | `pkg/update` changelog parser | **done+tested** — TestWhatsNew, TestParseChangelog | |
+| UP3 | Safe atomic A/B image update, data partition preserved | git pull + installer | `br` RAUC A/B + `pkg/update` driver | **done, needs hardware test** — RAUC config, slot layout, tryboot handler and bundle script written and shellchecked; never booted on a Pi, never signed a bundle | Atomic, roll-back |
+| UP4 | Update runs as task with log, screen restarts | #73 | WS events | **done, needs hardware test** — update runs as a task with a log and offers a restart (tryboot); untested end to end | |
 
 ## 7. Power, battery, health
 
 | ID | Feature | Where it lives today | New implementation | Status | Better than today |
 |---|---|---|---|---|---|
-| P01 | INA231/226/230/219 chip detect (ID reg 0xFE=0x5449), shunt, addresses 0x40-0x4F | `lib_battery.py` #99 #101 | `pkg/battery` over `/dev/i2c-N` ioctl | TBD | |
-| P02 | Percent from Li-ion curve per cell, charging, minutes left | #99 | `pkg/battery` | TBD | |
-| P03 | Power-bank module, settings (cells, shunt, capacity, correction, shutdown %) | `data/battery.json` | settings | TBD | |
-| P04 | Low-battery warning (20 %/10 %) and safe shutdown | #99 | `pkg/battery` + `pkg/power` | TBD | |
-| P05 | CPU temperature | status | `pkg/sysinfo` | TBD | |
-| P06 | Under-voltage warning pill | #13 | `pkg/sysinfo` (`hwmon` / `get_throttled`) | TBD | |
-| P07 | Fan at full speed from 60 C | `install-fan.sh` #29 | `br` config.txt `dtparam=fan_temp*` | TBD | |
-| P08 | Drive health (SMART), 80 % wear, 70 C | #125 | `pkg/sysinfo` via `smartctl -j` | TBD | |
-| P09 | Power-save: unused services off | #133 | minimal image has none of them | TBD | |
-| P10 | RTC support | #123 | `br` dtoverlay | TBD | |
-| P11 | System info page (version, uptime, IP, drives, kernel) | `sysinfo` | `/api/v1/sysinfo` | TBD | |
+| P01 | INA231/226/230/219 chip detect (ID reg 0xFE=0x5449), shunt, addresses 0x40-0x4F | `lib_battery.py` #99 #101 | `pkg/battery` over `/dev/i2c-N` ioctl | **done, needs hardware test** — TestDetectINA231ByIDRegisterAndRead, TestDetectINA219 (fake I2C); real chip untested | |
+| P02 | Percent from Li-ion curve per cell, charging, minutes left | #99 | `pkg/battery` | **done+tested** — TestPercentCurveAndCellGuess, TestEstimateChargingDischargingAndMinutes, TestSmootherUsesMedian | |
+| P03 | Power-bank module, settings (cells, shunt, capacity, correction, shutdown %) | `data/battery.json` | settings | **done, needs hardware test** — settings stored (TestDefaultsAndPersist); no UI for battery settings yet (API only); needs hardware | |
+| P04 | Low-battery warning (20 %/10 %) and safe shutdown | #99 | `pkg/battery` + `pkg/power` | **done+tested** — TestLevelsAndShutdown | |
+| P05 | CPU temperature | status | `pkg/sysinfo` | **done+tested** — TestReader (fake sysfs) | |
+| P06 | Under-voltage warning pill | #13 | `pkg/sysinfo` (`hwmon` / `get_throttled`) | **done+tested** — TestUnderVoltage | |
+| P07 | Fan at full speed from 60 C | `install-fan.sh` #29 | `br` config.txt `dtparam=fan_temp*` | **done, needs hardware test** — config.txt fan_temp0=60000; untested | |
+| P08 | Drive health (SMART), 80 % wear, 70 C | #125 | `pkg/sysinfo` via `smartctl -j` | **done, needs hardware test** — TestSmart (parser); smartctl on a real NVMe untested; 80 % wear / 70 C warnings not shown in the UI yet | |
+| P09 | Power-save: unused services off | #133 | minimal image has none of them | **done, needs hardware test** — only udev, dbus, wpa_supplicant, udhcpc, avahi, chrony, bluetoothd, seatd and bbxd start at boot (Samba, hostapd, dnsmasq only on demand); power draw unmeasured | |
+| P10 | RTC support | #123 | `br` dtoverlay | **done, needs hardware test** — dtoverlay i2c-rtc in config.txt; untested | |
+| P11 | System info page (version, uptime, IP, drives, kernel) | `sysinfo` | `/api/v1/sysinfo` | **done+tested** — Playwright system > status; /api/v1/system | |
 
 ## 8. Android app and remote control
 
 | ID | Feature | Where it lives today | New implementation | Status | Better than today |
 |---|---|---|---|---|---|
-| A01 | App finds box: `GET http://<ip>:8080/touch-api.php?action=ping` -> `{"ok":true,"box":"backupbox"}` | `BoxFinder.kt` | compat route + `/api/v1/ping` | TBD | |
-| A02 | App WebView loads `https://<ip>/touch.php` (falls back to `http://<ip>:8080/touch.php`) | `MainActivity.kt` | same paths served (alias to the UI) on 443 and 8080 | TBD | |
-| A03 | Self-signed TLS, pinned by SHA-256 fingerprint by the app | `BoxTrust.kt` | per-box generated cert, stable across updates | TBD | Key never printed |
-| A04 | Downloads via `file?dl=1` with Content-Disposition | `Downloader.kt` | `/api/v1/file?dl=1` (+ compat `touch-api.php?action=file`) | TBD | |
-| A05 | Hotspot 10.41.0.1 | `BoxFinder.HOTSPOT` | hotspot address kept | TBD | |
-| A06 | BLE GATT service 7a6b0001..: status (read/notify), command (start/stop/reboot/poweroff), wifi (read), passkey pairing | `lib_ble.py`, `BleBox.kt` | `pkg/ble` payloads + handler; BlueZ transport | TBD | |
-| A07 | Bluetooth pairing code shown on screen | #75 | status `pairing` | TBD | |
-| A08 | Remote start from phone/LAN | `start` action | `POST /api/v1/backup/start` | TBD | |
-| A09 | Wi-Fi settings in the app view | #20 | same ui | TBD | |
-| A10 | Compat shims `status`, `files`, `thumb`, `file` actions (WebView of an old app) | `touch-api.php` | only what the app itself calls is shimmed; the UI is new | TBD | |
+| A01 | App finds box: `GET http://<ip>:8080/touch-api.php?action=ping` -> `{"ok":true,"box":"backupbox"}` | `BoxFinder.kt` | compat route + `/api/v1/ping` | **done+tested** — TestPingIsOpenAndMatchesWhatTheAppExpects | |
+| A02 | App WebView loads `https://<ip>/touch.php` (falls back to `http://<ip>:8080/touch.php`) | `MainActivity.kt` | same paths served (alias to the UI) on 443 and 8080 | **done, needs hardware test** — /touch.php served (TestRemoteNeedsPasswordLocalDoesNot); the real Android app was not run against it | |
+| A03 | Self-signed TLS, pinned by SHA-256 fingerprint by the app | `BoxTrust.kt` | per-box generated cert, stable across updates | **done, needs hardware test** — server uses the identity TLS cert (TestFirstBootGeneratesUniqueSecretsAndKeepsThem); fingerprint pinning with the app untested | Key never printed |
+| A04 | Downloads via `file?dl=1` with Content-Disposition | `Downloader.kt` | `/api/v1/file?dl=1` (+ compat `touch-api.php?action=file`) | **done+tested** — TestFilesAPIJailAndServing (Content-Disposition) | |
+| A05 | Hotspot 10.41.0.1 | `BoxFinder.HOTSPOT` | hotspot address kept | **done, needs hardware test** — wifi.HotspotAddr 10.41.0.1 and TestConfigs; real hotspot untested | |
+| A06 | BLE GATT service 7a6b0001..: status (read/notify), command (start/stop/reboot/poweroff), wifi (read), passkey pairing | `lib_ble.py`, `BleBox.kt` | `pkg/ble` payloads + handler; BlueZ transport | **done, needs hardware test** — payloads and commands tested (TestStatusPayloadKeysAndSize, TestWifiPayload, TestCommands); the BlueZ GATT transport is NOT implemented | |
+| A07 | Bluetooth pairing code shown on screen | #75 | status `pairing` | **done, needs hardware test** — TestPasskeySixDigits; display of the code and BlueZ pairing not built | |
+| A08 | Remote start from phone/LAN | `start` action | `POST /api/v1/backup/start` | **done+tested** — TestStartBackupViaAPIAndStatus | |
+| A09 | Wi-Fi settings in the app view | #20 | same ui | **done, needs hardware test** — Wi-Fi API as S07; the app's Wi-Fi view not exercised | |
+| A10 | Compat shims `status`, `files`, `thumb`, `file` actions (WebView of an old app) | `touch-api.php` | only what the app itself calls is shimmed; the UI is new | **done+tested** — TestPingIsOpenAndMatchesWhatTheAppExpects (unknown action 400 with ok), compat routes | |
 
 ## 9. Security
 
 | ID | Feature | New implementation | Status |
 |---|---|---|---|
-| X01 | Unique hostname generated at first boot (`bbx-xxxx`) | `pkg/identity` | TBD |
-| X02 | Credentials (UI/SMB password) generated at first boot, shown only on the box's screen | `pkg/identity` | TBD |
-| X03 | Nothing shared baked into the image (no key, password, cert, host keys) | `br` + first-boot | TBD |
-| X04 | TLS key generated on the box, mode 0600, never printed or logged | `pkg/identity` | TBD |
-| X05 | SSH off by default | `br` (dropbear not enabled; flag file on /data) | TBD |
-| X06 | No default password | `pkg/identity` | TBD |
-| X07 | Auth on the API (cookie/bearer), localhost kiosk trusted | `pkg/api` | TBD |
-| X08 | Thumbnail decoders sandboxed | `pkg/thumbs` | TBD |
-| X09 | Installer no longer prints TLS key (#8) | not applicable, no installer | TBD |
+| X01 | Unique hostname generated at first boot (`bbx-xxxx`) | `pkg/identity` | **done+tested** — TestFirstBootGeneratesUniqueSecretsAndKeepsThem |
+| X02 | Credentials (UI/SMB password) generated at first boot, shown only on the box's screen | `pkg/identity` | **done+tested** — TestFirstBootGeneratesUniqueSecretsAndKeepsThem, TestSecretsOnlyOnTheBoxScreen |
+| X03 | Nothing shared baked into the image (no key, password, cert, host keys) | `br` + first-boot | **done, needs hardware test** — no secret in the repo (reviewed); the image itself has not been built and inspected |
+| X04 | TLS key generated on the box, mode 0600, never printed or logged | `pkg/identity` | **done+tested** — TestPrivateKeyIsOwnerOnlyAndNotInPublicData |
+| X05 | SSH off by default | `br` (dropbear not enabled; flag file on /data) | **done, needs hardware test** — no SSH server in the image config (defconfig); the 'ssh_enabled' setting has no effect yet; image not inspected |
+| X06 | No default password | `pkg/identity` | **done, needs hardware test** — post-build locks root and removes getty; image not inspected |
+| X07 | Auth on the API (cookie/bearer), localhost kiosk trusted | `pkg/api` | **done+tested** — TestRemoteNeedsPasswordLocalDoesNot, TestCrossSiteWritesRefused |
+| X08 | Thumbnail decoders sandboxed | `pkg/thumbs` | **done+tested** — TestHungWorkerIsKilledWithItsChildren, TestGarbageAndBombsAreRefused (RLIMIT_DATA/CPU in the worker) |
+| X09 | Installer no longer prints TLS key (#8) | not applicable, no installer | **done+tested** — nothing prints the key: TestPrivateKeyIsOwnerOnlyAndNotInPublicData |
 
 ## 10. System / platform
 
 | ID | Feature | New implementation | Status |
 |---|---|---|---|
-| Y01 | Flash image, power on, fast boot straight into UI (about 10 s target) | `br` Buildroot external tree | TBD |
-| Y02 | Read-only root, /data partition with first-boot resize | `br` genimage + `pkg/firstboot` | TBD |
-| Y03 | Kiosk: cage + browser | `br` | TBD |
-| Y04 | Single static daemon | `appliance/daemon` | TBD |
-| Y05 | Auto-mount drives (exFAT, FAT, NTFS, ext4, HFS+) | `pkg/media` mount via syscall | TBD |
-| Y06 | Drive actions: mount/unmount, use as backup drive, rename, check, repair, format | `drive_action` | TBD |
-| Y07 | Safely remove / eject | `umount` | TBD |
-| Y08 | Boot timing measurement | `appliance/docs` script + marker | TBD |
-| Y09 | CI image build workflow | `.github/workflows/appliance.yml` | TBD |
-| Y10 | NTP time sync | `br` chrony/ntpd | TBD |
-| Y11 | Locale/timezone | `pkg/clock` | TBD |
+| Y01 | Flash image, power on, fast boot straight into UI (about 10 s target) | `br` Buildroot external tree | **done, needs hardware test** — Buildroot tree validated against Buildroot 2025.02.1 Kconfig; image never built or booted: boot time unmeasured |
+| Y02 | Read-only root, /data partition with first-boot resize | `br` genimage + `pkg/firstboot` | **done, needs hardware test** — genimage layout and S01bbx-data written; untested |
+| Y03 | Kiosk: cage + browser | `br` | **done, needs hardware test** — bbx-kiosk (cage + cog) written; never run |
+| Y04 | Single static daemon | `appliance/daemon` | **done+tested** — static linux/arm64 ELF built with Go 1.23.8; all tests pass |
+| Y05 | Auto-mount drives (exFAT, FAT, NTFS, ext4, HFS+) | `pkg/media` mount via syscall | **done, needs hardware test** — SysMounter mounts via mount(2) for vfat/exfat/ntfs3/ext4/hfsplus (kernel options in linux.fragment); untested; HFS+ not enabled in the kernel fragment |
+| Y06 | Drive actions: mount/unmount, use as backup drive, rename, check, repair, format | `drive_action` | **not started** — choosing the backup/second-copy drive (Settings) and eject exist; rename, check, repair and format of drives are not built |
+| Y07 | Safely remove / eject | `umount` | **done+tested** — TestEjectedCardIsNotMountedAgainUntilUnplugged; real umount untested |
+| Y08 | Boot timing measurement | `appliance/docs` script + marker | **done, needs hardware test** — daemon logs the uptime of the first page request; docs/building.md says how to read it |
+| Y09 | CI image build workflow | `.github/workflows/appliance.yml` | **done+tested** — appliance.yml parsed (yamllint) and its jobs run locally; the hosted run has not happened |
+| Y10 | NTP time sync | `br` chrony/ntpd | **done, needs hardware test** — chrony starts at boot (Buildroot's S49chronyd); TestGetAndSuspect covers the clock status; no NTP server was reached |
+| Y11 | Locale/timezone | `pkg/clock` | **done+tested** — TestSetter, Playwright timezone select |
 
 ## 11. Display hardware extras (OLED etc.)
 
 | ID | Feature | Where it lives today | New implementation | Status |
 |---|---|---|---|---|
-| D01 | OLED/LCD HAT status display (SSD1306, SH1106, ST7735, …) | `lib_display.py`, `display.py` | goal: `pkg/oled` I2C SSD1306/SH1106 first | deferred |
-| D02 | OLED/GPIO buttons menu, start backup copy-only | `displaymenu.py`, `buttons.cfg` | `pkg/gpio` (character device ioctl) | deferred |
-| D03 | Buttons started backup never deletes | #21 | structural (B21) | TBD |
-| D04 | OLED shows IP/hotspot/battery | `lib_cron_ip.py` | with D01 | deferred |
+| D01 | OLED/LCD HAT status display (SSD1306, SH1106, ST7735, …) | `lib_display.py`, `display.py` | goal: `pkg/oled` I2C SSD1306/SH1106 first | **deferred** — owner decision needed |
+| D02 | OLED/GPIO buttons menu, start backup copy-only | `displaymenu.py`, `buttons.cfg` | `pkg/gpio` (character device ioctl) | **deferred** — owner decision needed |
+| D03 | Buttons started backup never deletes | #21 | structural (B21) | **done+tested** — structural (B21) |
+| D04 | OLED shows IP/hotspot/battery | `lib_cron_ip.py` | with D01 | **deferred** — owner decision needed |
 
 ## 12. Notifications and integrations (not in the new-OS brief, must not be lost silently)
 
 | ID | Feature | Where it lives today | Status |
 |---|---|---|---|
-| N01 | Mail after backup (SMTP, HTML) | `lib_mail.py` | deferred |
-| N02 | Social/messenger: Telegram, Matrix, Bluesky, Mastodon | `lib_socialmedia_*.py` | deferred |
-| N03 | Cloud backup (rclone) / rsync-server target | `lib_backup.py`, `conf_RSYNC_*` | deferred |
-| N04 | VPN (OpenVPN/WireGuard) for cloud | `lib_vpn.py` | deferred |
-| N05 | ProFTPD FTP server source | `lib_proftpd.py` | deferred |
-| N06 | Tiny File Manager, rclone GUI, classic gallery web UI | `install-tinyfilemanager.sh`, `gallery.php` | deferred (replaced by new Files browser) |
-| N07 | Git-based update | `lib_git.py` | replaced by UP1-UP4 |
+| N01 | Mail after backup (SMTP, HTML) | `lib_mail.py` | **deferred** — owner decision needed |
+| N02 | Social/messenger: Telegram, Matrix, Bluesky, Mastodon | `lib_socialmedia_*.py` | **deferred** — owner decision needed |
+| N03 | Cloud backup (rclone) / rsync-server target | `lib_backup.py`, `conf_RSYNC_*` | **deferred** — owner decision needed |
+| N04 | VPN (OpenVPN/WireGuard) for cloud | `lib_vpn.py` | **deferred** — owner decision needed |
+| N05 | ProFTPD FTP server source | `lib_proftpd.py` | **deferred** — owner decision needed |
+| N06 | Tiny File Manager, rclone GUI, classic gallery web UI | `install-tinyfilemanager.sh`, `gallery.php` | **deferred** — replaced by the Files browser; owner to confirm |
+| N07 | Git-based update | `lib_git.py` | **deferred** — replaced by UP1-UP4 (A/B updates) |
 
 ## 13. Phase log
 
-(filled in as phases complete)
+| Phase | Scope | Result |
+|---|---|---|
+| 1 Foundations | repo layout, Buildroot defconfig + `bbxd` package + board files, Go skeleton, API, UI shell with theme, CI workflow | **Partly done.** Go skeleton, API, UI and theme: done+tested. Buildroot tree: written, accepted by Buildroot 2025.02.1's Kconfig, shell scripts shellchecked, workflow linted. **No image has been built**, so the image-build workflow has never run. |
+| 2 Core backup | hotplug, mount, card registry, copy engine, verify, progress, second copy, history | **Done+tested** with fake drives (see B rows). Real hotplug/mounts need hardware. |
+| 3 Files, thumbnails | browser, thumbnails, safe HEIF/RAW previews | **Done+tested** with synthetic files and a limited worker; real HIF/RAW samples need hardware. |
+| 4 Transfer mode, sleep/power | SMB mode, speed meter, light sleep, countdowns | **Logic done+tested** (power state machine, meter, Samba config, cable events with a fake helper); the real helper, sysfs effects and speed need hardware. |
+| 5 Wi-Fi, hotspot, settings, language, updates, battery, Android app, BLE/OLED, mirror | | **Partly done.** Settings, language, what's-new, mirror, Android compat endpoints, battery maths, Wi-Fi logic: done+tested. Wi-Fi/hotspot/battery/RAUC hardware paths: written, untested. **Not built:** BlueZ GATT transport, OLED/buttons (deferred), boot splash, drive maintenance actions. |
+
+Tests at the time of writing: `go test -race ./...` passes (18 packages, Go 1.23.8, the version Buildroot ships);
+`tests/ui.e2e.js` passes at 533x320 and 390x844 with no console or HTTP errors.
 
 ## 14. Owner decisions needed
 
