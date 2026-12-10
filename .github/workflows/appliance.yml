@@ -1,0 +1,149 @@
+name: appliance
+
+# Backup Box OS (appliance/): tests and checks on every change to appliance/, the full image on demand or on a tag.
+on:
+  push:
+    paths: ["appliance/**", ".github/workflows/appliance.yml"]
+    tags: ["appliance-*"]
+  pull_request:
+    paths: ["appliance/**", ".github/workflows/appliance.yml"]
+  workflow_dispatch:
+    inputs:
+      image:
+        description: "Also build the Raspberry Pi 5 image (about 2 hours)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  daemon:
+    name: daemon (vet, race tests, arm64 build)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: appliance/daemon
+    steps:
+      - uses: actions/checkout@v4
+      # the same Go version as Buildroot 2025.02 uses for the image
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23.8"
+          cache-dependency-path: appliance/daemon/go.mod
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+      - name: static arm64 binary
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags "-s -w" -o ../../bbxd-arm64 ./cmd/bbxd
+          file ../../bbxd-arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bbxd-arm64
+          path: bbxd-arm64
+
+  ui:
+    name: touch UI (Playwright at 533x320 and a phone)
+    runs-on: ubuntu-24.04
+    needs: daemon
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23.8"
+          cache-dependency-path: appliance/daemon/go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: pip install pillow
+      - run: npm install --no-save playwright && npx playwright install --with-deps chromium
+      - name: run the daemon on fixture folders and drive the UI
+        run: |
+          (cd appliance/daemon && go build -o "$RUNNER_TEMP/bbxd" ./cmd/bbxd)
+          sh appliance/tests/make-fixture.sh "$RUNNER_TEMP/fx"
+          "$RUNNER_TEMP/bbxd" -dev "$RUNNER_TEMP/fx" -data "$RUNNER_TEMP/fx/data" -http 127.0.0.1:18080 -https "" &
+          sleep 2
+          mkdir -p "$RUNNER_TEMP/shots"
+          BBX_OUT="$RUNNER_TEMP/shots" node appliance/tests/ui.e2e.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-screenshots
+          path: ${{ runner.temp }}/shots
+
+  lint:
+    name: lint (shellcheck, yamllint, Buildroot defconfig)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install shellcheck-py yamllint
+      - name: shellcheck
+        run: |
+          shellcheck -s sh \
+            appliance/buildroot/board/bbx/rpi5/post-build.sh \
+            appliance/buildroot/board/bbx/rpi5/post-image.sh \
+            appliance/buildroot/board/bbx/rpi5/rauc/bbx-rauc-bootloader \
+            appliance/buildroot/board/bbx/rpi5/rauc/hook.sh \
+            appliance/buildroot/board/bbx/overlay/etc/init.d/S* \
+            appliance/buildroot/board/bbx/overlay/usr/libexec/* \
+            appliance/tests/*.sh
+      - name: yamllint
+        run: |
+          yamllint -d "{extends: relaxed, rules: {line-length: {max: 200}, truthy: disable}}" .github/workflows/appliance.yml
+      - name: defconfig is accepted by Buildroot
+        run: |
+          curl -fsSL https://buildroot.org/downloads/buildroot-2025.02.1.tar.xz | tar xJ
+          sh appliance/tests/check-defconfig.sh "$PWD/buildroot-2025.02.1"
+
+  image:
+    name: Raspberry Pi 5 image (Buildroot)
+    if: github.event_name == 'workflow_dispatch' && inputs.image || startsWith(github.ref, 'refs/tags/appliance-')
+    runs-on: ubuntu-24.04
+    needs: [daemon, lint]
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - name: host packages
+        run: sudo apt-get update && sudo apt-get install -y build-essential libncurses-dev unzip bc cpio rsync file wget python3 libssl-dev ccache
+      - name: Buildroot
+        run: curl -fsSL https://buildroot.org/downloads/buildroot-2025.02.1.tar.xz | tar xJ
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.buildroot-ccache
+            dl
+          key: bbx-br-${{ hashFiles('appliance/buildroot/configs/*', 'appliance/buildroot/package/**') }}
+          restore-keys: bbx-br-
+      - name: signing material for update bundles, from secrets and never committed
+        env:
+          RAUC_KEY: ${{ secrets.BBX_RAUC_KEY }}
+          RAUC_CERT: ${{ secrets.BBX_RAUC_CERT }}
+        run: |
+          if [ -n "$RAUC_KEY" ] && [ -n "$RAUC_CERT" ]; then
+            umask 077
+            printf '%s\n' "$RAUC_KEY" > "$RUNNER_TEMP/rauc.key"
+            printf '%s\n' "$RAUC_CERT" > "$RUNNER_TEMP/rauc.cert"
+            echo "BBX_RAUC_KEY=$RUNNER_TEMP/rauc.key" >> "$GITHUB_ENV"
+            echo "BBX_RAUC_CERT=$RUNNER_TEMP/rauc.cert" >> "$GITHUB_ENV"
+            echo "BBX_RAUC_CA=$RUNNER_TEMP/rauc.cert" >> "$GITHUB_ENV"
+          fi
+      - name: build
+        env:
+          BBX_VERSION: ${{ github.ref_name }}
+        run: |
+          cd buildroot-2025.02.1
+          make O="$PWD/../out" BR2_EXTERNAL="$GITHUB_WORKSPACE/appliance/buildroot" BR2_DL_DIR="$GITHUB_WORKSPACE/dl" BR2_CCACHE_DIR="$HOME/.buildroot-ccache" bbx_rpi5_defconfig
+          make O="$PWD/../out" BR2_DL_DIR="$GITHUB_WORKSPACE/dl" -j"$(nproc)"
+      - name: compress
+        run: |
+          cd out/images
+          xz -T0 -k sdcard.img
+          sha256sum sdcard.img.xz > sdcard.img.xz.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backupbox-rpi5
+          path: |
+            out/images/sdcard.img.xz
+            out/images/sdcard.img.xz.sha256
+            out/images/*.raucb

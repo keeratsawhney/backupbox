@@ -8,7 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -84,6 +86,7 @@ type App struct {
 	transferNow transfer.Info
 	Xfer        XferHelper // file transfer mode (nil in development)
 	xferUp      bool
+	updPending  bool // an update is installed in the other slot: the next restart tries it
 	xferAddr    string
 	// test hooks
 	Now func() time.Time
@@ -188,7 +191,7 @@ func (a *App) PowerAction(action string) error {
 		a.Log.Printf("restarting")
 		a.Hub.Publish("power", map[string]any{"state": "reboot"})
 		if a.Cfg.RealPower {
-			doReboot()
+			doReboot(a.UpdatePending())
 		}
 	case "sleep":
 		a.Power.Wake()
@@ -206,6 +209,7 @@ func (a *App) Run(ctx context.Context) {
 	stop := make(chan struct{})
 	go func() { <-ctx.Done(); close(stop) }()
 	go a.Media.Run(time.Second, stop)
+	go a.markGoodLater(ctx, 90*time.Second)
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
 	var n int
@@ -340,4 +344,28 @@ func (a *App) SetClock(t time.Time, tz string) error {
 		a.clockManual = true
 	}
 	return nil
+}
+
+// MarkUpdateInstalled remembers that the next restart should try the freshly installed slot.
+func (a *App) MarkUpdateInstalled() { a.mu.Lock(); a.updPending = true; a.mu.Unlock() }
+
+// UpdatePending tells whether an installed update waits for a restart.
+func (a *App) UpdatePending() bool { a.mu.Lock(); defer a.mu.Unlock(); return a.updPending }
+
+// markGoodLater tells RAUC that this slot works, once the daemon has run healthy for a while. Until
+// then a slot started by an update is only on trial: a restart without this goes back to the old slot.
+func (a *App) markGoodLater(ctx context.Context, after time.Duration) {
+	if !a.Cfg.RealPower {
+		return
+	}
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(after):
+	}
+	if out, err := exec.Command("rauc", "status", "mark-good").CombinedOutput(); err != nil {
+		a.Log.Printf("rauc mark-good: %v: %s", err, strings.TrimSpace(string(out)))
+		return
+	}
+	a.Log.Printf("this version is marked good")
 }

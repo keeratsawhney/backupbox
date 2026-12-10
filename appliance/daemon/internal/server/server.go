@@ -410,7 +410,11 @@ func (s *Server) routes() {
 			return
 		}
 		t := a.Tasks.Start("update", "Updating", true, func(t *app.Task, upd func(int64, int64)) (any, error) {
-			return nil, a.Updater.Install(context.Background(), func(l string) { a.Log.Printf("update: %s", l) })
+			err := a.Updater.Install(context.Background(), func(l string) { a.Log.Printf("update: %s", l) })
+			if err == nil {
+				a.MarkUpdateInstalled()
+			}
+			return nil, err
 		})
 		ok(w, t)
 	}))

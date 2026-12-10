@@ -32,7 +32,11 @@ set-primary)
 	good="$(cat "$STATE/good" 2>/dev/null || echo A)"
 	echo "$new" > "$STATE/primary"
 	# first boot of the new slot is a trial: if it never marks itself good, the Pi falls back to $good
-	[ "$new" = "$good" ] && write_autoboot "$(part "$good")" || write_autoboot "$(part "$good")" "$(part "$new")"
+	if [ "$new" = "$good" ]; then
+		write_autoboot "$(part "$good")"
+	else
+		write_autoboot "$(part "$good")" "$(part "$new")"
+	fi
 	;;
 get-state) [ -f "$STATE/state-$2" ] && cat "$STATE/state-$2" || echo good ;;
 set-state)

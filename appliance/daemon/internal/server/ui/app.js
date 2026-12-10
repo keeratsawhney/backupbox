@@ -652,6 +652,15 @@ function joinDlg(n) {
   const inp = h('input', { type: 'password', placeholder: t('wifiPw'), autocomplete: 'off' });
   const s = sheet(n.ssid, n.secure && !n.saved ? h('label', { class: 'field' }, inp) : null, c => [h('button', { class: 'btn', onclick: c }, t('cancel')), h('button', { class: 'btn primary', onclick: async () => { try { await api('wifi/connect', { ssid: n.ssid, psk: inp.value }); c(); toast(t('connected')); } catch (e) { fail(e); } } }, t('connect'))], { center: true });
 }
+async function installUpdate() {
+  try {
+    let tk = await api('update/install', {});
+    toast(t('install') + '…');
+    for (let n = 0; n < 3600 && tk.state === 'running'; n++) { await new Promise(r => setTimeout(r, 1000)); tk = await api('tasks?id=' + tk.id); }
+    if (tk.state === 'failed') return fail(new Error(tk.error));
+    confirmDlg(t('restartQ'), t('update'), t('restart'), false, () => api('power', { action: 'reboot' }).then(() => showBig(t('restarting'))).catch(fail));
+  } catch (e) { fail(e); }
+}
 async function updateCard(box) {
   const card = h('div', { class: 'card' }, h('h3', null, t('update')), h('div', { class: 'row between' }, h('span', null, t('installed')), h('b', null, S.version)));
   const out = h('div'); card.append(out, h('div', { class: 'row end', style: 'margin-top:8px' }, h('button', { class: 'btn small', id: 'chk', onclick: check }, t('checkUpdate'))));
@@ -661,7 +670,7 @@ async function updateCard(box) {
     try {
       const u = await api('update');
       out.replaceChildren(h('div', null,
-        u.error ? h('div', { class: 'small muted' }, u.error) : u.available ? h('div', { class: 'row between' }, h('b', { style: 'color:var(--accent)' }, t('updAvail') + ': ' + u.latest), h('button', { class: 'btn small primary', onclick: () => confirmDlg(t('install'), u.latest, t('install'), false, () => api('update/install', {}).then(() => toast('…')).catch(fail)) }, t('install'))) : h('div', { class: 'muted' }, t('upToDate')),
+        u.error ? h('div', { class: 'small muted' }, u.error) : u.available ? h('div', { class: 'row between' }, h('b', { style: 'color:var(--accent)' }, t('updAvail') + ': ' + u.latest), h('button', { class: 'btn small primary', onclick: () => confirmDlg(t('install'), u.latest, t('install'), false, () => installUpdate()) }, t('install'))) : h('div', { class: 'muted' }, t('upToDate')),
         h('h3', { style: 'margin-top:10px' }, t('whatsNew')),
         (u.whats_new || []).map(e => h('div', { style: 'margin-bottom:8px' }, h('b', null, e.version + ' · ' + e.title), h('div', { class: 'small muted', style: 'white-space:pre-wrap' }, e.text)))));
     } catch (e) { out.replaceChildren(h('div', { class: 'small muted' }, e.message)); }
