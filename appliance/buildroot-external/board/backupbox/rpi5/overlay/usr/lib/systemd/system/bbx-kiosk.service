@@ -1,0 +1,35 @@
+[Unit]
+Description=Backup Box touch UI (cage + WPE WebKit)
+After=backupboxd.service seatd.service systemd-udevd.service
+Requires=backupboxd.service seatd.service
+
+[Service]
+User=kiosk
+Group=kiosk
+SupplementaryGroups=video render input seat
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+RuntimeDirectory=kiosk
+RuntimeDirectoryMode=0700
+Environment=XDG_RUNTIME_DIR=/run/kiosk
+Environment=LIBSEAT_BACKEND=seatd
+Environment=WLR_NO_HARDWARE_CURSORS=1
+Environment=WLR_LIBINPUT_NO_DEVICES=1
+Environment=HOME=/run/kiosk
+# Page scale 1.5 so an 800x480 panel presents a 533x320 CSS px viewport.
+# VERIFY on hardware: cog's scale flag name and cage's -s/-d options.
+ExecStart=/usr/bin/cage -d -s -- /usr/bin/cog --platform=fdo --scale=1.5 http://127.0.0.1:8080/
+Restart=always
+RestartSec=1
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

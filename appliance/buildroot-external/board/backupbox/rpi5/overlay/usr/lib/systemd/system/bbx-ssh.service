@@ -1,0 +1,9 @@
+[Unit]
+Description=Backup Box SSH (key only, started on request from the device screen)
+After=network.target
+
+# Not enabled by default. Started/stopped by backupboxd (Settings > Access > SSH)
+# only after a public key was added; no password login exists.
+[Service]
+ExecStart=/usr/sbin/dropbear -F -s -w -R -p 22 -D /data/ssh
+Restart=on-failure

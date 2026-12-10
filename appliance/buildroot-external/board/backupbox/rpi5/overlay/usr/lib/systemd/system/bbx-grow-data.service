@@ -1,0 +1,15 @@
+[Unit]
+Description=Grow the /data partition to the end of the disk (first boot after flashing)
+DefaultDependencies=no
+After=systemd-udevd.service systemd-udev-trigger.service
+Before=data.mount local-fs.target backupboxd.service
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/bbx/grow-data.sh
+
+[Install]
+WantedBy=sysinit.target

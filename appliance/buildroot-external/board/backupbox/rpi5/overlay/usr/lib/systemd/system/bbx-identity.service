@@ -1,0 +1,15 @@
+[Unit]
+Description=Backup Box per-device identity (hostname, credentials, first boot)
+DefaultDependencies=no
+After=local-fs.target
+Before=systemd-networkd.service systemd-resolved.service network-pre.target backupboxd.service
+Wants=network-pre.target
+RequiresMountsFor=/data
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/backupboxd identity -data /data
+
+[Install]
+WantedBy=sysinit.target

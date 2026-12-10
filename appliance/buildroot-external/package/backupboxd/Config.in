@@ -1,0 +1,10 @@
+config BR2_PACKAGE_BACKUPBOXD
+	bool "backupboxd"
+	depends on BR2_PACKAGE_HOST_GO_TARGET_ARCH_SUPPORTS
+	help
+	  The Backup Box daemon: hotplug, mounting, card registry, copy
+	  engine, sensors, Wi-Fi/hotspot, file transfer and the HTTP API
+	  with the embedded touch UI. Pure Go, standard library only.
+
+comment "backupboxd needs a Go-capable host/target"
+	depends on !BR2_PACKAGE_HOST_GO_TARGET_ARCH_SUPPORTS

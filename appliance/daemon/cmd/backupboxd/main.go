@@ -190,6 +190,7 @@ func cmdServe(args []string) {
 		return func() { s.Close() }, nil
 	}
 
+	notifyReady()
 	<-ctx.Done()
 	log.Printf("shutting down")
 	sctx, c := context.WithTimeout(context.Background(), 5*time.Second)

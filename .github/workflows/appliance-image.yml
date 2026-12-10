@@ -1,0 +1,125 @@
+name: Appliance image (Raspberry Pi 5)
+
+# Manual only. Builds the Backup Box appliance OS image with Buildroot and
+# uploads backupbox-rpi5.img.xz plus its SHA-256. A full build compiles WPE
+# WebKit and Mesa: expect several hours on a standard runner (the 6 h job limit
+# applies; ccache + cached downloads make later runs much shorter).
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Version label baked into the daemon (e.g. 0.1.0-dev)"
+        required: false
+        default: "dev"
+      build_image:
+        description: "Run the full image build (hours). Untick to only run tests and config checks."
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: appliance-image
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Tests and config checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: appliance/daemon/go.mod
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends shellcheck yamllint \
+            build-essential flex bison cpio rsync bc unzip file wget mtools dosfstools e2fsprogs python3
+
+      - name: Lint and unit tests (gofmt, vet, go test -race, shellcheck, yamllint)
+        run: appliance/scripts/lint.sh
+
+      - name: Cross-compile the daemon for arm64
+        working-directory: appliance/daemon
+        env:
+          GOOS: linux
+          GOARCH: arm64
+          CGO_ENABLED: "0"
+        run: go build -trimpath -ldflags "-s -w" -o ../out-backupboxd-arm64 ./cmd/backupboxd
+
+      - name: UI test (Playwright, 533x320 kiosk size and phone)
+        working-directory: appliance/tests/ui
+        run: |
+          npm install --no-save --no-audit --no-fund playwright
+          npx playwright install --with-deps chromium
+          (cd ../../daemon && go build -o backupboxd ./cmd/backupboxd)
+          BBXD="$PWD/../../daemon/backupboxd" node ui-test.js "$RUNNER_TEMP/screenshots"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-screenshots
+          path: ${{ runner.temp }}/screenshots
+          if-no-files-found: ignore
+
+      - name: Buildroot defconfig and disk layout check
+        run: appliance/scripts/build-image.sh check
+
+  image:
+    name: Build image
+    needs: verify
+    if: ${{ inputs.build_image }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost "$AGENT_TOOLSDIRECTORY"
+          df -h /
+
+      - name: Install Buildroot host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential flex bison gettext libncurses-dev libssl-dev cpio rsync bc unzip file wget \
+            git python3 perl patch gzip bzip2 xz-utils tar cmake ccache mtools dosfstools
+
+      - name: Cache downloads and ccache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.buildroot-ccache
+            appliance/out/dl
+          key: buildroot-${{ hashFiles('appliance/buildroot-external/configs/*', 'appliance/scripts/build-image.sh') }}
+          restore-keys: buildroot-
+
+      - name: Build
+        env:
+          BR2_DL_DIR: ${{ github.workspace }}/appliance/out/dl
+          RELEASE: ${{ inputs.release }}
+        run: appliance/scripts/build-image.sh build
+
+      - name: Verify checksum
+        working-directory: appliance/out/images
+        run: sha256sum -c backupbox-rpi5.img.xz.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backupbox-rpi5-${{ inputs.release }}
+          path: |
+            appliance/out/images/backupbox-rpi5.img.xz
+            appliance/out/images/backupbox-rpi5.img.xz.sha256
+          if-no-files-found: error
+          retention-days: 14
