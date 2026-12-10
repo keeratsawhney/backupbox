@@ -1,0 +1,26 @@
+#!/bin/sh
+# Brings up the network the box needs at boot. The daemon decides everything after that
+# (hotspot, file transfer mode on the cable).
+case "$1" in
+start)
+	ip link set lo up
+	rfkill unblock wifi 2>/dev/null
+	[ -e /data/wifi/wpa_supplicant.conf ] || cat > /data/wifi/wpa_supplicant.conf <<'EOF'
+ctrl_interface=/run/wpa_supplicant
+ctrl_interface_group=0
+update_config=1
+country=00
+EOF
+	mkdir -p /run/wpa_supplicant
+	if [ -d /sys/class/net/wlan0 ]; then
+		ip link set wlan0 up
+		wpa_supplicant -B -i wlan0 -c /data/wifi/wpa_supplicant.conf -P /run/wpa_supplicant.pid
+		# keeps asking for an address whenever Wi-Fi connects; stays quiet on the box's own hotspot
+		udhcpc -b -R -i wlan0 -x "hostname:$(hostname)" -p /run/udhcpc-wlan0.pid >/dev/null 2>&1
+	fi
+	;;
+stop)
+	killall udhcpc wpa_supplicant 2>/dev/null
+	;;
+esac
+exit 0

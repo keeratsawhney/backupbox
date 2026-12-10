@@ -1,0 +1,6 @@
+#!/bin/sh
+# Writes how long the boot took up to this point (kernel clock) so it can be read from the UI log.
+case "$1" in
+start) awk '{printf "boot: user space reached the end of init at %.1f s\n", $1}' /proc/uptime >> /run/boottime.log ;;
+esac
+exit 0

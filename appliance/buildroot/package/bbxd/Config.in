@@ -1,0 +1,14 @@
+config BR2_PACKAGE_BBXD
+	bool "bbxd"
+	depends on BR2_PACKAGE_HOST_GO_TARGET_ARCH_SUPPORTS
+	help
+	  The Backup Box daemon: hotplug, backup engine, thumbnails,
+	  Wi-Fi / hotspot, file transfer mode, power logic, HTTP + WebSocket
+	  API and the embedded touch UI. One static binary, no other runtime.
+
+config BR2_PACKAGE_BBXD_VERSION_STRING
+	string "version string"
+	depends on BR2_PACKAGE_BBXD
+	default "dev"
+	help
+	  Shown in System > Status and compared with the update manifest.

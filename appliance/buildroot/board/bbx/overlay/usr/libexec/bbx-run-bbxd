@@ -1,0 +1,6 @@
+#!/bin/sh
+# Starts the daemon (started again by init if it ever exits).
+. /etc/default/bbx
+[ -f /data/bbx.conf ] && . /data/bbx.conf
+mkdir -p /run/media /run/bbx
+exec /usr/bin/bbxd -real -data /data -media /run/media -http :8080 -https :443 -i2c "${BBX_I2C_BUS:--1}" ${BBX_UPDATE_URL:+-update-url "$BBX_UPDATE_URL"}

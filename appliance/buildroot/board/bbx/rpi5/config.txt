@@ -1,0 +1,37 @@
+# Firmware settings of the Backup Box (Raspberry Pi 5).
+# [all] keeps every setting the same for both boot slots; the slot is chosen by autoboot.txt.
+kernel=Image
+disable_overscan=1
+disable_splash=1
+boot_delay=0
+
+# 64-bit, no EEPROM-visible console noise
+arm_64bit=1
+enable_uart=0
+
+# DSI touch display (official 7" 800x480) and the V3D GPU
+dtoverlay=vc4-kms-v3d
+dtoverlay=vc4-kms-dsi-7inch
+ignore_lcd=0
+display_auto_detect=1
+max_framebuffers=2
+
+# I2C for the battery monitor (INA231 family) and the real-time clock
+dtparam=i2c_arm=on
+dtparam=i2c_arm_baudrate=100000
+dtoverlay=i2c-rtc,pcf8523
+dtparam=rtc_bbat_vchg=3000000
+
+# SPI is not used (the OLED is on I2C)
+dtparam=spi=off
+dtparam=audio=off
+
+# Fan: start at 60 C (the old box did the same)
+dtparam=fan_temp0=60000
+dtparam=fan_temp0_hyst=5000
+dtparam=fan_temp0_speed=125
+dtparam=fan_temp1=70000
+dtparam=fan_temp1_speed=255
+
+# Bluetooth stays on: the Android app pairs over BLE
+dtparam=krnbt=on

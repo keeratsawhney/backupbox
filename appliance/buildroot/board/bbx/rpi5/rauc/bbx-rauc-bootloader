@@ -1,0 +1,54 @@
+#!/bin/sh
+# RAUC "custom" bootloader backend for the Raspberry Pi 5 (autoboot.txt + tryboot).
+#   get-primary | set-primary <A|B> | get-state <A|B> | set-state <A|B> <good|bad> | get-current
+# Slot A = boot partition 2 + root p5, slot B = boot partition 3 + root p6.
+# State lives on /data (survives updates). NEEDS HARDWARE TO VERIFY: see appliance/docs/updates.md
+set -eu
+SEL=/boot/sel
+STATE=/data/rauc/boot-state
+mkdir -p "$STATE"
+part() { [ "$1" = A ] && echo 2 || echo 3; }
+name() { [ "$1" = 2 ] && echo A || echo B; }
+write_autoboot() { # $1 = good partition, $2 = try partition or empty
+	mount -o remount,rw "$SEL" 2>/dev/null || mount -t vfat -o rw /dev/mmcblk0p1 "$SEL"
+	{
+		echo "[all]"
+		echo "tryboot_a_b=1"
+		echo "boot_partition=$1"
+		echo "[tryboot]"
+		echo "boot_partition=${2:-$1}"
+	} > "$SEL/autoboot.txt.new"
+	mv "$SEL/autoboot.txt.new" "$SEL/autoboot.txt"
+	sync
+	mount -o remount,ro "$SEL" 2>/dev/null || umount "$SEL"
+}
+primary() { # which slot the next boot tries first
+	[ -f "$STATE/primary" ] && cat "$STATE/primary" || echo A
+}
+case "${1:-}" in
+get-primary) primary ;;
+set-primary)
+	new="$2"
+	good="$(cat "$STATE/good" 2>/dev/null || echo A)"
+	echo "$new" > "$STATE/primary"
+	# first boot of the new slot is a trial: if it never marks itself good, the Pi falls back to $good
+	[ "$new" = "$good" ] && write_autoboot "$(part "$good")" || write_autoboot "$(part "$good")" "$(part "$new")"
+	;;
+get-state) [ -f "$STATE/state-$2" ] && cat "$STATE/state-$2" || echo good ;;
+set-state)
+	echo "$3" > "$STATE/state-$2"
+	if [ "$3" = good ]; then # promote: this slot is now the permanent one
+		echo "$2" > "$STATE/good"
+		echo "$2" > "$STATE/primary"
+		write_autoboot "$(part "$2")"
+	fi
+	;;
+get-current)
+	case "$(sed -n 's#.*root=/dev/mmcblk0p\([0-9]*\).*#\1#p' /proc/cmdline)" in
+	5) echo A ;;
+	6) echo B ;;
+	*) exit 1 ;;
+	esac
+	;;
+*) echo "unknown command" >&2; exit 2 ;;
+esac

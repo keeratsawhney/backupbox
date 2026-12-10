@@ -1,0 +1,11 @@
+# Read-only root. Everything that changes is in RAM (tmpfs) or on /data.
+/dev/root   /          ext4     ro,noatime            0 1
+proc        /proc      proc     defaults              0 0
+sysfs       /sys       sysfs    defaults              0 0
+devtmpfs    /dev       devtmpfs mode=0755,nosuid      0 0
+devpts      /dev/pts   devpts   mode=0620,gid=5       0 0
+tmpfs       /run       tmpfs    mode=0755,nosuid,nodev,size=64m  0 0
+tmpfs       /tmp       tmpfs    mode=1777,nosuid,nodev,size=256m 0 0
+# /boot/sel (partition 1: autoboot.txt) is mounted read-only only while an update needs it
+/dev/mmcblk0p1 /boot/sel vfat   noauto,ro,noatime      0 0
+# /data (partition 7) is mounted by S01bbx-data after it has been grown on the first boot

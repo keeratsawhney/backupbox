@@ -13,7 +13,7 @@ const SP = process.env.BBX_OUT || '.';
     p.on('pageerror', e => errs.push(name + ' pageerror: ' + e.message));
     p.on('requestfailed', r => errs.push(name + ' reqfail: ' + r.url()));
     p.on('response', r => { if (r.status() >= 400 && r.status() !== 503) errs.push(name + ' http ' + r.status() + ' ' + r.url()); });
-    const shot = n => p.screenshot({ path: `${SP}/shots/${name}-${n}.png` });
+    const shot = n => p.screenshot({ path: `${SP}/${name}-${n}.png` });
     await p.goto(process.env.BBX_URL || 'http://localhost:18080/');
     await p.waitForSelector('#tabs button');
     await p.waitForTimeout(600);
@@ -50,8 +50,8 @@ const SP = process.env.BBX_OUT || '.';
     await p.waitForSelector('.f .nm');
     if (name === 'phone') { await p.click('.subtabs .chip:has-text("EOS_DIGITAL")'); await p.waitForTimeout(500); }
     // open a folder chain until images
-    for (let i = 0; i < 5 && !(await p.$('.f .th[style*=background-image]')); i++) {
-      const dirs = await p.$$('.f .th:has-text("📁")'); if (!dirs.length) break; await dirs[0].click(); await p.waitForTimeout(900);
+    for (let i = 0; i < 10 && !(await p.$('.f .th[style*=background-image]')); i++) {
+      const dirs = await p.$$('.f[data-kind=dir] .th'); if (!dirs.length) break; await dirs[0].click(); await p.waitForTimeout(900);
     }
     await p.waitForTimeout(1500); await shot('08-thumbs');
     const th = await p.$$('.f .th[style*=background-image]'); if (!th.length) errs.push(name + ': no thumbnails rendered');

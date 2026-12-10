@@ -17,6 +17,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"bbxd/changelog"
@@ -421,8 +422,13 @@ func (s *Server) routes() {
 	// ----- UI -----
 	ui, _ := fs.Sub(uiFS, "ui")
 	fsrv := http.FileServer(http.FS(ui))
+	var firstPage sync.Once
 	m.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/" || r.URL.Path == "/index.html" {
+			// boot time measurement: seconds from kernel start to the first page request of the screen
+			firstPage.Do(func() {
+				a.Log.Printf("boot: first page requested %.1f s after the kernel started", a.Sys.Uptime().Seconds())
+			})
 			serveIndex(w, r)
 			return
 		}

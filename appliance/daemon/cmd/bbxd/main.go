@@ -35,19 +35,29 @@ func main() {
 		os.Exit(thumbs.WorkerMain(os.Args[2:]))
 	}
 	var (
-		dev      = flag.String("dev", "", "development: folder with backup/, cards/ and mirror/ standing in for drives")
-		data     = flag.String("data", "/data", "data directory")
-		media    = flag.String("media", "/run/media", "mount directory for drives")
-		httpAddr = flag.String("http", ":8080", "plain HTTP address (the Android app uses port 8080)")
-		tlsAddr  = flag.String("https", ":443", "HTTPS address, empty to disable")
-		real     = flag.Bool("real", false, "really power off / reboot / set the clock (on the box)")
-		manifest = flag.String("update-url", "", "update manifest URL")
-		i2c      = flag.Int("i2c", -1, "I2C bus of the battery monitor, -1 for none")
-		showVer  = flag.Bool("version", false, "print the version")
+		dev       = flag.String("dev", "", "development: folder with backup/, cards/ and mirror/ standing in for drives")
+		data      = flag.String("data", "/data", "data directory")
+		media     = flag.String("media", "/run/media", "mount directory for drives")
+		httpAddr  = flag.String("http", ":8080", "plain HTTP address (the Android app uses port 8080)")
+		tlsAddr   = flag.String("https", ":443", "HTTPS address, empty to disable")
+		real      = flag.Bool("real", false, "really power off / reboot / set the clock (on the box)")
+		manifest  = flag.String("update-url", "", "update manifest URL")
+		i2c       = flag.Int("i2c", -1, "I2C bus of the battery monitor, -1 for none")
+		showVer   = flag.Bool("version", false, "print the version")
+		printHost = flag.Bool("print-hostname", false, "create the identity if needed, print the host name and exit (used at boot)")
 	)
 	flag.Parse()
 	if *showVer {
 		fmt.Println(version)
+		return
+	}
+	if *printHost {
+		id, err := identity.Load(filepath.Join(*data, "identity"))
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "bbxd:", err)
+			os.Exit(1)
+		}
+		fmt.Println(id.Hostname)
 		return
 	}
 	cfg := app.Config{DataDir: *data, MediaBase: *media, DevRoot: *dev, Version: version, ManifestURL: *manifest, RealPower: *real, I2CBus: *i2c, BootTime: time.Now()}

@@ -15,6 +15,45 @@ function h(tag, attrs, ...kids) {
   for (const c of kids.flat(9)) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c)));
   return e;
 }
+
+// ---------- icons: drawn here, so the box needs no emoji font ----------
+const ICON_PATHS = {
+  home: '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  down: '<path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/>',
+  list: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  grid: '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>',
+  folder: '<path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',
+  file: '<path d="M6 3h8l5 5v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v5h5"/>',
+  video: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/>',
+  audio: '<path d="M9 18V6l10-2v12"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="16" r="2"/>',
+  card: '<path d="M7 3h8l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM10 7v3M13 7v3"/>',
+  drive: '<rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 13h.01M11 13h6"/>',
+  bolt: '<path d="M13 2L5 14h6l-1 8 8-12h-6z"/>',
+  battery: '<rect x="2" y="8" width="17" height="9" rx="2"/><path d="M21 11v3"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  power: '<path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/>',
+  restart: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
+  eject: '<path d="M12 5l8 9H4zM5 18h14"/>',
+  download: '<path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  check: '<path d="M5 12l5 5 9-10"/>',
+  sort: '<path d="M8 4v16m0 0l-3-3m3 3l3-3M16 20V4m0 0l-3 3m3-3l3 3"/>',
+  select: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 12l3 3 5-6"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/>',
+  warn: '<path d="M12 3l10 18H2zM12 10v5M12 18v.01"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  up: '<path d="M10 7l-5 5 5 5M5 12h14"/>',
+  empty: '<circle cx="12" cy="12" r="9"/><path d="M6 18L18 6"/>',
+};
+function ico(name, size) {
+  const e = document.createElement('span');
+  e.className = 'ico';
+  e.style.cssText = 'display:inline-flex;vertical-align:-0.18em;width:' + (size || 1.1) + 'em;height:' + (size || 1.1) + 'em';
+  e.innerHTML = '<svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (ICON_PATHS[name] || '') + '</svg>';
+  return e;
+}
 const KIOSK = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) || /[?&]kiosk=1/.test(location.search);
 let S = null;          // last status
 let CFG = {};          // settings
@@ -166,12 +205,12 @@ function connectWS() {
 
 function drawTop(offline) {
   const p = $('#pills'); p.replaceChildren();
-  if (offline) { p.append(h('span', { class: 'pill bad' }, '⚠ offline')); return; }
-  if (S.under_voltage) p.append(h('span', { class: 'pill bad' }, '⚡ ' + t('underVoltage')));
-  if (S.clock.suspect) p.append(h('span', { class: 'pill warn' }, '🕒 ?'));
+  if (offline) { p.append(h('span', { class: 'pill bad' }, ico('warn'), ' offline')); return; }
+  if (S.under_voltage) p.append(h('span', { class: 'pill bad' }, ico('bolt'), ' ' + t('underVoltage')));
+  if (S.clock.suspect) p.append(h('span', { class: 'pill warn' }, ico('clock'), ' ?'));
   if (S.temp != null) p.append(h('span', { class: 'pill' + (S.temp > 75 ? ' bad' : S.temp > 65 ? ' warn' : '') }, Math.round(S.temp) + '°C'));
   const b = S.battery;
-  if (b && b.present) p.append(h('span', { class: 'pill ' + (b.level === 'critical' ? 'bad' : b.level === 'low' ? 'warn' : 'good') }, (b.state === 'charging' ? '⚡' : '🔋') + ' ' + b.percent + '%' + (b.minutes != null ? ' · ' + Math.floor(b.minutes / 60) + ':' + String(b.minutes % 60).padStart(2, '0') : '')));
+  if (b && b.present) p.append(h('span', { class: 'pill ' + (b.level === 'critical' ? 'bad' : b.level === 'low' ? 'warn' : 'good') }, ico(b.state === 'charging' ? 'bolt' : 'battery'), ' ' + b.percent + '%' + (b.minutes != null ? ' · ' + Math.floor(b.minutes / 60) + ':' + String(b.minutes % 60).padStart(2, '0') : '')));
 }
 setInterval(() => { $('#clock').textContent = clockText(); }, 1000);
 
@@ -191,10 +230,10 @@ function drawPowerLayers() {
 function showBig(text) { if (!bigEl) { bigEl = h('div', { class: 'bigstate' }); document.body.append(bigEl); } bigEl.textContent = text; }
 
 // ---------- tabs ----------
-const TABS = [['home', '⌂'], ['backup', '⤓'], ['log', '☰'], ['files', '▦'], ['system', '⚙']];
+const TABS = [['home', 'home'], ['backup', 'down'], ['log', 'list'], ['files', 'grid'], ['system', 'gear']];
 function drawTabs() {
   const n = $('#tabs'); n.replaceChildren();
-  for (const [id, ic] of TABS) n.append(h('button', { class: id === tab ? 'on' : '', 'data-tab': id, onclick: () => go(id) }, h('b', null, ic), t(id)));
+  for (const [id, ic] of TABS) n.append(h('button', { class: id === tab ? 'on' : '', 'data-tab': id, onclick: () => go(id) }, h('b', null, ico(ic, 1.3)), t(id)));
 }
 const VIEWS = {};
 function go(id) {
@@ -238,15 +277,15 @@ VIEWS.home = function (root) {
     if (j && ['done', 'failed', 'stopped'].includes(j.state)) sc.append(resultCard(j));
     // cards
     if (!S.cards.length) {
-      if (!S.backup_drive) sc.append(h('div', { class: 'empty' }, h('b', null, '💾'), h('div', { class: 'big' }, t('noDrive')), h('div', null, t('noDriveHint'))));
-      else sc.append(h('div', { class: 'empty' }, h('b', null, '🗂'), h('div', { class: 'big' }, t('noCard')), h('div', null, t('noCardHint'))));
+      if (!S.backup_drive) sc.append(h('div', { class: 'empty' }, h('b', null, ico('drive', 2.4)), h('div', { class: 'big' }, t('noDrive')), h('div', null, t('noDriveHint'))));
+      else sc.append(h('div', { class: 'empty' }, h('b', null, ico('card', 2.4)), h('div', { class: 'big' }, t('noCard')), h('div', null, t('noCardHint'))));
     }
     for (const c of S.cards) {
       const pv = c.preview;
       sc.append(h('div', { class: 'card' },
         h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'big trunc' }, c.name), h('div', { class: 'small muted' }, bytes(c.used) + ' ' + t('used') + ' · ' + c.fstype + (c.known && c.known.known ? ' · ' + t('knownCard') : ''))),
           h('button', { class: 'btn primary', disabled: !S.backup_drive || S.running, onclick: () => { startWizard(c.id); } }, t('backUp')),
-          h('button', { class: 'btn small', onclick: () => confirmEject(c) }, '⏏')),
+          h('button', { class: 'btn small', onclick: () => confirmEject(c) }, ico('eject'))),
         pv && pv.state === 'ready' ? h('div', { class: 'small muted', style: 'margin-top:6px' }, pv.new + ' ' + t('willCopy') + ' (' + bytes(pv.new_bytes) + ') · ' + pv.already + ' ' + t('alreadyDone')) : null));
     }
     if (S.cards.length && !S.backup_drive) sc.append(h('div', { class: 'card muted' }, t('noDriveHint')));
@@ -277,7 +316,7 @@ function resultCard(j) {
   const r = j.report, ok = j.state === 'done' && r && r.complete;
   const title = j.state === 'stopped' ? t('stopped') : ok ? t('finished') : t('failedBackup');
   return h('div', { class: 'card', style: 'border-color:' + (ok ? 'var(--good)' : 'var(--bad)') },
-    h('div', { class: 'big', style: 'color:' + (ok ? 'var(--good)' : 'var(--bad)') }, (ok ? '✓ ' : '! ') + title),
+    h('div', { class: 'big', style: 'color:' + (ok ? 'var(--good)' : 'var(--bad)') }, ico(ok ? 'check' : 'warn'), ' ' + title),
     h('div', { class: 'trunc small muted' }, j.folder),
     r ? h('div', { style: 'margin-top:4px' }, ok ? t('verifiedAll') : '', (r.missing && r.missing.length) ? r.missing.length + ' ' + t('missingFiles') + '. ' : '', (r.errors && r.errors.length) ? r.errors.length + ' ' + t('errorsCount') + '. ' : '',
       h('div', { class: 'small muted' }, r.copied + ' ' + t('files_') + ' · ' + bytes(r.copied_bytes) + (r.already ? ' · ' + r.already + ' ' + t('alreadyDone') : ''))) : (j.error ? h('div', null, j.error) : null));
@@ -296,7 +335,7 @@ VIEWS.backup = function (root) {
   if (S && S.running) { go('home'); return; }
   if (cs.length === 1) return wizard(root, cs[0].id);
   const sc = scroller(); root.append(sc);
-  if (!cs.length) sc.append(h('div', { class: 'empty' }, h('b', null, '🗂'), h('div', { class: 'big' }, t('noCard')), h('div', null, t('noCardHint'))));
+  if (!cs.length) sc.append(h('div', { class: 'empty' }, h('b', null, ico('card', 2.4)), h('div', { class: 'big' }, t('noCard')), h('div', null, t('noCardHint'))));
   else { sc.append(h('h2', null, t('pickCard'))); sc.append(h('div', { class: 'card list' }, cs.map(c => h('div', { class: 'item tap', onclick: () => startWizard(c.id) }, h('div', { class: 'grow' }, h('b', null, c.name), h('div', { class: 'small muted' }, bytes(c.used))), '›')))); }
 };
 function wizard(root, cardId) {
@@ -365,7 +404,7 @@ VIEWS.log = function (root) {
       sc.append(h('h3', { class: 'muted' }, t('history')));
       if (!hist.length) sc.append(h('div', { class: 'card muted' }, t('noHistory')));
       else sc.append(h('div', { class: 'card list' }, hist.map(x => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('div', { class: 'trunc' }, x.folder), h('div', { class: 'small muted' }, fmtDate(x.time) + ' · ' + x.new + ' / ' + x.files + ' ' + t('files_') + (x.mirror ? ' · ' + t('secondCopy') + ': ' + x.mirror : ''))),
-        h('span', { class: 'pill ' + (x.complete ? 'good' : 'bad') }, x.complete ? '✓ ' + t('complete') : '! ' + t('incomplete'))))));
+        h('span', { class: 'pill ' + (x.complete ? 'good' : 'bad') }, ico(x.complete ? 'check' : 'warn'), ' ' + (x.complete ? t('complete') : t('incomplete')))))));
       sc.append(h('div', { class: 'row between' }, h('h3', { class: 'muted' }, t('systemLog')), h('button', { class: 'btn small', onclick: () => api('log', {}).then(() => go('log')) }, t('clear'))));
       sc.append(h('pre', { class: 'card small', style: 'white-space:pre-wrap;word-break:break-word;margin:0' }, (lines || []).join('\n')));
     } catch (e) { fail(e); }
@@ -380,7 +419,7 @@ VIEWS.files = function (root) {
   let entries = [], total = 0;
   async function load() {
     const ms = media();
-    if (!ms.length) { sc.replaceChildren(h('div', { class: 'empty' }, h('b', null, '🗂'), t('noDrive'))); return; }
+    if (!ms.length) { sc.replaceChildren(h('div', { class: 'empty' }, h('b', null, ico('card', 2.4)), t('noDrive'))); return; }
     if (!FS.medium || !ms.find(m => m.id === FS.medium)) { FS.medium = ms[0].id; FS.path = ''; }
     let l;
     try { l = await api('files?medium=' + encodeURIComponent(FS.medium) + '&path=' + encodeURIComponent(FS.path) + '&sort=' + FS.sort + '&desc=' + (FS.desc ? 1 : 0) + '&limit=400' + (FS.find ? '&find=' + encodeURIComponent(FS.find) : '')); }
@@ -402,9 +441,9 @@ VIEWS.files = function (root) {
     const search = h('input', { type: 'search', placeholder: t('search'), value: FS.find, style: 'max-width:140px;min-height:34px' });
     search.addEventListener('keydown', e => { if (e.key === 'Enter') { FS.find = search.value.trim(); load(); } });
     sc.append(h('div', { class: 'row', style: 'margin-bottom:8px' }, crumbs(), search,
-      h('button', { class: 'btn small', onclick: sortDlg }, '⇅'), h('button', { class: 'btn small' + (FS.select ? ' primary' : ''), onclick: () => { FS.select = !FS.select; FS.sel.clear(); draw(); } }, '☑'),
-      h('button', { class: 'btn small', title: t('info'), onclick: folderInfo }, 'ⓘ')));
-    if (!entries.length) sc.append(h('div', { class: 'empty' }, h('b', null, '∅'), t('noFiles')));
+      h('button', { class: 'btn small', onclick: sortDlg }, ico('sort')), h('button', { class: 'btn small' + (FS.select ? ' primary' : ''), onclick: () => { FS.select = !FS.select; FS.sel.clear(); draw(); } }, ico('select')),
+      h('button', { class: 'btn small', title: t('info'), onclick: folderInfo }, ico('info'))));
+    if (!entries.length) sc.append(h('div', { class: 'empty' }, h('b', null, ico('empty', 2.4)), t('noFiles')));
     const g = h('div', { class: 'files' });
     entries.forEach((en, idx) => g.append(tile(en, idx)));
     sc.append(g);
@@ -414,12 +453,12 @@ VIEWS.files = function (root) {
   }
   const rel = en => FS.path ? FS.path + '/' + en.name : en.name;
   function tile(en, idx) {
-    const th = h('div', { class: 'th' }, en.dir ? '📁' : en.kind === 'video' ? '🎞' : en.kind === 'audio' ? '♪' : en.kind === 'image' || en.kind === 'raw' ? '' : '📄');
+    const th = h('div', { class: 'th' }, ico(en.dir ? 'folder' : en.kind === 'video' ? 'video' : en.kind === 'audio' ? 'audio' : en.kind === 'image' || en.kind === 'raw' ? 'card' : 'file', 2.2));
     if (!en.dir && (en.kind === 'image' || en.kind === 'raw' || en.kind === 'video')) lazyThumb(th, rel(en));
-    const f = h('div', { class: 'f' + (FS.sel.has(en.name) ? ' sel' : ''), onclick: () => {
+    const f = h('div', { class: 'f' + (FS.sel.has(en.name) ? ' sel' : ''), 'data-kind': en.dir ? 'dir' : en.kind, onclick: () => {
       if (FS.select) { FS.sel.has(en.name) ? FS.sel.delete(en.name) : FS.sel.add(en.name); draw(); return; }
       if (en.dir) { FS.path = rel(en); FS.find = ''; load(); } else open(idx);
-    } }, th, h('div', { class: 'nm trunc' }, en.name), en.new ? h('span', { class: 'tag' }, t('newTag')) : null, h('span', { class: 'ck' }, '✓'));
+    } }, th, h('div', { class: 'nm trunc' }, en.name), en.new ? h('span', { class: 'tag' }, t('newTag')) : null, h('span', { class: 'ck' }, ico('check', 0.9)));
     return f;
   }
   const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); e.target._go && e.target._go(); } }), { root: sc, rootMargin: '200px' }) : null;
@@ -428,7 +467,7 @@ VIEWS.files = function (root) {
       const url = '/api/v1/thumb?medium=' + encodeURIComponent(FS.medium) + '&path=' + encodeURIComponent(p) + '&edge=240';
       for (let n = 0; n < 8; n++) {
         const r = await fetch(url).catch(() => null);
-        if (r && r.ok) { el.style.backgroundImage = 'url(' + URL.createObjectURL(await r.blob()) + ')'; el.textContent = ''; return; }
+        if (r && r.ok) { el.style.backgroundImage = 'url(' + URL.createObjectURL(await r.blob()) + ')'; el.replaceChildren(); return; }
         if (!r || r.status !== 503) return;
         await new Promise(x => setTimeout(x, 1500));
         if (!document.body.contains(el)) return;
@@ -454,7 +493,7 @@ VIEWS.files = function (root) {
     const n = FS.sel.size;
     const run = async (op, extra) => { try { const tk = await api('files/op', Object.assign({ op, medium: FS.medium, paths: [...FS.sel].map(x => FS.path ? FS.path + '/' + x : x) }, extra)); toast('…'); FS.sel.clear(); await waitTask(tk); await load(); } catch (e) { fail(e); } };
     return h('div', { class: 'actionbar' },
-      h('button', { class: 'btn small', onclick: nameDlg.bind(null, t('newFolder'), '', v => api('files/op', { op: 'mkdir', medium: FS.medium, path: FS.path, name: v }).then(load).catch(fail)) }, '＋ ' + t('newFolder')),
+      h('button', { class: 'btn small', onclick: nameDlg.bind(null, t('newFolder'), '', v => api('files/op', { op: 'mkdir', medium: FS.medium, path: FS.path, name: v }).then(load).catch(fail)) }, ico('plus'), ' ' + t('newFolder')),
       h('button', { class: 'btn small', disabled: n !== 1, onclick: () => { const nm = [...FS.sel][0]; nameDlg(t('rename'), nm, v => api('files/op', { op: 'rename', medium: FS.medium, path: FS.path ? FS.path + '/' + nm : nm, name: v }).then(() => { FS.sel.clear(); load(); }).catch(fail)); } }, t('rename')),
       h('button', { class: 'btn small', disabled: !n, onclick: () => pickFolder(async (m, p) => run('copy', { dest_medium: m, dest_path: p })) }, t('copyTo')),
       h('button', { class: 'btn small danger', disabled: !n, onclick: () => confirmDlg(t('deleteQ'), t('deleteText') + ' (' + n + ')', t('delete_'), true, () => run('delete', {})) }, t('delete_')));
@@ -471,8 +510,8 @@ VIEWS.files = function (root) {
       let l; try { l = await api('files?medium=' + encodeURIComponent(m) + '&path=' + encodeURIComponent(p) + '&limit=300'); } catch (e) { fail(e); return; }
       body.replaceChildren(h('div', { class: 'subtabs' }, media().map(x => h('button', { class: 'chip' + (x.id === m ? ' on' : ''), onclick: () => { m = x.id; p = ''; ld(); } }, x.name))),
         h('div', { class: 'small muted' }, '/' + p),
-        h('div', { class: 'list' }, p ? h('div', { class: 'item tap', onclick: () => { p = p.split('/').slice(0, -1).join('/'); ld(); } }, '↩ ..') : null,
-          (l.entries || []).filter(x => x.dir).map(x => h('div', { class: 'item tap', onclick: () => { p = p ? p + '/' + x.name : x.name; ld(); } }, '📁 ' + x.name))));
+        h('div', { class: 'list' }, p ? h('div', { class: 'item tap', onclick: () => { p = p.split('/').slice(0, -1).join('/'); ld(); } }, ico('up'), ' ..') : null,
+          (l.entries || []).filter(x => x.dir).map(x => h('div', { class: 'item tap', onclick: () => { p = p ? p + '/' + x.name : x.name; ld(); } }, ico('folder'), ' ' + x.name))));
     }
     ld();
   }
@@ -483,8 +522,8 @@ VIEWS.files = function (root) {
     if (pos < 0) { const en = entries[idx]; window.open('/api/v1/file?medium=' + encodeURIComponent(FS.medium) + '&path=' + encodeURIComponent(rel(en)) + '&dl=1'); return; }
     const stage = h('div', { class: 'stage' });
     const title = h('div', { class: 'grow trunc' });
-    const dl = h('a', { class: 'btn small', style: 'text-decoration:none' }, '⬇');
-    const ov = h('div', { class: 'full' }, h('div', { class: 'bar2' }, h('button', { class: 'btn small', onclick: () => ov.remove() }, '✕'), title, dl), stage);
+    const dl = h('a', { class: 'btn small', style: 'text-decoration:none' }, ico('download'));
+    const ov = h('div', { class: 'full' }, h('div', { class: 'bar2' }, h('button', { class: 'btn small', onclick: () => ov.remove() }, ico('close')), title, dl), stage);
     const prev = h('button', { class: 'nav', style: 'left:0', onclick: () => step(-1) }, '‹'), next = h('button', { class: 'nav', style: 'right:0', onclick: () => step(1) }, '›');
     function step(d) { const np = pos + d; if (np >= 0 && np < list.length) { pos = np; show(); } }
     async function show() {
@@ -539,7 +578,7 @@ const PARTS = {
     const all = [...(S.backup_drive ? [S.backup_drive] : []), ...(S.mirror_drive ? [S.mirror_drive] : []), ...S.drives.filter(d => d !== S.backup_drive && d !== S.mirror_drive), ...S.cards];
     const seen = new Set();
     for (const d of all) { if (seen.has(d.id)) continue; seen.add(d.id);
-      b.append(h('div', { class: 'card' }, storageRow(d, d.kind), h('div', { class: 'row between' }, h('span', { class: 'small muted' }, d.fstype + (d.read_only ? ' · ro' : '')), h('button', { class: 'btn small', onclick: () => confirmDlg(t('eject'), d.name, t('eject'), false, () => api('drives/eject', { id: d.id }).then(() => { toast(t('ejected')); refresh(); }).catch(fail)) }, '⏏ ' + t('eject'))))); }
+      b.append(h('div', { class: 'card' }, storageRow(d, d.kind), h('div', { class: 'row between' }, h('span', { class: 'small muted' }, d.fstype + (d.read_only ? ' · ro' : '')), h('button', { class: 'btn small', onclick: () => confirmDlg(t('eject'), d.name, t('eject'), false, () => api('drives/eject', { id: d.id }).then(() => { toast(t('ejected')); refresh(); }).catch(fail)) }, ico('eject'), ' ' + t('eject'))))); }
     if (!seen.size) b.append(h('div', { class: 'empty' }, t('noDrive')));
   },
   async settings(b) {
@@ -573,8 +612,8 @@ const PARTS = {
   },
   power(b) {
     b.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'gap:10px' },
-      h('button', { class: 'btn danger grow', id: 'poweroff', onclick: () => confirmDlg(t('powerOffQ'), '', t('powerOff'), true, () => api('power', { action: 'off' }).then(() => { }).catch(fail)) }, '⏻ ' + t('powerOff')),
-      h('button', { class: 'btn grow', onclick: () => confirmDlg(t('restartQ'), '', t('restart'), false, () => api('power', { action: 'reboot' }).then(() => showBig(t('restarting'))).catch(fail)) }, '↻ ' + t('restart')))));
+      h('button', { class: 'btn danger grow', id: 'poweroff', onclick: () => confirmDlg(t('powerOffQ'), '', t('powerOff'), true, () => api('power', { action: 'off' }).then(() => { }).catch(fail)) }, ico('power'), ' ' + t('powerOff')),
+      h('button', { class: 'btn grow', onclick: () => confirmDlg(t('restartQ'), '', t('restart'), false, () => api('power', { action: 'reboot' }).then(() => showBig(t('restarting'))).catch(fail)) }, ico('restart'), ' ' + t('restart')))));
   }
 };
 function clockDlg() {
@@ -603,7 +642,7 @@ async function wifiCard(box, set, row, sw) {
   if (w.hotspot) card.append(h('div', { class: 'pill good' }, t('hotspotOn')));
   if (w.connected) card.append(h('div', { style: 'margin:6px 0' }, h('b', null, w.connected), h('span', { class: 'muted' }, ' · ' + (w.ip || ''))));
   card.append(row(t('hotspot'), sw('hotspot_fallback')));
-  card.append(h('div', { class: 'list' }, (w.networks || []).map(n => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('div', { class: 'trunc' }, n.ssid), h('div', { class: 'small muted' }, (n.connected ? t('connected') : n.saved ? t('saved') : '') + (n.signal ? ' ' + n.signal + ' dBm' : '') + (n.secure ? ' 🔒' : ''))),
+  card.append(h('div', { class: 'list' }, (w.networks || []).map(n => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('div', { class: 'trunc' }, n.ssid), h('div', { class: 'small muted' }, (n.connected ? t('connected') : n.saved ? t('saved') : '') + (n.signal ? ' ' + n.signal + ' dBm' : '') + (n.secure ? ' (secured)' : ''))),
     n.connected ? null : h('button', { class: 'btn small', onclick: () => joinDlg(n) }, t('connect')),
     n.saved ? h('button', { class: 'btn small', onclick: () => { const s = (w.saved || []).find(x => x.ssid === n.ssid); if (s) api('wifi/forget', { id: s.id }).then(() => go('system')).catch(fail); } }, t('forget')) : null))));
   card.append(h('div', { class: 'row end' }, h('button', { class: 'btn small', onclick: async () => { box.replaceChildren(); box.append(h('div', { class: 'card muted' }, '…')); const r = await api('wifi?scan=1').catch(() => null); box.replaceChildren(); wifiCard(box, set, row, sw); } }, t('scan'))));

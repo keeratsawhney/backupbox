@@ -1,0 +1,4 @@
+# Settings read by /usr/libexec/bbx-run-bbxd. This file is on the read-only image;
+# put overrides in /data/bbx.conf (same syntax) instead.
+BBX_UPDATE_URL=""
+BBX_I2C_BUS=1

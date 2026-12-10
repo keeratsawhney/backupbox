@@ -1,0 +1,12 @@
+#!/bin/sh
+# The box's own name (bbx-xxxx), made once on the first boot and kept on /data. Needed before the
+# network and avahi start so the box is reachable as bbx-xxxx.local from the first minute.
+case "$1" in
+start)
+	name=$(/usr/bin/bbxd -data /data -print-hostname 2>/dev/null) || name=backupbox
+	hostname "$name"
+	echo "$name" > /run/hostname
+	grep -q "$name" /etc/hosts 2>/dev/null || true
+	;;
+esac
+exit 0

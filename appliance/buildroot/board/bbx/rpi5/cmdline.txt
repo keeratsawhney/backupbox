@@ -1,0 +1,1 @@
+root=/dev/mmcblk0p5 ro rootwait rootfstype=ext4 fsck.mode=skip quiet loglevel=3 logo.nologo vt.global_cursor_default=0 console=tty3 console=ttyAMA10,115200 8250.nr_uarts=0 net.ifnames=0
