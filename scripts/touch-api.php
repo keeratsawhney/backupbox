@@ -699,6 +699,10 @@
 		if ($down + $up > 300000) {
 			@mkdir($WORKING_DIR . '/tmp', 0775, true);
 			@touch($WORKING_DIR . '/tmp/remote-seen');
+			# the box fell asleep (fewer cores, lowest speed) and files are copied now: full speed again, the screen stays off
+			if (is_file('/var/lib/little-backup-box/sleep-mode.state')) {
+				shell_exec('sudo -n ' . escapeshellarg($WORKING_DIR . '/sleep-mode.sh') . ' wake > /dev/null 2>&1');
+			}
 		}
 		return(array('down' => $down, 'up' => $up));
 	}
@@ -1529,7 +1533,8 @@
 			}
 			# the box sleeps with its screen: fewer processor cores, the lowest speed, a slow LED (sleep-mode.sh); a touch wakes it at once.
 			# Never while a backup or a task on a drive runs.
-			if (!empty($_POST['on']) or (!touch_backup_running() and !touch_disk_task_running($constants))) {
+			# Nor while a computer copies files over the network (file transfer mode): the screen goes off, the cores stay on.
+			if (!empty($_POST['on']) or (!touch_backup_running() and !touch_disk_task_running($constants) and time() - (int)@filemtime($WORKING_DIR . '/tmp/remote-seen') > 60)) {
 				shell_exec('sudo -n ' . escapeshellarg($WORKING_DIR . '/sleep-mode.sh') . (!empty($_POST['on']) ? ' wake' : ' sleep') . ' > /dev/null 2>&1');
 			}
 			$backlight	= touch_backlight();

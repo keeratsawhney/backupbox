@@ -373,6 +373,7 @@
 
 		// file transfer mode: a network cable is connected, the box shares its drives (Windows \\box\media, Mac smb://box/media)
 		const transfer = data.transfer;
+		state.hasTransfer = !!transfer;
 		$('transfer-pill').hidden = !transfer;
 		$('transfer-card').hidden = !transfer;
 		if (transfer) {
@@ -661,7 +662,7 @@
 		// idle: every 5 s is enough (actions refresh at once), every 2 s while a backup runs
 		// (a screen that is off asks every 30 s: every request starts several programs on the box)
 		const dark = typeof sleepState !== 'undefined' && sleepState.asleep && !state.running;
-		statusTimer = setTimeout(pollStatus, dark ? 30000 : (state.failures ? Math.min(10000, STATUS_INTERVAL_MS * state.failures) : (state.running ? STATUS_INTERVAL_MS : STATUS_IDLE_INTERVAL_MS)));
+		statusTimer = setTimeout(pollStatus, dark ? (state.hasTransfer ? 8000 : 30000) : (state.failures ? Math.min(10000, STATUS_INTERVAL_MS * state.failures) : (state.running ? STATUS_INTERVAL_MS : STATUS_IDLE_INTERVAL_MS)));
 	}
 
 	function refreshStatusSoon() {
