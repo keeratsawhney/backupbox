@@ -56,6 +56,7 @@ type App struct {
 	History  *backup.History
 	Projects *projects.Store
 	Media    *media.Manager
+	MaintRun media.Runner // overrides the program runner for drive maintenance (tests)
 	Power    *power.Controller
 	PowerSys *power.Sys
 	Meter    *transfer.Meter

@@ -215,6 +215,20 @@ func (s *Server) routes() {
 		ok(w, nil)
 	}))
 
+	m.HandleFunc("/api/v1/drives/action", s.post(func(w http.ResponseWriter, r *http.Request) {
+		var b app.DriveAction
+		if decode(r, &b) != nil {
+			fail(w, 400, "bad request")
+			return
+		}
+		t, err := a.DriveAction(b)
+		if err != nil {
+			fail(w, 409, err.Error())
+			return
+		}
+		ok(w, map[string]any{"task": t.ID})
+	}))
+
 	// ----- files -----
 	m.HandleFunc("/api/v1/files", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()

@@ -1,9 +1,11 @@
 package media
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -135,5 +137,79 @@ func TestFolderProvider(t *testing.T) {
 	devs, _ := Folder{root}.List()
 	if len(devs) != 2 || devs[0].Kind != KindBackup || devs[1].UUID != "AAAA-1111" || devs[1].Kind != KindCard {
 		t.Fatalf("%+v", devs)
+	}
+}
+
+func maintSetup(fs string) (*Maintenance, *[]string, *fakeMounter) {
+	prov := &listProv{[]Device{{ID: "U1", Dev: "/dev/sda1", FSType: fs, Label: "OLD", Kind: KindDrive}}}
+	fm := &fakeMounter{map[string]bool{}, map[string]bool{}}
+	m := NewManager(prov, fm, "/run/media")
+	m.Poll()
+	var calls []string
+	mt := &Maintenance{M: m, Run: func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		if len(fm.mounted) != 0 {
+			calls = append(calls, "MOUNTED-WHILE-RUNNING")
+		}
+		calls = append(calls, name+" "+strings.Join(args, " "))
+		return []byte("clean"), nil
+	}}
+	return mt, &calls, fm
+}
+
+func TestMaintenanceUnmountsRunsToolAndMountsAgain(t *testing.T) {
+	cases := map[string]string{"exfat": "exfatlabel /dev/sda1 Wedding 2026", "vfat": "fatlabel /dev/sda1 WEDDING 202", "ext4": "e2label /dev/sda1 Wedding 2026", "ntfs": "ntfslabel /dev/sda1 Wedding 2026"}
+	for fs, want := range cases {
+		mt, calls, fm := maintSetup(fs)
+		if err := mt.Rename(context.Background(), "U1", "Wedding 2026"); err != nil {
+			t.Fatal(err)
+		}
+		if len(*calls) != 1 || (*calls)[0] != want {
+			t.Fatalf("%s: %v want %q", fs, *calls, want)
+		}
+		if len(fm.mounted) != 1 {
+			t.Fatalf("%s: not mounted again", fs)
+		}
+	}
+}
+
+func TestCheckRepairAndFormatCommands(t *testing.T) {
+	mt, calls, _ := maintSetup("exfat")
+	r, err := mt.Check(context.Background(), "U1", false)
+	if err != nil || !r.OK || r.Repaired {
+		t.Fatal(r, err)
+	}
+	r, _ = mt.Check(context.Background(), "U1", true)
+	if !r.Repaired {
+		t.Fatal("repair not reported")
+	}
+	if err := mt.Format(context.Background(), "U1", "ext4", "Photos"); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"fsck.exfat -n /dev/sda1", "fsck.exfat -p /dev/sda1", "mkfs.ext4 -F -q -L Photos /dev/sda1"}
+	if strings.Join(*calls, "|") != strings.Join(want, "|") {
+		t.Fatalf("%v", *calls)
+	}
+}
+
+func TestMaintenanceRefusesSystemDiskUnknownAndBadInput(t *testing.T) {
+	mt, calls, _ := maintSetup("exfat")
+	if err := mt.Format(context.Background(), "nope", "exfat", "x"); err == nil {
+		t.Fatal("unknown drive")
+	}
+	if err := mt.Format(context.Background(), "U1", "zfs", "x"); err == nil {
+		t.Fatal("unknown file system")
+	}
+	if err := mt.Rename(context.Background(), "U1", "///"); err == nil {
+		t.Fatal("label without usable characters")
+	}
+	mt.M.devs["SYS"] = Device{ID: "SYS", Dev: "/dev/mmcblk0p7", FSType: "ext4"}
+	if err := mt.Format(context.Background(), "SYS", "exfat", "x"); err != ErrProtected {
+		t.Fatal("the system disk must be protected:", err)
+	}
+	if len(*calls) != 0 {
+		t.Fatalf("no tool may run: %v", *calls)
+	}
+	if CleanLabel("vfat", "My Card: 1.5") != "MY CARD 15" || len(CleanLabel("exfat", "0123456789abcdefghij")) != 15 {
+		t.Fatal("label cleaning")
 	}
 }

@@ -68,6 +68,17 @@ const SP = process.env.BBX_OUT || '.';
       if ((await sc.evaluate(e => e.scrollTop)) <= 0) errs.push(name + ': drag scroll did not scroll');
     }
     await p.click('[data-part=drives]'); await p.waitForTimeout(300); await shot('14-drives');
+    // drive maintenance: manage sheet, rename, check, and a format that needs a second confirm
+    await p.click('[data-act=manage] >> nth=0'); await p.waitForSelector('[data-act=format]'); await shot('14b-manage');
+    await p.fill('[data-field=drivename]', 'Wedding Archive'); await p.click('[data-act=rename]');
+    await p.waitForSelector('.scrim', { state: 'detached', timeout: 8000 }); await p.waitForTimeout(500);
+    await p.click('[data-act=manage] >> nth=0'); await p.click('[data-act=check]');
+    await p.waitForSelector('text=No problems found', { timeout: 8000 }); await shot('14c-check'); await p.click('text=OK');
+    await p.click('[data-act=manage] >> nth=0'); await p.click('[data-act=format]');
+    await p.waitForSelector('text=Erase everything'); await shot('14d-format-confirm');
+    const fmtCalls = []; p.on('request', r => { if (r.url().includes('drives/action')) fmtCalls.push(r.postData()); });
+    await p.click('text=Cancel'); await p.waitForTimeout(300);
+    if (fmtCalls.length) errs.push(name + ': format started without the confirm');
     await p.click('[data-part=power]'); await shot('15-power');
     await p.click('#poweroff'); await shot('16-poweroff-confirm'); await p.click('.sheet >> text=Cancel');
     await p.evaluate(async () => {

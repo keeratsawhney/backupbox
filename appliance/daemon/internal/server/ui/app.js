@@ -128,7 +128,7 @@ function sheet(title, body, buttons, opts) {
   const scrim = h('div', { class: 'scrim' + (opts.center ? ' center' : ''), onclick: e => { if (e.target === scrim && !opts.sticky) close(); } });
   const close = () => { scrim.remove(); if (opts.onclose) opts.onclose(); };
   const sh = h('div', { class: 'sheet' }, title && h('h2', null, title), body, buttons && h('div', { class: 'row end' }, buttons(close)));
-  scrim.append(sh); layer.append(scrim);
+  dragScroll(sh); scrim.append(sh); layer.append(scrim);
   return { close, el: sh };
 }
 function confirmDlg(title, text, okLabel, danger, onOk) {
@@ -578,7 +578,7 @@ const PARTS = {
     const all = [...(S.backup_drive ? [S.backup_drive] : []), ...(S.mirror_drive ? [S.mirror_drive] : []), ...S.drives.filter(d => d !== S.backup_drive && d !== S.mirror_drive), ...S.cards];
     const seen = new Set();
     for (const d of all) { if (seen.has(d.id)) continue; seen.add(d.id);
-      b.append(h('div', { class: 'card' }, storageRow(d, d.kind), h('div', { class: 'row between' }, h('span', { class: 'small muted' }, d.fstype + (d.read_only ? ' · ro' : '')), h('button', { class: 'btn small', onclick: () => confirmDlg(t('eject'), d.name, t('eject'), false, () => api('drives/eject', { id: d.id }).then(() => { toast(t('ejected')); refresh(); }).catch(fail)) }, ico('eject'), ' ' + t('eject'))))); }
+      b.append(h('div', { class: 'card' }, storageRow(d, d.kind), h('div', { class: 'row between' }, h('span', { class: 'small muted' }, d.fstype + (d.read_only ? ' · ro' : '')), h('button', { class: 'btn small', 'data-act': 'manage', onclick: () => manageDrive(d) }, t('manage')), h('button', { class: 'btn small', onclick: () => confirmDlg(t('eject'), d.name, t('eject'), false, () => api('drives/eject', { id: d.id }).then(() => { toast(t('ejected')); refresh(); }).catch(fail)) }, ico('eject'), ' ' + t('eject'))))); }
     if (!seen.size) b.append(h('div', { class: 'empty' }, t('noDrive')));
   },
   async settings(b) {
@@ -651,6 +651,38 @@ async function wifiCard(box, set, row, sw) {
 function joinDlg(n) {
   const inp = h('input', { type: 'password', placeholder: t('wifiPw'), autocomplete: 'off' });
   const s = sheet(n.ssid, n.secure && !n.saved ? h('label', { class: 'field' }, inp) : null, c => [h('button', { class: 'btn', onclick: c }, t('cancel')), h('button', { class: 'btn primary', onclick: async () => { try { await api('wifi/connect', { ssid: n.ssid, psk: inp.value }); c(); toast(t('connected')); } catch (e) { fail(e); } } }, t('connect'))], { center: true });
+}
+// ---------- drive maintenance: rename, check, repair, format ----------
+async function driveTask(action, d, extra, busyText) {
+  const wait = sheet(busyText, h('div', { class: 'muted' }, d.name), null, { center: true, sticky: true });
+  try {
+    const r = await api('drives/action', Object.assign({ id: d.id, action }, extra));
+    let tk = { state: 'running' };
+    for (let n = 0; n < 7200 && tk.state === 'running'; n++) { await new Promise(x => setTimeout(x, 600)); tk = await api('tasks?id=' + r.task); }
+    wait.close();
+    if (tk.state === 'failed') return fail(new Error(tk.error));
+    const res = tk.result;
+    if (res && typeof res === 'object' && 'ok' in res) {
+      const msg = res.ok ? (res.repaired ? t('driveRepaired') : t('driveClean')) : t('driveErrors');
+      sheet(t('check'), h('div', null, h('div', { class: res.ok ? '' : 'err' }, msg), h('pre', { class: 'small muted out' }, res.output || '')), c => [h('button', { class: 'btn primary', onclick: c }, t('ok'))], { center: true });
+    } else toast(t('done'));
+    refresh();
+  } catch (e) { wait.close(); fail(e); }
+}
+function manageDrive(d) {
+  const name = h('input', { type: 'text', value: d.name, maxlength: 32, 'data-field': 'drivename', placeholder: t('driveName') });
+  const fs = h('select', { 'data-field': 'fstype' }, ['exfat', 'ext4', 'vfat'].map(f => h('option', { value: f }, f === 'vfat' ? 'FAT32' : f)));
+  const sh = sheet(d.name, h('div', { class: 'col' },
+    h('div', { class: 'small muted' }, d.fstype + (d.total ? ' · ' + bytes(d.total) : '')),
+    h('div', { class: 'row' }, h('label', { class: 'field grow' }, name),
+    h('button', { class: 'btn', 'data-act': 'rename', onclick: () => { sh.close(); driveTask('rename', d, { label: name.value }, t('renaming')); } }, t('rename'))),
+    h('div', { class: 'row' },
+      h('button', { class: 'btn', 'data-act': 'check', onclick: () => { sh.close(); driveTask('check', d, {}, t('checking')); } }, t('check')),
+      h('button', { class: 'btn', 'data-act': 'repair', onclick: () => { sh.close(); confirmDlg(t('repair'), t('repairWarn'), t('repair'), false, () => driveTask('repair', d, {}, t('repairing'))); } }, t('repair'))),
+    h('hr'),
+    h('label', { class: 'field' }, h('span', { class: 'small muted' }, t('newFs')), fs),
+    h('button', { class: 'btn danger', 'data-act': 'format', onclick: () => { sh.close(); confirmDlg(t('format') + ' ' + d.name + '?', t('formatWarn'), t('formatNow'), true, () => driveTask('format', d, { label: name.value, fstype: fs.value }, t('formatting'))); } }, t('format'))),
+    c => [h('button', { class: 'btn', onclick: c }, t('close'))], { center: true });
 }
 async function installUpdate() {
   try {

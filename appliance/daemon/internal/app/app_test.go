@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -276,5 +277,38 @@ func TestTransferModeFollowsTheCable(t *testing.T) {
 	a.xferTick(false)
 	if f.downs != 1 {
 		t.Fatalf("%+v", f)
+	}
+}
+
+func TestDriveActionRunsAsTaskAndIsRefusedWhenBusy(t *testing.T) {
+	e := newEnv(t)
+	a := e.a
+	var ran []string
+	a.MaintRun = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		ran = append(ran, name)
+		return []byte("ok"), nil
+	}
+	bk, _ := a.Media.BackupDrive()
+	tk, err := a.DriveAction(DriveAction{ID: bk.ID, Action: "check"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 200; i++ {
+		if got, _ := a.Tasks.Get(tk.ID); got.State != TaskRunning {
+			if got.State != TaskDone {
+				t.Fatalf("%+v", got)
+			}
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if len(ran) != 1 {
+		t.Fatalf("tool not run: %v", ran)
+	}
+	if _, err := a.DriveAction(DriveAction{ID: "nope", Action: "check"}); err == nil {
+		t.Fatal("unknown drive accepted")
+	}
+	if _, err := a.DriveAction(DriveAction{ID: bk.ID, Action: "explode"}); err == nil {
+		t.Fatal("unknown action accepted")
 	}
 }

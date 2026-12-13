@@ -238,6 +238,16 @@ func (m *Manager) Eject(id string) error {
 	return nil
 }
 
+// Release forgets a drive that was ejected or worked on and looks again: the next poll sees it as new
+// (it may have a new label or file system) and mounts it.
+func (m *Manager) Release(id string) {
+	m.mu.Lock()
+	delete(m.failed, id)
+	delete(m.devs, id)
+	m.mu.Unlock()
+	_ = m.Poll()
+}
+
 func safeName(d Device) string {
 	n := d.UUID
 	if n == "" {
