@@ -1,0 +1,22 @@
+# Backup Box - Raspberry Pi 5 boot configuration (slot A).
+# Written for the Waveshare 5" DSI 800x480 panel; panel/overlay lines marked
+# VERIFY must be confirmed on real hardware (see docs/testing.md).
+
+kernel=Image
+arm_64bit=1
+disable_overscan=1
+disable_splash=1
+boot_delay=0
+
+# GPU / display stack (KMS)
+dtoverlay=vc4-kms-v3d
+
+# DSI panel + touch. VERIFY: overlay name/params for the exact panel revision
+# and the DSI port used (dsi0 vs dsi1).
+dtoverlay=vc4-kms-dsi-waveshare-panel,5_0_inch
+
+# I2C bus 1 for the INA231 battery monitor
+dtparam=i2c_arm=on
+
+# Faster boot: no HDMI audio probing, no bluetooth uart needed here
+dtparam=audio=off

@@ -1,0 +1,12 @@
+[Unit]
+Description=Attach the INA231 battery monitor on I2C (optional hardware)
+After=systemd-modules-load.service
+ConditionPathExists=/sys/class/i2c-adapter/i2c-1
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/bbx/ina231.sh
+
+[Install]
+WantedBy=multi-user.target

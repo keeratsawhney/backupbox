@@ -1,0 +1,8 @@
+# build outputs
+/daemon/backupboxd
+/daemon/dist/
+/out/
+/.buildroot/
+*.img
+*.img.xz
+node_modules/

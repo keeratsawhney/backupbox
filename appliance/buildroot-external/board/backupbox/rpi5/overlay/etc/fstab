@@ -1,0 +1,5 @@
+# Root is mounted read-only by the kernel (root=PARTLABEL=root-a ro).
+# /var is a tmpfs (set up by Buildroot's systemd skeleton), /run and /tmp by systemd.
+# /data is the only persistent, writable place: settings, identity, TLS key.
+PARTLABEL=data  /data  ext4  noatime,nodev,nosuid,noexec,errors=remount-ro,commit=30  0  2
+tmpfs           /tmp   tmpfs nodev,nosuid,mode=1777,size=64m  0  0

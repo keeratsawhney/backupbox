@@ -1,0 +1,34 @@
+# Built in (no initramfs): everything needed to reach the root filesystem and
+# to mount cards/drives without modules.
+CONFIG_EFI_PARTITION=y
+CONFIG_SQUASHFS=y
+CONFIG_SQUASHFS_ZSTD=y
+CONFIG_SQUASHFS_FILE_DIRECT=y
+CONFIG_EXT4_FS=y
+CONFIG_VFAT_FS=y
+CONFIG_FAT_DEFAULT_UTF8=y
+CONFIG_EXFAT_FS=y
+CONFIG_NTFS3_FS=y
+CONFIG_BLK_DEV_NVME=y
+CONFIG_USB_STORAGE=y
+CONFIG_USB_UAS=y
+CONFIG_MMC=y
+# Filesystem used on the card/drive must be recognised at hotplug time
+CONFIG_NLS_UTF8=y
+CONFIG_NLS_CODEPAGE_437=y
+CONFIG_NLS_ISO8859_1=y
+# INA231 (power monitor) and I2C userspace
+CONFIG_I2C_CHARDEV=y
+CONFIG_SENSORS_INA2XX=y
+# DSI panel and touch controllers used by Waveshare 5" panels. VERIFY symbol
+# names against the pinned kernel tree on first build; unknown symbols are
+# dropped silently by kconfig.
+CONFIG_DRM_PANEL_WAVESHARE_TOUCHSCREEN=y
+CONFIG_TOUCHSCREEN_EDT_FT5X06=y
+CONFIG_TOUCHSCREEN_GOODIX=y
+CONFIG_BACKLIGHT_CLASS_DEVICE=y
+# Uevents for hotplug
+# CONFIG_UEVENT_HELPER is not set
+# No wireless extensions needed, nl80211 only
+CONFIG_CFG80211=y
+CONFIG_MAC80211=y

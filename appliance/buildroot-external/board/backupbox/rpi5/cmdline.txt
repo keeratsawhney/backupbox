@@ -1,0 +1,1 @@
+root=PARTLABEL=root-a rootfstype=squashfs ro rootwait quiet loglevel=3 net.ifnames=0 systemd.show_status=0 fsck.mode=skip logo.nologo vt.global_cursor_default=0 console=ttyAMA10,115200
