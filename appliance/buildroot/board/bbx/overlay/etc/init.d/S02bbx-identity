@@ -3,6 +3,7 @@
 # network and avahi start so the box is reachable as bbx-xxxx.local from the first minute.
 case "$1" in
 start)
+	/usr/libexec/bbx-splash "Setting up this box" 35
 	name=$(/usr/bin/bbxd -data /data -print-hostname 2>/dev/null) || name=backupbox
 	hostname "$name"
 	echo "$name" > /run/hostname

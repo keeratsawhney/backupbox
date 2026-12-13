@@ -1,0 +1,11 @@
+#!/bin/sh
+# First thing at boot: studio-coloured splash on the framebuffer, so the screen is never just black
+# or kernel text. Later init scripts move the progress line with bbx-splash.
+case "$1" in
+start)
+	i=0
+	while [ ! -e /dev/fb0 ] && [ "$i" -lt 50 ]; do i=$((i + 1)); sleep 0.1; done
+	/usr/libexec/bbx-splash "Starting" 5
+	;;
+esac
+exit 0

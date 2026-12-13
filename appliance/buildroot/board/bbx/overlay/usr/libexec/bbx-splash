@@ -1,0 +1,4 @@
+#!/bin/sh
+# usage: bbx-splash "text" percent   - moves the boot progress line. Never fails and never waits long.
+/usr/bin/bbxd splash -msg "${1:-}" -pct "${2:--1}" >/dev/null 2>&1
+exit 0

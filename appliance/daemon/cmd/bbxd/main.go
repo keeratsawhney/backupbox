@@ -4,9 +4,11 @@
 //	bbxd                       run on the box
 //	bbxd -dev DIR              development: DIR/backup, DIR/cards/*, DIR/mirror stand in for drives
 //	bbxd thumb-worker F EDGE   internal: sandboxed preview worker
+//	bbxd splash -msg TEXT -pct N   paint the boot screen on the framebuffer (used by init)
 package main
 
 import (
+	"bbxd/internal/splash"
 	"context"
 	"crypto/tls"
 	"flag"
@@ -33,6 +35,9 @@ var version = "2026.12.1"
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "thumb-worker" {
 		os.Exit(thumbs.WorkerMain(os.Args[2:]))
+	}
+	if len(os.Args) > 1 && os.Args[1] == "splash" {
+		os.Exit(splashMain(os.Args[2:]))
 	}
 	var (
 		dev       = flag.String("dev", "", "development: folder with backup/, cards/ and mirror/ standing in for drives")
@@ -134,4 +139,22 @@ func wifiLoop(ctx context.Context, a *app.App) {
 			}
 		}
 	}
+}
+
+// splashMain paints the boot screen. It never fails the boot: problems are reported and exit 0 is not
+// forced here, the init wrapper ignores the status.
+func splashMain(args []string) int {
+	fs := flag.NewFlagSet("splash", flag.ContinueOnError)
+	dev := fs.String("dev", "/dev/fb0", "framebuffer device")
+	sys := fs.String("sys", "/sys/class/graphics/fb0", "framebuffer sysfs directory")
+	msg := fs.String("msg", "", "progress line")
+	pct := fs.Int("pct", -1, "progress 0-100, -1 hides the bar")
+	if fs.Parse(args) != nil {
+		return 2
+	}
+	if err := splash.Paint(*dev, *sys, "Backup Box", *msg, *pct); err != nil {
+		fmt.Fprintln(os.Stderr, "splash:", err)
+		return 1
+	}
+	return 0
 }

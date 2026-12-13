@@ -7,6 +7,7 @@ export LIBSEAT_BACKEND=seatd
 export WLR_NO_HARDWARE_CURSORS=1
 export COG_PLATFORM_FDO_VIEW_FULLSCREEN=1
 
+/usr/libexec/bbx-splash "Starting the app" 80
 # wait until the daemon answers (it is started by init in parallel)
 i=0
 while ! wget -q -O /dev/null http://127.0.0.1:8080/api/v1/ping 2>/dev/null; do

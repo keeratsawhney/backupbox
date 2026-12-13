@@ -3,6 +3,7 @@
 # (hotspot, file transfer mode on the cable).
 case "$1" in
 start)
+	/usr/libexec/bbx-splash "Starting network" 50
 	ip link set lo up
 	rfkill unblock wifi 2>/dev/null
 	[ -e /data/wifi/wpa_supplicant.conf ] || cat > /data/wifi/wpa_supplicant.conf <<'EOF'

@@ -17,6 +17,7 @@ grow() {
 
 case "$1" in
 start)
+	/usr/libexec/bbx-splash "Preparing storage" 20
 	mkdir -p /data
 	grow
 	e2fsck -p "$DEV" >/dev/null 2>&1
