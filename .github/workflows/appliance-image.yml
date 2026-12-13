@@ -6,6 +6,11 @@ name: Appliance image (Raspberry Pi 5)
 # applies; ccache + cached downloads make later runs much shorter).
 
 on:
+  # TEMPORARY: lets the workflow run from this branch before it exists on the
+  # default branch (dispatch needs it there). Remove once merged.
+  push:
+    branches: [claude/dreamy-bell-7wq97e]
+    paths: ['.github/workflows/appliance-image.yml']
   workflow_dispatch:
     inputs:
       release:
@@ -78,7 +83,7 @@ jobs:
   image:
     name: Build image
     needs: verify
-    if: ${{ inputs.build_image }}
+    if: ${{ github.event_name == 'push' || inputs.build_image }}
     runs-on: ubuntu-24.04
     timeout-minutes: 355
     steps:
@@ -108,7 +113,7 @@ jobs:
       - name: Build
         env:
           BR2_DL_DIR: ${{ github.workspace }}/appliance/out/dl
-          RELEASE: ${{ inputs.release }}
+          RELEASE: ${{ inputs.release || 'dev' }}
         run: appliance/scripts/build-image.sh build
 
       - name: Verify checksum
@@ -117,7 +122,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: backupbox-rpi5-${{ inputs.release }}
+          name: backupbox-rpi5-${{ inputs.release || 'dev' }}
           path: |
             appliance/out/images/backupbox-rpi5.img.xz
             appliance/out/images/backupbox-rpi5.img.xz.sha256
