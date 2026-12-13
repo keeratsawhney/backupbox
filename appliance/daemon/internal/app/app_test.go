@@ -360,3 +360,40 @@ func TestFTPIsOffByDefaultStartsOnSettingAndSeesTheDrives(t *testing.T) {
 		t.Fatal("port 0 accepted")
 	}
 }
+
+func TestBluetoothStartIsOnlyForAKnownCardAndNeverGuesses(t *testing.T) {
+	e := newEnv(t)
+	a := e.a
+	e.shoot(t, "A.JPG", 1000, t0)
+	src, act := a.BLE()
+	if got, _ := act.StartDefaultBackup(); got != "no_default" {
+		t.Fatalf("unknown card must not start: %s", got)
+	}
+	if a.BackupRunning() {
+		t.Fatal("started by itself")
+	}
+	if l := src.Lines(); len(l) < 2 || l[0] != "Card ready" {
+		t.Fatalf("%v", l)
+	}
+	card := a.Media.Cards()[0]
+	a.StartBackup(StartRequest{CardID: card.ID, Client: "Acme", Event: "Wedding", Crew: "Crew A", Card: "Card 1"})
+	e.wait(t)
+	e.shoot(t, "B.JPG", 500, t0.Add(time.Hour))
+	got, err := act.StartDefaultBackup()
+	if err != nil || got != "started" {
+		t.Fatalf("known card, known event: %s %v", got, err)
+	}
+	if again, _ := act.StartDefaultBackup(); again != "running" && again != "started" {
+		t.Fatalf("%s", again)
+	}
+	j := e.wait(t)
+	if j.State != "done" || j.Report.Copied != 1 {
+		t.Fatalf("only the new file: %+v", j.Report)
+	}
+	if ssid, psk, ok := src.Hotspot(); !ok || ssid == "" || psk == "" {
+		t.Fatal("hotspot details for the app")
+	}
+	if err := act.StopBackup(); err != nil {
+		t.Fatal("stopping when nothing runs is not an error for a phone:", err)
+	}
+}

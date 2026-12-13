@@ -1,7 +1,7 @@
-// Package ble holds the protocol of the Bluetooth Low Energy service the Android app uses, independent of
-// the Bluetooth stack: the three characteristics (status, command, wifi) with the same UUIDs and JSON
-// payloads as the old box, so the existing app keeps working. The transport (BlueZ GATT server with
-// passkey pairing) plugs in through the Transport interface; see docs/ble.md for its status.
+// Package ble holds the protocol of the Bluetooth Low Energy service the Android app uses, the three
+// characteristics (status, command, wifi) with the same UUIDs and JSON payloads as the old box, so the
+// existing app keeps working. The payloads are independent of the Bluetooth stack; bluez.go serves them
+// as a GATT server over D-Bus (BlueZ) with passkey pairing. See docs/ble.md.
 package ble
 
 import (
@@ -117,11 +117,4 @@ func Passkey() string {
 		panic(err)
 	}
 	return fmt.Sprintf("%06d", n.Int64())
-}
-
-// Transport is the Bluetooth stack side (BlueZ over D-Bus). Not implemented in this tree yet.
-type Transport interface {
-	Serve(src Source, act Actions, showPasskey func(code string)) error
-	Notify(status []byte)
-	Close() error
 }

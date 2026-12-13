@@ -30,6 +30,7 @@ const ICON_PATHS = {
   card: '<path d="M7 3h8l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM10 7v3M13 7v3"/>',
   drive: '<rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 13h.01M11 13h6"/>',
   bolt: '<path d="M13 2L5 14h6l-1 8 8-12h-6z"/>',
+  bluetooth: '<path d="M7 7l10 10-5 5V2l5 5L7 17"/>',
   battery: '<rect x="2" y="8" width="17" height="9" rx="2"/><path d="M21 11v3"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
@@ -206,6 +207,7 @@ function connectWS() {
 function drawTop(offline) {
   const p = $('#pills'); p.replaceChildren();
   if (offline) { p.append(h('span', { class: 'pill bad' }, ico('warn'), ' offline')); return; }
+  if (S.pairing && KIOSK) p.append(h('span', { class: 'pill good', 'data-pairing': S.pairing }, ico('bluetooth'), ' ' + t('btCode') + ' ' + S.pairing.slice(0, 3) + ' ' + S.pairing.slice(3)));
   if (S.under_voltage) p.append(h('span', { class: 'pill bad' }, ico('bolt'), ' ' + t('underVoltage')));
   if (S.clock.suspect) p.append(h('span', { class: 'pill warn' }, ico('clock'), ' ?'));
   if (S.temp != null) p.append(h('span', { class: 'pill' + (S.temp > 75 ? ' bad' : S.temp > 65 ? ' warn' : '') }, Math.round(S.temp) + '°C'));

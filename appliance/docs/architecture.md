@@ -37,8 +37,10 @@ the old scripts were read only as a description of behaviour (see `parity-checkl
 
 ### One static Go daemon
 * `bbxd` does hotplug, mounting, the card registry, the copy engine, thumbnails, Wi-Fi/hotspot, the transfer
-  mode, sleep/power logic, battery, updates, the HTTP + WebSocket API and serves the embedded UI.
-* Standard library only (no third-party module): nothing to vendor or audit, a 7 MB static arm64 ELF
+  mode, sleep/power logic, battery, updates, drive rename/check/format, an optional FTP server, the Bluetooth LE
+  service for the Android app, the boot splash (`bbxd splash`), the HTTP + WebSocket API and serves the embedded UI.
+* Standard library only, with ONE exception: `github.com/godbus/dbus/v5` (BSD-2, vendored in `daemon/vendor/`) for
+  the BlueZ GATT server (see ble.md). A static arm64 ELF of about 12 MB before Buildroot strips it
   (Go 1.23.8, the version Buildroot 2025.02 ships; built and tested with it).
 * Goroutines instead of a web server with a worker pool: the old box could hang when thumbnail jobs took all
   PHP workers. Here one thumbnail runs at a time in its own process and everything else stays responsive.

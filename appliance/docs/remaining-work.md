@@ -22,10 +22,11 @@
 10. **Security review of the built image**: no SSH, no getty, locked root, no key in the image, file permissions.
 
 ## Before the new OS can replace the current one
-* Owner decisions on every `deferred` row in `parity-checklist.md` (mail, social posting, cloud/rclone, VPN, FTP,
+* Owner decisions on every `deferred` row in `parity-checklist.md` (mail, social posting, cloud/rclone, VPN,
   OLED/buttons, gphoto2/MTP sources, rename/move/EXIF options). None is removed silently; none is built.
-* Not built yet although in scope: Bluetooth GATT transport (`docs/ble.md`), boot splash, drive rename/check/repair/format,
-  "check files" shortcut after a backup, per-folder back history, battery settings screen, SMART/wear warnings in the UI,
+* Built since, but only checked in software (need the real box): Bluetooth GATT service (`docs/ble.md`), boot splash,
+  drive rename/check/repair/format, FTP server.
+* Not built yet although in scope: "check files" shortcut after a backup, per-folder back history, battery settings screen, SMART/wear warnings in the UI,
   an `ssh_enabled` effect (the setting exists; the image has no SSH server), HFS+ in the kernel fragment.
 * Soak tests: days of hotplug cycles, 256 GB card backups, power loss during copy and during an update.
 * An update server and a release process that signs bundles.

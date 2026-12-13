@@ -84,6 +84,10 @@ const SP = process.env.BBX_OUT || '.';
     const fmtCalls = []; p.on('request', r => { if (r.url().includes('drives/action')) fmtCalls.push(r.postData()); });
     await p.click('text=Cancel'); await p.waitForTimeout(300);
     if (fmtCalls.length) errs.push(name + ': format started without the confirm');
+    // Bluetooth pairing code in the top bar (kiosk only; the real code comes from BlueZ, tested in internal/ble)
+    await p.route('**/api/v1/status', async r => { const resp = await r.fetch(); const j = await resp.json(); j.data.pairing = '042917'; await r.fulfill({ response: resp, json: j }); });
+    await p.waitForSelector('[data-pairing]', { timeout: 8000 }); await shot('14e-pairing');
+    await p.unroute('**/api/v1/status');
     await p.click('[data-part=power]'); await shot('15-power');
     await p.click('#poweroff'); await shot('16-poweroff-confirm'); await p.click('.sheet >> text=Cancel');
     await p.evaluate(async () => {

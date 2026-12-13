@@ -8,11 +8,13 @@
 package main
 
 import (
+	"bbxd/internal/ble"
 	"bbxd/internal/splash"
 	"context"
 	"crypto/tls"
 	"flag"
 	"fmt"
+	"github.com/godbus/dbus/v5"
 	"net"
 	"net/http"
 	"os"
@@ -86,6 +88,9 @@ func main() {
 	if a.Wifi != nil {
 		go wifiLoop(ctx, a)
 	}
+	if *dev == "" && *real {
+		startBluetooth(ctx, a)
+	}
 	h := server.New(a).Handler()
 	srv := &http.Server{Addr: *httpAddr, Handler: h, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
 	go func() {
@@ -157,4 +162,17 @@ func splashMain(args []string) int {
 		return 1
 	}
 	return 0
+}
+
+// startBluetooth serves the Android app's Bluetooth LE service through BlueZ (system bus). It keeps
+// trying until bluetoothd and an adapter are there, so a late or missing radio never stops the box.
+func startBluetooth(ctx context.Context, a *app.App) {
+	conn, err := dbus.SystemBus()
+	if err != nil {
+		a.Log.Printf("Bluetooth: no system bus: %v", err)
+		return
+	}
+	src, act := a.BLE()
+	s := &ble.Server{Conn: conn, Src: src, Act: act, ShowPasskey: a.ShowPairing, Log: a.Log}
+	go s.Run(ctx)
 }
