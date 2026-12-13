@@ -26,6 +26,8 @@ type Settings struct {
 	HotspotFallback bool   `json:"hotspot_fallback"` // open own network when no known Wi-Fi is in range
 	DeepVerify      bool   `json:"deep_verify"`      // also re-hash files that were already on the drive
 	SSHEnabled      bool   `json:"ssh_enabled"`      // off by default
+	FTPEnabled      bool   `json:"ftp_enabled"`      // FTP server for the drives, off by default
+	FTPPort         int    `json:"ftp_port"`         // 21 unless changed
 	LastProject     struct {
 		Client string `json:"client"`
 		Event  string `json:"event"`
@@ -46,7 +48,7 @@ type Settings struct {
 func Defaults() Settings {
 	s := Settings{
 		Language: "en", BrightnessPct: 100, ScreenOffMin: 5, LightSleep: true, AfterBackup: "stay",
-		AfterTransfer: "stay", Timezone: "UTC", HotspotFallback: true,
+		AfterTransfer: "stay", Timezone: "UTC", HotspotFallback: true, FTPPort: 21,
 	}
 	s.Battery.InvertCurrent = true
 	return s
@@ -107,6 +109,8 @@ func Validate(n Settings) error {
 		return fmt.Errorf("after backup must be stay, sleep or off")
 	case n.AfterTransfer != "stay" && n.AfterTransfer != "sleep" && n.AfterTransfer != "off":
 		return fmt.Errorf("after transfer must be stay, sleep or off")
+	case n.FTPPort < 1 || n.FTPPort > 65535:
+		return fmt.Errorf("FTP port must be 1-65535")
 	case !in(n.IdleOffMin, 0, 30, 60, 120):
 		return fmt.Errorf("idle power-off must be never, 30, 60 or 120 minutes")
 	}

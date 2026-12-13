@@ -62,6 +62,11 @@ const SP = process.env.BBX_OUT || '.';
     // system
     await p.click('#tabs [data-tab=system]'); await p.waitForTimeout(400); await shot('12-system');
     await p.click('[data-part=settings]'); await p.waitForTimeout(1200); await shot('13-settings');
+    // FTP: off by default; the switch starts it and the line says where
+    await p.evaluate(() => fetch('/api/v1/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ftp_port: 28021 }) }));
+    if (await p.locator('[data-ftp=off]').count() !== 1) errs.push(name + ': FTP not shown as off by default');
+    await p.locator('[data-sw=ftp]').scrollIntoViewIfNeeded(); await p.click('[data-sw=ftp]'); await p.waitForSelector('[data-ftp=on]', { timeout: 5000 }); await shot('13b-ftp');
+    await p.click('[data-sw=ftp]'); await p.waitForSelector('[data-ftp=off]', { timeout: 5000 });
     if (name === 'kiosk') { // drag scroll with the mouse (touch scrolls natively)
       const sc = p.locator('.scroll'); const bb = await sc.boundingBox();
       await p.mouse.move(bb.x + 120, bb.y + 220); await p.mouse.down(); await p.mouse.move(bb.x + 120, bb.y + 60, { steps: 8 }); await p.mouse.up();

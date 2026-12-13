@@ -606,6 +606,11 @@ const PARTS = {
     b.append(h('div', { class: 'card' }, h('h3', null, t('backup')),
       row(t('backupDrive'), sel('backup_drive', dr)), row(t('mirrorDrive'), sel('mirror_drive', [['', t('none')], ...dr.slice(1)])),
       row(t('mirrorAuto'), sw('mirror_auto')), row(t('deepVerify'), sw('deep_verify'))));
+    const ftpLine = h('div', { class: 'small muted' }), ftpErr = h('div', { class: 'small err' });
+    const ftpShow = f => { f = f || {}; ftpLine.dataset.ftp = f.running ? 'on' : 'off'; ftpLine.textContent = f.running ? t('ftpRunning').replace('{p}', f.port) : t('ftpHint'); ftpErr.textContent = f.error || ''; };
+    ftpShow(S.ftp);
+    const ftpSw = h('div', { class: 'sw' + (CFG.ftp_enabled ? ' on' : ''), role: 'switch', 'data-sw': 'ftp', onclick: () => set('ftp_enabled', !CFG.ftp_enabled).then(async () => { ftpSw.classList.toggle('on', !!CFG.ftp_enabled); await new Promise(r => setTimeout(r, 200)); try { ftpShow((await api('status')).ftp); } catch (e) { } }) });
+    b.append(h('div', { class: 'card' }, h('h3', null, t('ftp')), row(t('ftpOn'), ftpSw), ftpErr, ftpLine));
     const wf = h('div'); b.append(wf); wifiCard(wf, set, row, sw);
     const up = h('div'); b.append(up); updateCard(up);
     if (KIOSK) b.append(h('div', { class: 'card' }, h('h3', null, t('access')), h('button', { class: 'btn', id: 'showpw', onclick: credDlg }, t('showPw'))));

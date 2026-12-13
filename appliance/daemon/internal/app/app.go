@@ -56,6 +56,7 @@ type App struct {
 	History  *backup.History
 	Projects *projects.Store
 	Media    *media.Manager
+	FTP      *ftpState
 	MaintRun media.Runner // overrides the program runner for drive maintenance (tests)
 	Power    *power.Controller
 	PowerSys *power.Sys
@@ -140,6 +141,8 @@ func New(cfg Config) (*App, error) {
 	a.Power = power.New(act, cfg.BootTime)
 	a.applyPowerConfig(a.Settings.Get())
 	a.Settings.Subscribe(a.applyPowerConfig)
+	a.FTP = newFTPState(a)
+	a.Settings.Subscribe(a.FTP.apply)
 
 	var prov media.Provider
 	var mnt media.Mounter
@@ -210,6 +213,8 @@ func (a *App) Run(ctx context.Context) {
 	stop := make(chan struct{})
 	go func() { <-ctx.Done(); close(stop) }()
 	go a.Media.Run(time.Second, stop)
+	a.FTP.apply(a.Settings.Get())
+	go func() { <-ctx.Done(); a.FTP.stop() }()
 	go a.markGoodLater(ctx, 90*time.Second)
 	t := time.NewTicker(time.Second)
 	defer t.Stop()

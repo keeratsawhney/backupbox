@@ -2,8 +2,11 @@ package app
 
 import (
 	"context"
+	"fmt"
+	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -310,5 +313,50 @@ func TestDriveActionRunsAsTaskAndIsRefusedWhenBusy(t *testing.T) {
 	}
 	if _, err := a.DriveAction(DriveAction{ID: bk.ID, Action: "explode"}); err == nil {
 		t.Fatal("unknown action accepted")
+	}
+}
+
+func TestFTPIsOffByDefaultStartsOnSettingAndSeesTheDrives(t *testing.T) {
+	e := newEnv(t)
+	a := e.a
+	if a.Status().FTP.Running {
+		t.Fatal("FTP must be off by default")
+	}
+	l, _ := net.Listen("tcp", "127.0.0.1:0")
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+	if err := a.Settings.Update(func(s *settings.Settings) { s.FTPEnabled, s.FTPPort = true, port }); err != nil {
+		t.Fatal(err)
+	}
+	defer a.FTP.stop()
+	if st := a.Status().FTP; !st.Running || st.Port != port {
+		t.Fatalf("%+v", st)
+	}
+	if !a.ftpAuth(a.Identity.SMBUser, a.Identity.SMBPassword) || a.ftpAuth(a.Identity.SMBUser, "x") || a.ftpAuth("", "") {
+		t.Fatal("login check")
+	}
+	ro := map[string]bool{}
+	for _, m := range a.ftpMounts() {
+		ro[m.Name] = m.RO
+	}
+	if len(ro) != 3 || !ro["CARD_A"] {
+		t.Fatalf("mounts (the card must be read-only): %v", ro)
+	}
+	c, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := make([]byte, 64)
+	n, _ := c.Read(b)
+	c.Close()
+	if !strings.HasPrefix(string(b[:n]), "220") {
+		t.Fatalf("%q", b[:n])
+	}
+	a.Settings.Update(func(s *settings.Settings) { s.FTPEnabled = false })
+	if a.Status().FTP.Running {
+		t.Fatal("not stopped")
+	}
+	if err := a.Settings.Update(func(s *settings.Settings) { s.FTPPort = 0 }); err == nil {
+		t.Fatal("port 0 accepted")
 	}
 }

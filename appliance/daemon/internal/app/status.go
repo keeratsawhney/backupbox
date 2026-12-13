@@ -44,6 +44,7 @@ type StatusDoc struct {
 	LastBackup *LastBackup     `json:"last_backup"`
 	LastProj   any             `json:"last_project"`
 	Transfer   *transfer.Info  `json:"transfer"`
+	FTP        FTPStatus       `json:"ftp"`
 	Battery    *battery.Status `json:"battery"`
 	Temp       *float64        `json:"temp"`
 	UnderVolt  bool            `json:"under_voltage"`
@@ -127,6 +128,7 @@ func (a *App) Status() StatusDoc {
 	}
 	doc.UnderVolt, _ = a.Sys.UnderVoltage()
 	doc.Tasks = a.Tasks.Running()
+	doc.FTP = a.FTP.status()
 	if a.PowerSys.BrightnessAvailable() {
 		p := a.PowerSys.Brightness()
 		doc.Brightness = &p

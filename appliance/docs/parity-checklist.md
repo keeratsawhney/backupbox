@@ -220,7 +220,7 @@ Statuses below are final for this delivery; the "Phase log" at the bottom says w
 | N02 | Social/messenger: Telegram, Matrix, Bluesky, Mastodon | `lib_socialmedia_*.py` | **deferred** — owner decision needed |
 | N03 | Cloud backup (rclone) / rsync-server target | `lib_backup.py`, `conf_RSYNC_*` | **deferred** — owner decision needed |
 | N04 | VPN (OpenVPN/WireGuard) for cloud | `lib_vpn.py` | **deferred** — owner decision needed |
-| N05 | ProFTPD FTP server source | `lib_proftpd.py` | **deferred** — owner decision needed |
+| N05 | ProFTPD FTP server source | `lib_proftpd.py` | `internal/ftpd` (stdlib FTP server) | **done+tested** — passive-only FTP (no PORT/EPRT), login = the transfer user and password, one virtual root with the connected drives by name, every path jailed (symlinks included), cards read-only, resume (REST), MKD/RMD/DELE/RNFR/RNTO, 4 connections at most, 3 wrong passwords close the connection. Off by default; Settings > FTP server switch (port 21, `ftp_port`). Tested with the Go tests, an in-process client, Python `ftplib` against the real binary and Playwright. Unencrypted by nature: the UI says so. Not tested: real network clients such as FileZilla or camera apps |
 | N06 | Tiny File Manager, rclone GUI, classic gallery web UI | `install-tinyfilemanager.sh`, `gallery.php` | **deferred** — replaced by the Files browser; owner to confirm |
 | N07 | Git-based update | `lib_git.py` | **deferred** — replaced by UP1-UP4 (A/B updates) |
 
