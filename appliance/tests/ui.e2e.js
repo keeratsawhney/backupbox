@@ -64,9 +64,8 @@ const SP = process.env.BBX_OUT || '.';
     await p.click('[data-part=settings]'); await p.waitForTimeout(1200); await shot('13-settings');
     // FTP: off by default; the switch starts it and the line says where
     await p.evaluate(() => fetch('/api/v1/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ftp_port: 28021 }) }));
-    if (await p.locator('[data-ftp=off]').count() !== 1) errs.push(name + ': FTP not shown as off by default');
-    await p.locator('[data-sw=ftp]').scrollIntoViewIfNeeded(); await p.click('[data-sw=ftp]'); await p.waitForSelector('[data-ftp=on]', { timeout: 5000 }); await shot('13b-ftp');
-    await p.click('[data-sw=ftp]'); await p.waitForSelector('[data-ftp=off]', { timeout: 5000 });
+    await p.click('[data-open=ftp]'); if (await p.locator('[data-ftp=off]').count() !== 1) errs.push(name + ': FTP not shown as off by default'); await p.click('[data-sw=ftp]'); await p.waitForSelector('[data-ftp=on]', { timeout: 5000 }); await shot('13b-ftp');
+    await p.click('[data-sw=ftp]'); await p.waitForSelector('[data-ftp=off]', { timeout: 5000 }); await p.click('.scrim >> text=Close');
     if (name === 'kiosk') { // drag scroll with the mouse (touch scrolls natively)
       const sc = p.locator('.scroll'); const bb = await sc.boundingBox();
       await p.mouse.move(bb.x + 120, bb.y + 220); await p.mouse.down(); await p.mouse.move(bb.x + 120, bb.y + 60, { steps: 8 }); await p.mouse.up();
@@ -103,10 +102,11 @@ const SP = process.env.BBX_OUT || '.';
     await p.click('#tabs [data-tab=log]'); await p.waitForTimeout(600); await shot('17-log');
     // language
     await p.click('#tabs [data-tab=system]'); await p.click('[data-part=settings]'); await p.waitForTimeout(800);
-    await p.click('[data-part=settings]'); await p.waitForTimeout(800); await p.click('#chk'); await p.waitForTimeout(1500); await shot('17b-update');
+    await p.click('[data-part=settings]'); await p.waitForTimeout(800); await p.click('[data-open=update]'); await p.click('#chk'); await p.waitForTimeout(1500); await shot('17b-update'); await p.click('.scrim >> text=Close');
+    await p.click('[data-open=language]');
     for (const l of ['de','es','fr','en']) {
       const sel = p.locator('select:has(option[value=de])'); await sel.selectOption(l); await p.waitForTimeout(900);
-      await p.click('[data-part=settings]'); await p.waitForTimeout(700);
+      await p.click('[data-part=settings]'); await p.waitForTimeout(700); if (l !== 'en') await p.click('[data-open=language]');
       if (l !== 'en') await shot('18-lang-' + l);
     }
     const lg = await p.evaluate(() => fetch('/api/v1/settings').then(r => r.json()));

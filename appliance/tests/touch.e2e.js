@@ -31,8 +31,8 @@ const URL = process.env.BBX_URL || 'http://localhost:18080/';
   ok(before === await t.evaluate(() => [...document.querySelectorAll('.sw')].map(e => e.className).join()), 'a swipe starting on a switch toggled it');
   // a tap toggles
   await t.evaluate(() => document.querySelector('.scroll').scrollTop = 0);
-  const sw2 = await t.locator('[data-sw=ftp]').boundingBox().catch(() => null);
-  await t.locator('[data-sw=ftp]').scrollIntoViewIfNeeded(); const r2 = await t.locator('[data-sw=ftp]').boundingBox();
+  await tapEl('[data-open=ftp]'); await t.waitForSelector('[data-sw=ftp]');
+  const r2 = await t.locator('[data-sw=ftp]').boundingBox();
   await t.touchscreen.tap(r2.x + r2.width / 2, r2.y + r2.height / 2); await t.waitForSelector('[data-ftp=on]', { timeout: 5000 });
   await t.touchscreen.tap(r2.x + r2.width / 2, r2.y + r2.height / 2); await t.waitForSelector('[data-ftp=off]', { timeout: 5000 });
   // a tap just beside the switch (inside the enlarged hit area) also works

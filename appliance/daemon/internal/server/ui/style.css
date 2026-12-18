@@ -120,3 +120,14 @@ body.osk #app{height:calc(100% - var(--osk,0px))}
 .bigbtns{display:grid;grid-template-columns:1.4fr 1fr;gap:10px;margin-bottom:10px}
 .btn.xl{min-height:68px;font-size:17px;border-radius:14px;flex-direction:row;gap:10px;text-align:left}
 .btn.xl small{display:block;font-size:12px;opacity:.75;font-weight:400}
+
+/* Settings, laid out like the old box: button row, brightness, one row of choices per setting */
+.setpage h3{margin-top:0}
+.btn-row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}
+.btn-row .btn{flex:1 1 118px;justify-content:flex-start;padding:0 10px;font-size:14px;white-space:nowrap}
+.brightness{display:flex;align-items:center;gap:8px;margin:6px 0 10px}
+.brightness input[type=range]{flex:1;min-width:60px}
+.brightness .num{min-width:44px;text-align:right}
+.btn.icon{min-width:46px;padding:0;font-size:22px}
+.setrow{margin:6px 0}.setlabel{color:var(--text);margin-bottom:2px}
+.setrow .chips{margin:4px 0}

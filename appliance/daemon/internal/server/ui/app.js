@@ -29,6 +29,10 @@ const ICON_PATHS = {
   audio: '<path d="M9 18V6l10-2v12"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="16" r="2"/>',
   card: '<path d="M7 3h8l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM10 7v3M13 7v3"/>',
   drive: '<rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 13h.01M11 13h6"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+  wifi: '<path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><path d="M12 19.5h.01"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
   play: '<path d="M7 4l13 8-13 8z"/>',
   bolt: '<path d="M13 2L5 14h6l-1 8 8-12h-6z"/>',
   bluetooth: '<path d="M7 7l10 10-5 5V2l5 5L7 17"/>',
@@ -608,40 +612,62 @@ const PARTS = {
     if (!seen.size) b.append(h('div', { class: 'empty' }, t('noDrive')));
   },
   async settings(b) {
+    // Laid out like the old box's Settings page: a row of buttons (each opens its own window), then
+    // brightness with - and +, then one row of choices per power setting.
     try { CFG = await api('settings'); } catch (e) { return fail(e); }
-    const set = async (k, v) => { try { CFG = await api('settings', { [k]: v }); if (k === 'language') { lang = v; drawTabs(); go('system'); } else if (k === 'clock_24h') $('#clock').textContent = clockText(); } catch (e) { fail(e); } };
+    const set = async (k, v) => { try { CFG = await api('settings', { [k]: v }); if (k === 'language') { lang = v; layer.replaceChildren(); drawTabs(); go('system'); } else if (k === 'clock_24h') $('#clock').textContent = clockText(); } catch (e) { fail(e); } };
     const sel = (key, opts, num) => { const s = h('select', { onchange: () => set(key, num ? +s.value : s.value) }, opts.map(([v, l]) => h('option', { value: v, selected: String(CFG[key]) === String(v) }, l))); return s; };
     const sw = key => { const e = h('div', { class: 'sw' + (CFG[key] ? ' on' : ''), role: 'switch', onclick: () => set(key, !CFG[key]).then(() => e.classList.toggle('on', !!CFG[key])) }); return e; };
     const row = (label, ctl) => h('div', { class: 'row between', style: 'padding:6px 0;gap:12px' }, h('span', null, label), h('div', { style: 'min-width:150px;display:flex;justify-content:flex-end' }, ctl));
+    const window_ = (title, build) => { const body = h('div', { class: 'col' }); build(body); sheet(title, body, c => [h('button', { class: 'btn', onclick: c }, t('close'))], { center: true }); };
+    const chips = (label, key, opts, num) => {
+      const box = h('div', { class: 'chips' });
+      const draw = () => box.replaceChildren(...opts.map(([v, l]) => h('button', { class: 'chip' + (String(CFG[key]) === String(v) ? ' on' : ''), 'data-key': key, 'data-val': v, onclick: async () => { await set(key, num ? +v : v); draw(); } }, l)));
+      draw();
+      return h('div', { class: 'setrow' }, h('div', { class: 'setlabel' }, label), box);
+    };
     const mins = [[0, t('never_')], [1, '1 ' + t('min')], [2, '2 ' + t('min')], [5, '5 ' + t('min')], [10, '10 ' + t('min')]];
     const act = [['stay', t('stay')], ['sleep', t('sleep')], ['off', t('off')]];
-    const br = h('input', { type: 'range', min: 5, max: 100, step: 5, value: CFG.brightness });
-    br.addEventListener('change', () => set('brightness', +br.value));
-    b.append(h('div', { class: 'card' }, h('h3', null, t('settings')),
-      h('div', { style: 'padding:6px 0' }, h('div', null, t('brightness')), br),
-      row(t('screenOff'), sel('screen_off_min', mins, true)), row(t('lightSleep'), sw('light_sleep')),
-      row(t('afterBackup'), sel('after_backup', act)), row(t('afterTransfer'), sel('after_transfer', act)),
-      row(t('idleOff'), sel('idle_off_min', [[0, t('never_')], [30, '30 ' + t('min')], [60, '60 ' + t('min')], [120, '120 ' + t('min')]], true))));
+    const dr = () => [['', t('auto')], ...[...S.drives].filter(d => d.kind !== 'card').map(d => [d.id, d.name])];
     const zones = ['UTC', 'Europe/London', 'Europe/Berlin', 'Europe/Paris', 'Europe/Madrid', 'Europe/Athens', 'Asia/Kolkata', 'Asia/Dubai', 'Asia/Tokyo', 'Australia/Sydney', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles'];
     if (CFG.timezone && !zones.includes(CFG.timezone)) zones.unshift(CFG.timezone);
-    b.append(h('div', { class: 'card' }, h('h3', null, t('language') + ' · ' + t('timezone')),
-      row(t('language'), sel('language', [['en', 'English'], ['de', 'Deutsch'], ['es', 'Español'], ['fr', 'Français']])),
-      row(t('timezone'), sel('timezone', zones.map(z => [z, z]))), row(t('clock24'), sw('clock_24h')),
-      h('div', { class: 'row end' }, h('button', { class: 'btn small', onclick: clockDlg }, t('setClock')))));
-    const dr = [['', t('auto')], ...[...S.drives].filter(d => d.kind !== 'card').map(d => [d.id, d.name])];
-    b.append(h('div', { class: 'card' }, h('h3', null, t('backup')),
-      row(t('backupDrive'), sel('backup_drive', dr)), row(t('mirrorDrive'), sel('mirror_drive', [['', t('none')], ...dr.slice(1)])),
-      row(t('mirrorAuto'), sw('mirror_auto')), row(t('deepVerify'), sw('deep_verify'))));
-    const ftpLine = h('div', { class: 'small muted' }), ftpErr = h('div', { class: 'small err' });
-    const ftpShow = f => { f = f || {}; ftpLine.dataset.ftp = f.running ? 'on' : 'off'; ftpLine.textContent = f.running ? t('ftpRunning').replace('{p}', f.port) : t('ftpHint'); ftpErr.textContent = f.error || ''; };
-    ftpShow(S.ftp);
-    const ftpSw = h('div', { class: 'sw' + (CFG.ftp_enabled ? ' on' : ''), role: 'switch', 'data-sw': 'ftp', onclick: () => set('ftp_enabled', !CFG.ftp_enabled).then(async () => { ftpSw.classList.toggle('on', !!CFG.ftp_enabled); await new Promise(r => setTimeout(r, 200)); try { ftpShow((await api('status')).ftp); } catch (e) { } }) });
-    b.append(h('div', { class: 'card' }, h('h3', null, t('ftp')), row(t('ftpOn'), ftpSw), ftpErr, ftpLine));
-    const wf = h('div'); b.append(wf); wifiCard(wf, set, row, sw);
-    b.append(h('div', { class: 'card' }, h('h3', null, t('autoUpdate')), row(t('updAutoCheck'), sw('update_auto_check')), row(t('updAutoInstall'), sw('update_auto_install')),
-      row(t('updChannel'), sel('update_channel', [['stable', 'Stable'], ['beta', 'Beta']])), h('div', { class: 'small muted' }, t('updAutoHint'))));
-    const up = h('div'); b.append(up); updateCard(up);
-    if (KIOSK) b.append(h('div', { class: 'card' }, h('h3', null, t('access')), h('button', { class: 'btn', id: 'showpw', onclick: credDlg }, t('showPw'))));
+    const btn = (name, icon, label, fn) => h('button', { class: 'btn', 'data-open': name, onclick: fn }, ico(icon, 1.2), h('span', null, label));
+    const buttons = [
+      btn('wifi', 'wifi', t('wifi'), () => window_(t('wifi'), bx => wifiCard(bx, set, row, sw))),
+      btn('mirror', 'copy', t('secondCopy'), () => window_(t('secondCopy'), bx => {
+        bx.append(row(t('mirrorDrive'), sel('mirror_drive', [['', t('none')], ...dr().slice(1)])), row(t('mirrorAuto'), sw('mirror_auto')));
+        if (S.mirror_ready && S.backup_drive && !S.running) bx.append(h('button', { class: 'btn', onclick: () => api('backup/mirror', {}).then(refresh).catch(fail) }, t('startMirror')));
+      })),
+      btn('clock', 'clock', t('clock'), () => window_(t('clock'), bx => bx.append(row(t('timezone'), sel('timezone', zones.map(z => [z, z]))), row(t('clock24'), sw('clock_24h')), h('div', { class: 'row end' }, h('button', { class: 'btn', onclick: clockDlg }, t('setClock')))))),
+      btn('update', 'restart', t('update'), () => window_(t('update'), bx => {
+        bx.append(row(t('updAutoCheck'), sw('update_auto_check')), row(t('updAutoInstall'), sw('update_auto_install')), row(t('updChannel'), sel('update_channel', [['stable', 'Stable'], ['beta', 'Beta']])), h('div', { class: 'small muted' }, t('updAutoHint')));
+        const up = h('div'); bx.append(up); updateCard(up);
+      })),
+      btn('language', 'globe', t('language'), () => window_(t('language'), bx => bx.append(row(t('language'), sel('language', [['en', 'English'], ['de', 'Deutsch'], ['es', 'Español'], ['fr', 'Français']]))))),
+      btn('backup', 'drive', t('backup'), () => window_(t('backup'), bx => bx.append(row(t('backupDrive'), sel('backup_drive', dr())), row(t('deepVerify'), sw('deep_verify'))))),
+      btn('ftp', 'folder', t('ftp'), () => window_(t('ftp'), bx => {
+        const ftpLine = h('div', { class: 'small muted' }), ftpErr = h('div', { class: 'small err' });
+        const ftpShow = f => { f = f || {}; ftpLine.dataset.ftp = f.running ? 'on' : 'off'; ftpLine.textContent = f.running ? t('ftpRunning').replace('{p}', f.port) : t('ftpHint'); ftpErr.textContent = f.error || ''; };
+        ftpShow(S.ftp);
+        const ftpSw = h('div', { class: 'sw' + (CFG.ftp_enabled ? ' on' : ''), role: 'switch', 'data-sw': 'ftp', onclick: () => set('ftp_enabled', !CFG.ftp_enabled).then(async () => { ftpSw.classList.toggle('on', !!CFG.ftp_enabled); await new Promise(r => setTimeout(r, 200)); try { ftpShow((await api('status')).ftp); } catch (e) { } }) });
+        bx.append(row(t('ftpOn'), ftpSw), ftpErr, ftpLine);
+      })),
+    ];
+    if (KIOSK) buttons.push(h('button', { class: 'btn', id: 'showpw', 'data-open': 'access', onclick: credDlg }, ico('lock', 1.2), h('span', null, t('access'))));
+    const br = h('input', { type: 'range', min: 5, max: 100, step: 5, value: CFG.brightness, 'aria-label': t('brightness') });
+    const brv = h('b', { class: 'num' }, CFG.brightness + '%');
+    const setBr = v => { v = Math.max(5, Math.min(100, v)); br.value = v; brv.textContent = v + '%'; clearTimeout(setBr.t); setBr.t = setTimeout(() => set('brightness', v), 120); };
+    br.addEventListener('input', () => setBr(+br.value));
+    b.append(h('div', { class: 'card setpage' }, h('h3', null, t('settings')),
+      h('div', { class: 'btn-row' }, buttons),
+      h('div', { class: 'brightness' }, h('span', { class: 'setlabel' }, ico('sun', 1.2), ' ', t('brightness')),
+        h('button', { class: 'btn icon', 'aria-label': '-', onclick: () => setBr(+br.value - 10) }, '−'), br,
+        h('button', { class: 'btn icon', 'aria-label': '+', onclick: () => setBr(+br.value + 10) }, '+'), brv),
+      chips(t('screenOff'), 'screen_off_min', mins, true),
+      chips(t('afterBackup'), 'after_backup', act),
+      chips(t('idleOff'), 'idle_off_min', [[0, t('never_')], [30, '30 ' + t('min')], [60, '1 ' + t('hour')], [120, '2 ' + t('hour')]], true),
+      chips(t('afterTransfer'), 'after_transfer', act),
+      row(t('lightSleep'), sw('light_sleep'))));
   },
   power(b) {
     b.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'gap:10px' },
