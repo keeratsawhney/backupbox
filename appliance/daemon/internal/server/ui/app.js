@@ -106,18 +106,34 @@ function fmtDate(unix) {
 
 // ---------- drag scroll for mouse (touch scrolls natively) ----------
 function dragScroll(el) {
-  let down = null, moved = false;
+  // The box's screen may act like a mouse: a drag then scrolls like a finger on a phone. It works from any
+  // place, also from a button (the press is cancelled once it became a drag), and glides after a flick.
+  // Real touch input scrolls natively (touch-action: pan-y) and is left alone.
+  let down = null, moved = false, glide = 0;
+  const stop = () => { cancelAnimationFrame(glide); glide = 0; };
   el.addEventListener('pointerdown', e => {
-    if (e.pointerType !== 'mouse' || e.button !== 0 || e.target.closest('input,select,textarea,button,.sw,input[type=range]')) return;
-    down = { y: e.clientY, top: el.scrollTop }; moved = false;
+    stop();
+    if (e.pointerType !== 'mouse' || e.button !== 0 || e.target.closest('input,select,textarea')) return;
+    down = { y: e.clientY, top: el.scrollTop, t: performance.now(), v: 0, ly: e.clientY, lt: performance.now() }; moved = false;
   });
   window.addEventListener('pointermove', e => {
     if (!down) return;
-    const dy = e.clientY - down.y;
-    if (Math.abs(dy) > 6) { moved = true; el.classList.add('grabbing'); }
-    if (moved) el.scrollTop = down.top - dy;
+    const dy = e.clientY - down.y, now = performance.now();
+    if (!moved && Math.abs(dy) > 8) { moved = true; el.classList.add('grabbing'); }
+    if (moved) {
+      el.scrollTop = down.top - dy;
+      const dt = now - down.lt; if (dt > 0) down.v = 0.8 * down.v + 0.2 * (down.ly - e.clientY) / dt; // px per ms, positive = scrolling down
+      down.ly = e.clientY; down.lt = now;
+    }
   });
-  window.addEventListener('pointerup', () => { down = null; el.classList.remove('grabbing'); });
+  const up = () => {
+    const d = down; down = null; el.classList.remove('grabbing');
+    if (!d || !moved || performance.now() - d.lt > 80) return; // stopped before lifting: no glide
+    let v = d.v * 16, last = 0; // px per frame
+    const step = () => { v *= 0.95; const before = el.scrollTop; el.scrollTop += v; if (Math.abs(v) < 0.4 || el.scrollTop === before) { glide = 0; return; } glide = requestAnimationFrame(step); };
+    glide = requestAnimationFrame(step);
+  };
+  window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
   el.addEventListener('click', e => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
 }
 function scroller(...kids) { const s = h('div', { class: 'scroll' }, ...kids); dragScroll(s); return s; }
@@ -208,6 +224,10 @@ function drawTop(offline) {
   const p = $('#pills'); p.replaceChildren();
   if (offline) { p.append(h('span', { class: 'pill bad' }, ico('warn'), ' offline')); return; }
   if (S.pairing && KIOSK) p.append(h('span', { class: 'pill good', 'data-pairing': S.pairing }, ico('bluetooth'), ' ' + t('btCode') + ' ' + S.pairing.slice(0, 3) + ' ' + S.pairing.slice(3)));
+  { const j = S.job, busy = S.running || (j && ['planning', 'copying', 'verifying', 'mirror'].includes(j.state));
+    p.append(h('span', { class: 'pill state ' + (busy ? 'warn' : 'good'), 'data-state': busy ? 'busy' : 'ready' }, h('span', { class: 'dot' }), ' ' + (busy ? t('stBusy') + (j && j.progress && j.progress.percent ? ' ' + Math.round(j.progress.percent) + '%' : '') : t('stReady')))); }
+  if (S.update && S.update.pending) p.append(h('span', { class: 'pill warn', 'data-update': 'pending' }, ico('bolt'), ' ' + t('updRestart')));
+  else if (S.update && S.update.available) p.append(h('span', { class: 'pill good', 'data-update': 'available' }, ico('bolt'), ' ' + t('updNew') + ' ' + S.update.latest));
   if (S.under_voltage) p.append(h('span', { class: 'pill bad' }, ico('bolt'), ' ' + t('underVoltage')));
   if (S.clock.suspect) p.append(h('span', { class: 'pill warn' }, ico('clock'), ' ?'));
   if (S.temp != null) p.append(h('span', { class: 'pill' + (S.temp > 75 ? ' bad' : S.temp > 65 ? ' warn' : '') }, Math.round(S.temp) + '°C'));
@@ -614,6 +634,8 @@ const PARTS = {
     const ftpSw = h('div', { class: 'sw' + (CFG.ftp_enabled ? ' on' : ''), role: 'switch', 'data-sw': 'ftp', onclick: () => set('ftp_enabled', !CFG.ftp_enabled).then(async () => { ftpSw.classList.toggle('on', !!CFG.ftp_enabled); await new Promise(r => setTimeout(r, 200)); try { ftpShow((await api('status')).ftp); } catch (e) { } }) });
     b.append(h('div', { class: 'card' }, h('h3', null, t('ftp')), row(t('ftpOn'), ftpSw), ftpErr, ftpLine));
     const wf = h('div'); b.append(wf); wifiCard(wf, set, row, sw);
+    b.append(h('div', { class: 'card' }, h('h3', null, t('autoUpdate')), row(t('updAutoCheck'), sw('update_auto_check')), row(t('updAutoInstall'), sw('update_auto_install')),
+      row(t('updChannel'), sel('update_channel', [['stable', 'Stable'], ['beta', 'Beta']])), h('div', { class: 'small muted' }, t('updAutoHint'))));
     const up = h('div'); b.append(up); updateCard(up);
     if (KIOSK) b.append(h('div', { class: 'card' }, h('h3', null, t('access')), h('button', { class: 'btn', id: 'showpw', onclick: credDlg }, t('showPw'))));
   },

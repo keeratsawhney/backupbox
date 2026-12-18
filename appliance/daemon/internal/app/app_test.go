@@ -2,11 +2,16 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -395,5 +400,74 @@ func TestBluetoothStartIsOnlyForAKnownCardAndNeverGuesses(t *testing.T) {
 	}
 	if err := act.StopBackup(); err != nil {
 		t.Fatal("stopping when nothing runs is not an error for a phone:", err)
+	}
+}
+
+type fakeInstaller struct{ n int }
+
+func (f *fakeInstaller) Install(ctx context.Context, bundle string, log func(string)) error {
+	f.n++
+	return nil
+}
+
+func TestAutoUpdateChecksTwiceADayInstallsOnlyWhenAskedAndNeverRestarts(t *testing.T) {
+	bundle := []byte("bundle-bytes")
+	sum := sha256.Sum256(bundle)
+	var mu sync.Mutex
+	var urls []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		urls = append(urls, r.URL.String())
+		mu.Unlock()
+		if r.URL.Path == "/bundle" {
+			w.Write(bundle)
+			return
+		}
+		fmt.Fprintf(w, `{"version":"2027.1.0","bundle_url":"http://%s/bundle","sha256":"%s","size":12}`, r.Host, hex.EncodeToString(sum[:]))
+	}))
+	defer srv.Close()
+	e := newEnv(t)
+	a := e.a
+	inst := &fakeInstaller{}
+	a.Cfg.ManifestURL = srv.URL + "/manifest.json"
+	a.Updater.ManifestURL, a.Updater.Installer = a.Cfg.ManifestURL, inst
+	ctx := context.Background()
+	now := time.Now()
+
+	a.autoUpdateTick(ctx, now)
+	if n := a.Status().Update; !n.Available || n.Latest != "2027.1.0" || n.Pending {
+		t.Fatalf("%+v", n)
+	}
+	if inst.n != 0 {
+		t.Fatal("installed although auto-install is off")
+	}
+	a.autoUpdateTick(ctx, now.Add(time.Hour)) // too soon: no second request
+	mu.Lock()
+	n := len(urls)
+	mu.Unlock()
+	if n != 1 {
+		t.Fatalf("asked the server %d times within the hour", n)
+	}
+
+	a.Settings.Update(func(s *settings.Settings) { s.UpdateAutoInstall, s.UpdateChannel = true, "beta" })
+	a.autoUpdateTick(ctx, now.Add(13*time.Hour))
+	for i := 0; i < 200 && !a.UpdatePending(); i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if inst.n != 1 || !a.UpdatePending() || !a.Status().Update.Pending {
+		t.Fatalf("not installed: %d %+v", inst.n, a.Status().Update)
+	}
+	mu.Lock()
+	beta := strings.Contains(urls[len(urls)-2], "channel=beta") || strings.Contains(strings.Join(urls, " "), "channel=beta")
+	mu.Unlock()
+	if !beta {
+		t.Fatalf("channel not sent: %v", urls)
+	}
+	a.autoUpdateTick(ctx, now.Add(40*time.Hour)) // waiting for a restart: nothing more happens
+	if inst.n != 1 {
+		t.Fatal("installed twice")
+	}
+	if err := a.Settings.Update(func(s *settings.Settings) { s.UpdateChannel = "nightly" }); err == nil {
+		t.Fatal("unknown channel accepted")
 	}
 }

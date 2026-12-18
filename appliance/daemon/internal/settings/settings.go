@@ -11,24 +11,27 @@ import (
 
 // Settings are all user-changeable options. Zero values are safe; Defaults fills the useful ones.
 type Settings struct {
-	Language        string `json:"language"`         // en, de, es, fr
-	BrightnessPct   int    `json:"brightness"`       // 5..100
-	ScreenOffMin    int    `json:"screen_off_min"`   // 0 never, 1, 2, 5, 10
-	LightSleep      bool   `json:"light_sleep"`      // cores off / powersave when the screen is off
-	AfterBackup     string `json:"after_backup"`     // stay, sleep, off
-	IdleOffMin      int    `json:"idle_off_min"`     // 0 never, 30, 60, 120
-	AfterTransfer   string `json:"after_transfer"`   // stay, sleep, off
-	Timezone        string `json:"timezone"`         // IANA
-	Clock24h        bool   `json:"clock_24h"`        // UI shows 12 h unless true
-	MirrorDrive     string `json:"mirror_drive"`     // device ID of the second-copy drive
-	MirrorAuto      bool   `json:"mirror_auto"`      // start the second copy after every backup
-	BackupDrive     string `json:"backup_drive"`     // device ID chosen as backup drive ("" = first NVMe)
-	HotspotFallback bool   `json:"hotspot_fallback"` // open own network when no known Wi-Fi is in range
-	DeepVerify      bool   `json:"deep_verify"`      // also re-hash files that were already on the drive
-	SSHEnabled      bool   `json:"ssh_enabled"`      // off by default
-	FTPEnabled      bool   `json:"ftp_enabled"`      // FTP server for the drives, off by default
-	FTPPort         int    `json:"ftp_port"`         // 21 unless changed
-	LastProject     struct {
+	Language          string `json:"language"`            // en, de, es, fr
+	BrightnessPct     int    `json:"brightness"`          // 5..100
+	ScreenOffMin      int    `json:"screen_off_min"`      // 0 never, 1, 2, 5, 10
+	LightSleep        bool   `json:"light_sleep"`         // cores off / powersave when the screen is off
+	AfterBackup       string `json:"after_backup"`        // stay, sleep, off
+	IdleOffMin        int    `json:"idle_off_min"`        // 0 never, 30, 60, 120
+	AfterTransfer     string `json:"after_transfer"`      // stay, sleep, off
+	Timezone          string `json:"timezone"`            // IANA
+	Clock24h          bool   `json:"clock_24h"`           // UI shows 12 h unless true
+	MirrorDrive       string `json:"mirror_drive"`        // device ID of the second-copy drive
+	MirrorAuto        bool   `json:"mirror_auto"`         // start the second copy after every backup
+	BackupDrive       string `json:"backup_drive"`        // device ID chosen as backup drive ("" = first NVMe)
+	HotspotFallback   bool   `json:"hotspot_fallback"`    // open own network when no known Wi-Fi is in range
+	DeepVerify        bool   `json:"deep_verify"`         // also re-hash files that were already on the drive
+	SSHEnabled        bool   `json:"ssh_enabled"`         // off by default
+	UpdateAutoCheck   bool   `json:"update_auto_check"`   // look for a new version twice a day (needs an update server)
+	UpdateAutoInstall bool   `json:"update_auto_install"` // also download and install it into the other slot when the box is idle; it never restarts by itself
+	UpdateChannel     string `json:"update_channel"`      // stable | beta
+	FTPEnabled        bool   `json:"ftp_enabled"`         // FTP server for the drives, off by default
+	FTPPort           int    `json:"ftp_port"`            // 21 unless changed
+	LastProject       struct {
 		Client string `json:"client"`
 		Event  string `json:"event"`
 		Crew   string `json:"crew"`
@@ -48,7 +51,7 @@ type Settings struct {
 func Defaults() Settings {
 	s := Settings{
 		Language: "en", BrightnessPct: 100, ScreenOffMin: 5, LightSleep: true, AfterBackup: "stay",
-		AfterTransfer: "stay", Timezone: "UTC", HotspotFallback: true, FTPPort: 21,
+		AfterTransfer: "stay", Timezone: "UTC", HotspotFallback: true, FTPPort: 21, UpdateAutoCheck: true, UpdateChannel: "stable",
 	}
 	s.Battery.InvertCurrent = true
 	return s
@@ -109,6 +112,8 @@ func Validate(n Settings) error {
 		return fmt.Errorf("after backup must be stay, sleep or off")
 	case n.AfterTransfer != "stay" && n.AfterTransfer != "sleep" && n.AfterTransfer != "off":
 		return fmt.Errorf("after transfer must be stay, sleep or off")
+	case n.UpdateChannel != "stable" && n.UpdateChannel != "beta":
+		return fmt.Errorf("update channel must be stable or beta")
 	case n.FTPPort < 1 || n.FTPPort > 65535:
 		return fmt.Errorf("FTP port must be 1-65535")
 	case !in(n.IdleOffMin, 0, 30, 60, 120):

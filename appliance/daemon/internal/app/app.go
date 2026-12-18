@@ -50,26 +50,28 @@ type Config struct {
 
 // App is the whole box.
 type App struct {
-	Cfg      Config
-	Settings *settings.Store
-	Cards    *cards.Registry
-	History  *backup.History
-	Projects *projects.Store
-	Media    *media.Manager
-	FTP      *ftpState
-	MaintRun media.Runner // overrides the program runner for drive maintenance (tests)
-	Power    *power.Controller
-	PowerSys *power.Sys
-	Meter    *transfer.Meter
-	Thumbs   *thumbs.Service
-	Sizer    *files.Sizer
-	Sys      *sysinfo.Reader
-	Identity *identity.Identity
-	Updater  *update.Updater
-	Wifi     *wifi.WPA
-	Hub      *Hub
-	Log      *Logger
-	Tasks    *Tasks
+	Cfg        Config
+	Settings   *settings.Store
+	Cards      *cards.Registry
+	History    *backup.History
+	Projects   *projects.Store
+	Media      *media.Manager
+	FTP        *ftpState
+	updNote    UpdateNote
+	updChecked time.Time
+	MaintRun   media.Runner // overrides the program runner for drive maintenance (tests)
+	Power      *power.Controller
+	PowerSys   *power.Sys
+	Meter      *transfer.Meter
+	Thumbs     *thumbs.Service
+	Sizer      *files.Sizer
+	Sys        *sysinfo.Reader
+	Identity   *identity.Identity
+	Updater    *update.Updater
+	Wifi       *wifi.WPA
+	Hub        *Hub
+	Log        *Logger
+	Tasks      *Tasks
 
 	mu          sync.Mutex
 	job         *Job
@@ -157,7 +159,8 @@ func New(cfg Config) (*App, error) {
 	a.Media = media.NewManager(prov, mnt, cfg.MediaBase)
 	a.Media.SetBackup(a.Settings.Get().BackupDrive)
 	a.Media.Subscribe(a.onMedia)
-	a.Updater = &update.Updater{ManifestURL: cfg.ManifestURL, Installed: cfg.Version, Installer: update.RAUC{}}
+	a.Updater = &update.Updater{ManifestURL: cfg.ManifestURL, Installed: cfg.Version, Installer: update.RAUC{}, Channel: a.Settings.Get().UpdateChannel}
+	a.Settings.Subscribe(a.applyUpdateSettings)
 	return a, nil
 }
 
@@ -226,6 +229,9 @@ func (a *App) Run(ctx context.Context) {
 		case now := <-t.C:
 			n++
 			a.tick(now, n)
+			if n%60 == 30 {
+				a.autoUpdateTick(ctx, now)
+			}
 		}
 	}
 }

@@ -13,4 +13,18 @@
 Slot layout: p1 `bootsel` (autoboot.txt) - p2/p3 boot A/B - p5/p6 root A/B (ext4, read-only) - p7 `/data`.
 The boot slots carry their own `cmdline.txt` (root=p5 / root=p6); the bundle's install hook rewrites it for slot B.
 
+## What is updated over the air
+One signed RAUC bundle replaces the whole system slot: kernel, device tree and firmware files of the boot slot, the root
+file system with `bbxd` (daemon, UI, all its languages, the changelog), BlueZ, Samba, drive tools and every init
+script. `/data` (settings, card registry, history, identity, certificate) is never touched, so an update keeps the
+box's name, passwords and known cards. Only the Pi's own EEPROM bootloader and the slot partition table are outside it.
+
+## Automatic updates (System > Settings > Automatic updates)
+* **Look for updates** (on by default, only when an update server is configured): twice a day the box asks the manifest
+  and shows "Update 2027.1.0" in the top bar.
+* **Install them when the box is idle** (off by default): downloads, checks the SHA-256 and installs into the other
+  slot when no backup or task runs. It never restarts by itself; the top bar then says "Restart to update".
+* **Channel** stable/beta: sent to the server as `?channel=beta` on the manifest URL.
+Tested: `TestAutoUpdateChecksTwiceADayInstallsOnlyWhenAskedAndNeverRestarts` (fake server and installer).
+
 **Unverified on hardware:** `tryboot` selection, the custom RAUC backend, the hook, rollback after a bad update.

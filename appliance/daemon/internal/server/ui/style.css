@@ -1,5 +1,5 @@
 :root{--bg:#14161a;--panel:#1e2227;--panel2:#272c32;--line:#323840;--text:#e8eae4;--muted:#8f958a;--accent:#a9af90;--accent-ink:#1a1d14;--bad:#e0816f;--good:#93c093;--warn:#e0b45f;--r:10px}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;overscroll-behavior:none}
 #app{display:flex;flex-direction:column;height:100%;max-width:900px;margin:0 auto}
 #top{display:flex;align-items:center;gap:8px;padding:5px 10px;height:34px;flex:none;border-bottom:1px solid var(--line)}
@@ -13,15 +13,15 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
 .scroll::-webkit-scrollbar{display:none}
 .scroll.grabbing{cursor:grabbing;user-select:none}
 #tabs{display:flex;flex:none;border-top:1px solid var(--line);background:var(--panel)}
-#tabs button{flex:1;height:44px;background:none;border:0;color:var(--muted);font:inherit;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;cursor:pointer}
+#tabs button{flex:1;height:52px;background:none;border:0;color:var(--muted);font:inherit;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;cursor:pointer}
 #tabs button b{font-size:16px;line-height:1;font-weight:400}
 #tabs button.on{color:var(--accent);box-shadow:inset 0 2px 0 var(--accent)}
 button,select,input{font:inherit;color:inherit}
-.btn{min-height:40px;padding:0 16px;border-radius:var(--r);border:1px solid var(--line);background:var(--panel2);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn{min-height:46px;padding:0 18px;border-radius:var(--r);border:1px solid var(--line);background:var(--panel2);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .btn:active{filter:brightness(1.25)}
 .btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
 .btn.danger{background:#3a2420;border-color:#6b3a31;color:var(--bad)}
-.btn.small{min-height:32px;padding:0 10px;font-size:13px}
+.btn.small{min-height:44px;padding:0 14px;font-size:14px}
 .btn[disabled]{opacity:.4;pointer-events:none}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;margin-bottom:10px}
 .card h3{margin:0 0 6px;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
@@ -35,20 +35,20 @@ button,select,input{font:inherit;color:inherit}
 .bar.bad>i{background:var(--bad)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .grid2>.card{margin:0}
-.list>.item{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 4px;border-bottom:1px solid var(--line)}
+.list>.item{display:flex;align-items:center;gap:10px;min-height:52px;padding:6px 4px;border-bottom:1px solid var(--line)}
 .list>.item:last-child{border-bottom:0}
 .item.tap{cursor:pointer}.item.tap:active{background:var(--panel2)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
-.chip{padding:7px 12px;border-radius:99px;border:1px solid var(--line);background:var(--panel2);cursor:pointer}
+.chip{min-height:44px;display:inline-flex;align-items:center;padding:0 16px;border-radius:99px;border:1px solid var(--line);background:var(--panel2);cursor:pointer}
 .chip.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .field{display:block;margin:8px 0}
 .field>span{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
-input[type=text],input[type=password],input[type=search],select{width:100%;min-height:40px;padding:0 10px;border-radius:var(--r);border:1px solid var(--line);background:var(--panel2)}
+input[type=text],input[type=password],input[type=search],select{width:100%;min-height:46px;padding:0 10px;border-radius:var(--r);border:1px solid var(--line);background:var(--panel2)}
 input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
-input[type=range]{width:100%;accent-color:var(--accent);height:34px}
-.sw{position:relative;width:46px;height:26px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);flex:none;cursor:pointer}
-.sw::after{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:var(--muted);transition:.15s}
-.sw.on{background:var(--accent)}.sw.on::after{left:22px;background:var(--accent-ink)}
+input[type=range]{width:100%;accent-color:var(--accent);height:44px}
+.sw{position:relative;width:52px;height:30px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);flex:none;cursor:pointer}
+.sw::before{content:"";position:absolute;inset:-8px -6px}.sw::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--muted);transition:.15s}
+.sw.on{background:var(--accent)}.sw.on::after{left:25px;background:var(--accent-ink)}
 .subtabs{display:flex;gap:6px;margin-bottom:10px;overflow-x:auto;scrollbar-width:none}
 .subtabs .chip{white-space:nowrap}
 .steps{display:flex;gap:4px;margin-bottom:10px}.steps i{flex:1;height:4px;border-radius:9px;background:var(--panel2)}.steps i.on{background:var(--accent)}
@@ -92,6 +92,20 @@ input[type=range]{width:100%;accent-color:var(--accent);height:34px}
 #osk button.w{max-width:none;flex:3}#osk button.act{background:var(--accent);color:var(--accent-ink)}
 body.osk #top,body.osk #tabs{display:none}
 body.osk #app{height:calc(100% - var(--osk,0px))}
-#osk button{height:32px}
+#osk button{height:38px}
 .pw{font:600 18px ui-monospace,Menlo,monospace;letter-spacing:.04em;word-break:break-all}
 @media (min-width:700px){.files{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}.scroll{padding:16px}}
+
+/* the box's 800x480 screen (533x320 CSS px): navigation as a rail on the left so content gets the full height */
+@media (orientation:landscape) and (max-height:520px){
+  #app{display:grid;grid-template-columns:78px 1fr;grid-template-rows:34px 1fr;max-width:none}
+  #top{grid-column:1/-1}
+  #tabs{flex-direction:column;border-top:0;border-right:1px solid var(--line);grid-row:2}
+  #tabs button{flex:1;height:auto;min-height:50px;font-size:12px}
+  #tabs button.on{box-shadow:inset 3px 0 0 var(--accent)}
+  #view{grid-row:2;grid-column:2}
+  body.osk #app{display:block}
+  body.osk #view{position:absolute;inset:0}
+}
+.pill.state{font-weight:600}
+.pill .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;vertical-align:0}

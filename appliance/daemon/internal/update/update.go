@@ -135,6 +135,7 @@ type Updater struct {
 	HTTP        *http.Client
 	Installer   Installer
 	TmpDir      string
+	Channel     string // stable (default) or beta: sent to the server as ?channel=
 }
 
 // Installer installs a verified bundle into the inactive slot. The real one calls RAUC.
@@ -182,7 +183,15 @@ func (u *Updater) get(ctx context.Context, url string) (io.ReadCloser, error) {
 }
 
 func (u *Updater) manifest(ctx context.Context) (*Manifest, error) {
-	r, err := u.get(ctx, u.ManifestURL)
+	url := u.ManifestURL
+	if u.Channel != "" && u.Channel != "stable" {
+		sep := "?"
+		if strings.Contains(url, "?") {
+			sep = "&"
+		}
+		url += sep + "channel=" + u.Channel
+	}
+	r, err := u.get(ctx, url)
 	if err != nil {
 		return nil, err
 	}
