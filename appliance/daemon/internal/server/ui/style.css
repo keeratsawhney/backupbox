@@ -109,3 +109,14 @@ body.osk #app{height:calc(100% - var(--osk,0px))}
 }
 .pill.state{font-weight:600}
 .pill .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;vertical-align:0}
+
+/* Home: one hero card and two big buttons, no scrolling needed on the box screen */
+.hero{padding:12px 14px}
+.heroT{font-size:22px;font-weight:700;margin-bottom:6px}
+.stat{display:flex;align-items:center;gap:12px;margin:8px 0}
+.tick{flex:none;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-style:normal}
+.tick.ok{background:var(--good);color:#0f1115}.tick.no{background:var(--panel2);color:var(--warn)}
+.hero .big{font-size:17px}
+.bigbtns{display:grid;grid-template-columns:1.4fr 1fr;gap:10px;margin-bottom:10px}
+.btn.xl{min-height:68px;font-size:17px;border-radius:14px;flex-direction:row;gap:10px;text-align:left}
+.btn.xl small{display:block;font-size:12px;opacity:.75;font-weight:400}

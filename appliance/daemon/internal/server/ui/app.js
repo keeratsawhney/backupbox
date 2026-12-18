@@ -29,6 +29,7 @@ const ICON_PATHS = {
   audio: '<path d="M9 18V6l10-2v12"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="16" r="2"/>',
   card: '<path d="M7 3h8l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM10 7v3M13 7v3"/>',
   drive: '<rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 13h.01M11 13h6"/>',
+  play: '<path d="M7 4l13 8-13 8z"/>',
   bolt: '<path d="M13 2L5 14h6l-1 8 8-12h-6z"/>',
   bluetooth: '<path d="M7 7l10 10-5 5V2l5 5L7 17"/>',
   battery: '<rect x="2" y="8" width="17" height="9" rx="2"/><path d="M21 11v3"/>',
@@ -297,18 +298,21 @@ VIEWS.home = function (root) {
     sc.replaceChildren();
     const j = S.job;
     if (j && ['done', 'failed', 'stopped'].includes(j.state)) sc.append(resultCard(j));
-    // cards
-    if (!S.cards.length) {
-      if (!S.backup_drive) sc.append(h('div', { class: 'empty' }, h('b', null, ico('drive', 2.4)), h('div', { class: 'big' }, t('noDrive')), h('div', null, t('noDriveHint'))));
-      else sc.append(h('div', { class: 'empty' }, h('b', null, ico('card', 2.4)), h('div', { class: 'big' }, t('noCard')), h('div', null, t('noCardHint'))));
-    }
-    for (const c of S.cards) {
-      const pv = c.preview;
-      sc.append(h('div', { class: 'card' },
-        h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'big trunc' }, c.name), h('div', { class: 'small muted' }, bytes(c.used) + ' ' + t('used') + ' · ' + c.fstype + (c.known && c.known.known ? ' · ' + t('knownCard') : ''))),
-          h('button', { class: 'btn primary', disabled: !S.backup_drive || S.running, onclick: () => { startWizard(c.id); } }, t('backUp')),
-          h('button', { class: 'btn small', onclick: () => confirmEject(c) }, ico('eject'))),
-        pv && pv.state === 'ready' ? h('div', { class: 'small muted', style: 'margin-top:6px' }, pv.new + ' ' + t('willCopy') + ' (' + bytes(pv.new_bytes) + ') · ' + pv.already + ' ' + t('alreadyDone')) : null));
+    // hero: what is ready, in two checks, and one big button
+    const c0 = S.cards[0], can = !!(c0 && S.backup_drive && !S.running);
+    const row = (ok, label, main, sub) => h('div', { class: 'stat' }, h('i', { class: 'tick ' + (ok ? 'ok' : 'no') }, ico(ok ? 'check' : 'warn', 1.2)),
+      h('div', { class: 'grow' }, h('div', { class: 'small muted' }, label), h('div', { class: 'big trunc' }, main), sub ? h('div', { class: 'small muted trunc' }, sub) : null));
+    const pv0 = c0 && c0.preview && c0.preview.state === 'ready' ? c0.preview : null;
+    const title = can ? t('stReady') : !S.backup_drive ? t('noDrive') : t('noCard');
+    sc.append(h('div', { class: 'card hero', 'data-hero': can ? 'ready' : 'wait' }, h('div', { class: 'heroT' }, title),
+      row(!!S.backup_drive, '1 · ' + t('backup'), S.backup_drive ? S.backup_drive.name + ' · ' + bytes(S.backup_drive.free) + ' ' + t('free') : t('noDriveHint')),
+      row(!!c0, '2 · ' + t('cardLbl'), c0 ? c0.name : t('noCardHint'), c0 ? (pv0 ? pv0.new + ' ' + t('willCopy') + ' (' + bytes(pv0.new_bytes) + ') · ' + pv0.already + ' ' + t('alreadyDone') : bytes(c0.used) + ' ' + t('used') + (c0.known && c0.known.known ? ' · ' + t('knownCard') : '')) : '')));
+    sc.append(h('div', { class: 'bigbtns' },
+      h('button', { class: 'btn primary xl', 'data-act': 'start', disabled: !can, onclick: () => startWizard(c0.id) }, ico('play', 1.6), h('span', null, t('backUp'), c0 && c0.known && c0.known.known ? h('small', null, t('knownCard')) : null)),
+      c0 ? h('button', { class: 'btn xl', 'data-act': 'eject', onclick: () => confirmEject(c0) }, ico('eject', 1.4), h('span', null, t('ejectCard'))) : (S.mirror_ready && S.backup_drive && !S.running ? h('button', { class: 'btn xl', onclick: () => api('backup/mirror', {}).then(refresh).catch(fail) }, ico('drive', 1.4), h('span', null, t('startMirror'))) : h('div'))));
+    for (const c of S.cards.slice(1)) {
+      sc.append(h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'big trunc' }, c.name), h('div', { class: 'small muted' }, bytes(c.used) + ' ' + t('used') + ' · ' + c.fstype)),
+        h('button', { class: 'btn primary', disabled: !S.backup_drive || S.running, onclick: () => startWizard(c.id) }, t('backUp')), h('button', { class: 'btn small', onclick: () => confirmEject(c) }, ico('eject')))));
     }
     if (S.cards.length && !S.backup_drive) sc.append(h('div', { class: 'card muted' }, t('noDriveHint')));
     // transfer mode
