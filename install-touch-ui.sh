@@ -152,6 +152,10 @@ if [ -d /etc/samba ]; then
 	sudo systemctl restart smbd 2>/dev/null || true
 fi
 
+# reading from the backup drive for a computer over the network: bigger read-ahead on drives (also when a drive is plugged in later)
+printf 'ACTION=="add|change", SUBSYSTEM=="block", KERNEL=="sd[a-z]|nvme[0-9]n[0-9]", ATTR{queue/read_ahead_kb}="4096"\n' | sudo tee /etc/udev/rules.d/60-lbb-readahead.rules >/dev/null
+sudo udevadm control --reload-rules 2>/dev/null || true
+sudo udevadm trigger --subsystem-match=block --action=change 2>/dev/null || true
 # fan: full speed from 60 °C (after the next reboot)
 bash "${INSTALLER_DIR}/install-fan.sh" || true
 
