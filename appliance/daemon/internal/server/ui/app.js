@@ -78,7 +78,7 @@ async function api(path, body) {
 function toast(msg, bad) {
   const el = h('div', { class: 'toast' + (bad ? ' bad' : '') }, msg);
   document.body.append(el);
-  setTimeout(() => el.remove(), bad ? 4500 : 2200);
+  setTimeout(() => leave(el), bad ? 4500 : 2200);
 }
 const fail = e => toast(e.message || String(e), true);
 
@@ -145,10 +145,13 @@ function scroller(...kids) { const s = h('div', { class: 'scroll' }, ...kids); d
 
 // ---------- overlays ----------
 const layer = $('#layer');
+// Takes an overlay away with a short movement; it stops taking touches at once.
+function leave(el) { el.classList.add('closing'); el.inert = true; setTimeout(() => el.remove(), 170); }
 function sheet(title, body, buttons, opts) {
   opts = opts || {};
   const scrim = h('div', { class: 'scrim' + (opts.center ? ' center' : ''), onclick: e => { if (e.target === scrim && !opts.sticky) close(); } });
-  const close = () => { scrim.remove(); if (opts.onclose) opts.onclose(); };
+  let gone = false;
+  const close = () => { if (gone) return; gone = true; leave(scrim); if (opts.onclose) opts.onclose(); };
   const sh = h('div', { class: 'sheet' }, title && h('h2', null, title), body, buttons && h('div', { class: 'row end' }, buttons(close)));
   dragScroll(sh); scrim.append(sh); layer.append(scrim);
   return { close, el: sh };
@@ -259,13 +262,20 @@ function showBig(text) { if (!bigEl) { bigEl = h('div', { class: 'bigstate' }); 
 // ---------- tabs ----------
 const TABS = [['home', 'home'], ['backup', 'down'], ['log', 'list'], ['files', 'grid'], ['system', 'gear']];
 function drawTabs() {
-  const n = $('#tabs'); n.replaceChildren();
-  for (const [id, ic] of TABS) n.append(h('button', { class: id === tab ? 'on' : '', 'data-tab': id, onclick: () => go(id) }, h('b', null, ico(ic, 1.3)), t(id)));
+  const n = $('#tabs');
+  if (n.dataset.lang !== lang) {
+    n.dataset.lang = lang;
+    n.replaceChildren(h('i', { class: 'mark' }));
+    for (const [id, ic] of TABS) n.append(h('button', { 'data-tab': id, onclick: () => go(id) }, h('b', null, ico(ic, 1.45)), h('span', null, t(id))));
+  }
+  n.style.setProperty('--at', TABS.findIndex(x => x[0] === tab));
+  for (const b of n.querySelectorAll('button')) b.classList.toggle('on', b.dataset.tab === tab);
 }
 const VIEWS = {};
 function go(id) {
   tab = id; view = null; drawTabs();
   const v = $('#view'); v.replaceChildren();
+  v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter');
   view = VIEWS[id](v) || {};
   if (S && view.status) view.status();
 }
@@ -283,20 +293,26 @@ VIEWS.home = function (root) {
     const j = S.job, p = j.progress || {};
     let card = sc.querySelector('#jobcard');
     if (!card) {
+      // built once and then only updated in place, so the bar and the numbers move instead of jumping
       sc.replaceChildren(); key = '';
-      card = h('div', { class: 'card', id: 'jobcard' }); sc.append(card);
+      const el = (k, cls) => h('div', { class: cls, 'data-j': k });
+      card = h('div', { class: 'card job', id: 'jobcard' },
+        h('div', { class: 'row between' }, el('label', 'heroT'), el('pct', 'pct num')),
+        h('div', { class: 'bar thick' }, h('i', { 'data-j': 'bar' })),
+        h('div', { class: 'facts' }, el('speed', 'num'), el('files', 'num'), el('eta', 'num')),
+        el('folder', 'small muted trunc'), el('current', 'small muted trunc'),
+        h('button', { class: 'btn danger', onclick: () => confirmDlg(t('confirmStop'), t('confirmStopText'), t('stop'), true, () => api('backup/stop', {}).then(refresh).catch(fail)) }, t('stop')));
+      sc.append(card);
     }
-    const label = j.state === 'mirror' ? t('mirrorRunning') : j.state === 'verifying' ? t('verifying') : j.state === 'planning' ? t('planning') : t('copying');
-    card.replaceChildren(
-      h('div', { class: 'row between' }, h('div', { class: 'big' }, label), h('div', { class: 'big num' }, Math.floor(p.percent || 0) + '%')),
-      h('div', { class: 'bar thick', style: 'margin:8px 0' }, h('i', { style: 'width:' + (p.percent || 0) + '%' })),
-      h('div', { class: 'row between wrap' },
-        h('div', { class: 'num' }, mbps(p.speed || 0) + ' ' + t('speed')),
-        h('div', { class: 'num muted' }, (p.done_files || 0) + ' / ' + (p.total_files || 0) + ' ' + t('files_')),
-        h('div', { class: 'num' }, p.eta >= 0 ? dur(p.eta) + ' ' + t('eta') : '')),
-      h('div', { class: 'small muted trunc', style: 'margin:6px 0' }, j.folder || ''),
-      h('div', { class: 'small muted trunc' }, p.current || ''),
-      h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn danger', onclick: () => confirmDlg(t('confirmStop'), t('confirmStopText'), t('stop'), true, () => api('backup/stop', {}).then(refresh).catch(fail)) }, t('stop'))));
+    const set = (k, v) => { const e = card.querySelector('[data-j=' + k + ']'); if (e.textContent !== v) e.textContent = v; };
+    const pc = Math.min(100, p.percent || 0);
+    set('label', j.state === 'mirror' ? t('mirrorRunning') : j.state === 'verifying' ? t('verifying') : j.state === 'planning' ? t('planning') : t('copying'));
+    set('pct', Math.floor(pc) + '%');
+    card.querySelector('[data-j=bar]').style.transform = 'translateX(' + (pc - 100) + '%)';
+    set('speed', mbps(p.speed || 0) + ' ' + t('speed'));
+    set('files', (p.done_files || 0) + ' / ' + (p.total_files || 0) + ' ' + t('files_'));
+    set('eta', p.eta >= 0 ? dur(p.eta) + ' ' + t('eta') : '');
+    set('folder', j.folder || ''); set('current', p.current || '');
   }
   function draw() {
     sc.replaceChildren();
@@ -640,7 +656,7 @@ const PARTS = {
       })),
       btn('clock', 'clock', t('clock'), () => window_(t('clock'), bx => bx.append(row(t('timezone'), sel('timezone', zones.map(z => [z, z]))), row(t('clock24'), sw('clock_24h')), h('div', { class: 'row end' }, h('button', { class: 'btn', onclick: clockDlg }, t('setClock')))))),
       btn('update', 'restart', t('update'), () => window_(t('update'), bx => {
-        bx.append(row(t('updAutoCheck'), sw('update_auto_check')), row(t('updAutoInstall'), sw('update_auto_install')), row(t('updChannel'), sel('update_channel', [['stable', 'Stable'], ['beta', 'Beta']])), h('div', { class: 'small muted' }, t('updAutoHint')));
+        bx.append(row(t('updAutoCheck'), sw('update_auto_check')), row(t('updAutoInstall'), sw('update_auto_install')), row(t('updAutoRestart'), sw('update_auto_restart')), row(t('updChannel'), sel('update_channel', [['stable', 'Stable'], ['beta', 'Beta']])), h('div', { class: 'small muted' }, t('updAutoHint')));
         const up = h('div'); bx.append(up); updateCard(up);
       })),
       btn('language', 'globe', t('language'), () => window_(t('language'), bx => bx.append(row(t('language'), sel('language', [['en', 'English'], ['de', 'Deutsch'], ['es', 'Español'], ['fr', 'Français']]))))),

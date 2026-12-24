@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -469,5 +470,93 @@ func TestAutoUpdateChecksTwiceADayInstallsOnlyWhenAskedAndNeverRestarts(t *testi
 	}
 	if err := a.Settings.Update(func(s *settings.Settings) { s.UpdateChannel = "nightly" }); err == nil {
 		t.Fatal("unknown channel accepted")
+	}
+}
+
+func TestUnattendedRestartWaitsForAnIdleBoxAndNeverRepeatsARolledBackVersion(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, `{"version":"2027.1.0","bundle_url":"http://127.0.0.1:1/x","sha256":"%064d","size":1}`, 0)
+	}))
+	defer srv.Close()
+	e := newEnv(t)
+	a := e.a
+	inst := &fakeInstaller{}
+	a.Cfg.ManifestURL = srv.URL + "/m.json"
+	a.Updater.ManifestURL, a.Updater.Installer = a.Cfg.ManifestURL, inst
+	ctx, now := context.Background(), time.Now()
+	a.autoUpdateTick(ctx, now)
+	a.MarkUpdateInstalled()
+
+	for i := 0; i < 30; i++ { // turned off: it only waits
+		a.autoUpdateTick(ctx, now.Add(time.Duration(i)*time.Minute))
+	}
+	if v := a.triedVersion(); v != "" {
+		t.Fatalf("restarted although it is turned off: %q", v)
+	}
+	a.Settings.Update(func(s *settings.Settings) { s.UpdateAutoInstall, s.UpdateAutoRestart = true, true })
+	cards := len(a.Media.Cards())
+	for i := 0; i < 30; i++ {
+		a.autoUpdateTick(ctx, now.Add(time.Hour+time.Duration(i)*time.Minute))
+	}
+	if cards == 0 {
+		t.Fatal("the test needs a card in the box")
+	}
+	if v := a.triedVersion(); v != "" {
+		t.Fatalf("restarted with a card in the box: %q", v)
+	}
+	os.RemoveAll(filepath.Join(e.root, "cards/CARD_A"))
+	a.Media.Poll()
+	a.autoUpdateTick(ctx, now.Add(3*time.Hour))
+	if a.triedVersion() != "" {
+		t.Fatal("restarted without waiting")
+	}
+	a.autoUpdateTick(ctx, now.Add(3*time.Hour+11*time.Minute))
+	if v := a.triedVersion(); v != "2027.1.0" {
+		t.Fatalf("did not restart when idle: %q", v)
+	}
+	// the new slot failed and the old system is back: same version on the server, no second try
+	a.mu.Lock()
+	a.updPending = false
+	a.mu.Unlock()
+	a.autoUpdateTick(ctx, now.Add(30*time.Hour))
+	if a.Tasks.Busy() || !a.Status().Update.Available {
+		t.Fatal("a rolled back version was installed again, or is no longer shown")
+	}
+}
+
+func TestAnUpdateThatCannotGetOnlineIsNotKept(t *testing.T) {
+	var up atomic.Bool
+	up.Store(true)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !up.Load() {
+			panic(http.ErrAbortHandler)
+		}
+		fmt.Fprintf(w, `{"version":"2026.12.1","bundle_url":"http://x/y","sha256":"%064d","size":1}`, 0)
+	}))
+	defer srv.Close()
+	a := newEnv(t).a
+	a.Cfg.ManifestURL, a.Updater.ManifestURL = srv.URL, srv.URL
+	os.MkdirAll(a.Cfg.ProcRoot, 0o755)
+	slot := func(n string) {
+		os.WriteFile(filepath.Join(a.Cfg.ProcRoot, "cmdline"), []byte("root=/dev/mmcblk0p"+n+" ro\n"), 0o644)
+	}
+	ctx := context.Background()
+	up.Store(false)
+	slot("6") // slot B while A is the good one, but started by hand: no network needed
+	if !a.onTrial() || !a.trialPassed(ctx) {
+		t.Fatal("a manual restart must not need the network")
+	}
+	os.WriteFile(a.triedFile(), []byte(a.Cfg.Version+"\n"), 0o600)
+	if a.trialPassed(ctx) {
+		t.Fatal("a version that cannot get online was kept")
+	}
+	up.Store(true)
+	if !a.trialPassed(ctx) {
+		t.Fatal("a working version was refused")
+	}
+	up.Store(false)
+	slot("5") // the good slot never needs the network
+	if a.onTrial() || !a.trialPassed(ctx) {
+		t.Fatal("the good slot was put on trial")
 	}
 }

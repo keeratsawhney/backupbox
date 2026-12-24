@@ -1,4 +1,9 @@
 # Settings read by /usr/libexec/bbx-run-bbxd. This file is on the read-only image;
 # put overrides in /data/bbx.conf (same syntax) instead.
-BBX_UPDATE_URL=""
+# release manifest: stable.json (beta users read beta.json next to it)
+BBX_UPDATE_URL="https://github.com/keeratsawhney/backupbox/releases/download/updates/stable.json"
 BBX_I2C_BUS=1
+# developer / admin image: boxes that never chose a channel follow the beta channel
+BBX_DEFAULT_CHANNEL="beta"
+# install updates and restart into them when idle, without anybody touching the box
+BBX_UNATTENDED=1

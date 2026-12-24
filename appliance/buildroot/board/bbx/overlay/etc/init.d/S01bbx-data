@@ -3,16 +3,32 @@
 DISK=/dev/mmcblk0
 DEV=${DISK}p7
 
+sectors() { cat "/sys/class/block/$1" 2>/dev/null || echo 0; }
+
+# p7 lives inside the extended partition p4, so both grow. Does nothing (and writes nothing) once done.
 grow() {
-	# idempotent: when the partition already reaches the end of the disk sfdisk changes nothing
-	before=$(blockdev --getsize64 "$DEV" 2>/dev/null || echo 0)
-	echo ", +" | sfdisk --no-reread -N 7 "$DISK" >/dev/null 2>&1 || return 0
+	end=$(($(sectors mmcblk0p7/start) + $(sectors mmcblk0p7/size)))
+	[ $(($(sectors mmcblk0/size) - end)) -gt 65536 ] || return 0
+	echo ", +" | sfdisk --no-reread --force -N 4 "$DISK" >/dev/null 2>&1 || return 0
+	echo ", +" | sfdisk --no-reread --force -N 7 "$DISK" >/dev/null 2>&1 || return 0
 	partx -u "$DISK" >/dev/null 2>&1
-	after=$(blockdev --getsize64 "$DEV" 2>/dev/null || echo 0)
-	if [ "$after" -gt "$before" ]; then
-		e2fsck -f -p "$DEV" >/dev/null 2>&1
-		resize2fs "$DEV" >/dev/null 2>&1
-	fi
+	e2fsck -f -p "$DEV" >/dev/null 2>&1
+	resize2fs "$DEV" >/dev/null 2>&1
+}
+
+mount_data() { mount -t ext4 -o noatime,commit=30 "$DEV" /data; }
+
+# /data holds the box's name, passwords and known cards: repair it first, and make a new one only when
+# nothing else brings the box up (the photos are on the backup drive, never here).
+open_data() {
+	e2fsck -p "$DEV" >/dev/null 2>&1
+	mount_data && return 0
+	e2fsck -f -y "$DEV" >/dev/null 2>&1
+	mount_data && return 0
+	sleep 2
+	mount_data && return 0
+	echo "bbx: /data cannot be repaired, making a new one" > /dev/kmsg
+	mkfs.ext4 -q -F -L data "$DEV" && mount_data
 }
 
 case "$1" in
@@ -20,9 +36,8 @@ start)
 	/usr/libexec/bbx-splash "Preparing storage" 20
 	mkdir -p /data
 	grow
-	e2fsck -p "$DEV" >/dev/null 2>&1
-	mount -t ext4 -o noatime,commit=30 "$DEV" /data || { mkfs.ext4 -q -L data "$DEV" && mount -t ext4 -o noatime,commit=30 "$DEV" /data; }
-	mkdir -p /data/log /data/wifi /data/samba /data/rauc /data/thumbs
+	open_data
+	mkdir -p /data/log /data/wifi /data/samba /data/rauc /data/thumbs /data/update
 	;;
 stop)
 	sync

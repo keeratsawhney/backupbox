@@ -6,3 +6,8 @@
 *.img
 *.img.xz
 node_modules/
+
+# update signing keys must never be committed
+*.key.pem
+*.key
+keys/

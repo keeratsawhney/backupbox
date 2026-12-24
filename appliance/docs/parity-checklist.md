@@ -152,7 +152,7 @@ Statuses below are final for this delivery; the "Phase log" at the bottom says w
 | P04 | Low-battery warning (20 %/10 %) and safe shutdown | #99 | `pkg/battery` + `pkg/power` | **done+tested** — TestLevelsAndShutdown | |
 | P05 | CPU temperature | status | `pkg/sysinfo` | **done+tested** — TestReader (fake sysfs) | |
 | P06 | Under-voltage warning pill | #13 | `pkg/sysinfo` (`hwmon` / `get_throttled`) | **done+tested** — TestUnderVoltage | |
-| P07 | Fan at full speed from 60 C | `install-fan.sh` #29 | `br` config.txt `dtparam=fan_temp*` | **done, needs hardware test** — config.txt fan_temp0=60000; untested | |
+| P07 | Fan at full speed from 60 C | `install-fan.sh` #29 | `br` config.txt `dtparam=fan_temp*` | **done, needs hardware test** — same four steps as `install-fan.sh` (45/50/55/60 C); untested | |
 | P08 | Drive health (SMART), 80 % wear, 70 C | #125 | `pkg/sysinfo` via `smartctl -j` | **done, needs hardware test** — TestSmart (parser); smartctl on a real NVMe untested; 80 % wear / 70 C warnings not shown in the UI yet | |
 | P09 | Power-save: unused services off | #133 | minimal image has none of them | **done, needs hardware test** — only udev, dbus, wpa_supplicant, udhcpc, avahi, chrony, bluetoothd, seatd and bbxd start at boot (Samba, hostapd, dnsmasq only on demand); power draw unmeasured | |
 | P10 | RTC support | #123 | `br` dtoverlay | **done, needs hardware test** — dtoverlay i2c-rtc in config.txt; untested | |

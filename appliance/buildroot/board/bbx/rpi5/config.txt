@@ -26,12 +26,14 @@ dtparam=rtc_bbat_vchg=3000000
 dtparam=spi=off
 dtparam=audio=off
 
-# Fan: start at 60 C (the old box did the same)
-dtparam=fan_temp0=60000
-dtparam=fan_temp0_hyst=5000
-dtparam=fan_temp0_speed=125
-dtparam=fan_temp1=70000
-dtparam=fan_temp1_speed=255
+# Fan: the same curve as the old box, full speed from 60 C
+dtparam=fan_temp0=45000,fan_temp0_hyst=5000,fan_temp0_speed=100
+dtparam=fan_temp1=50000,fan_temp1_hyst=5000,fan_temp1_speed=160
+dtparam=fan_temp2=55000,fan_temp2_hyst=5000,fan_temp2_speed=210
+dtparam=fan_temp3=60000,fan_temp3_hyst=5000,fan_temp3_speed=255
+
+# NVMe on the PCIe connector, also on adapters that do not announce themselves
+dtparam=pciex1
 
 # Bluetooth stays on: the Android app pairs over BLE
 dtparam=krnbt=on

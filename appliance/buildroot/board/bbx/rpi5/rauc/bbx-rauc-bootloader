@@ -9,15 +9,17 @@ STATE=/data/rauc/boot-state
 mkdir -p "$STATE"
 part() { [ "$1" = A ] && echo 2 || echo 3; }
 name() { [ "$1" = 2 ] && echo A || echo B; }
+autoboot() {
+	printf '[all]\ntryboot_a_b=1\nboot_partition=%s\n[tryboot]\nboot_partition=%s\n' "$1" "${2:-$1}"
+}
 write_autoboot() { # $1 = good partition, $2 = try partition or empty
-	mount -o remount,rw "$SEL" 2>/dev/null || mount -t vfat -o rw /dev/mmcblk0p1 "$SEL"
-	{
-		echo "[all]"
-		echo "tryboot_a_b=1"
-		echo "boot_partition=$1"
-		echo "[tryboot]"
-		echo "boot_partition=${2:-$1}"
-	} > "$SEL/autoboot.txt.new"
+	grep -q " $SEL " /proc/mounts || mount -t vfat -o ro /dev/mmcblk0p1 "$SEL"
+	# this file decides whether the box starts at all: never write it when nothing changes (every boot
+	# marks its slot good again), so a power cut can only hit it in the moment of an update
+	[ "$(cat "$SEL/autoboot.txt" 2>/dev/null)" = "$(autoboot "$@")" ] && return 0
+	mount -o remount,rw "$SEL"
+	autoboot "$@" > "$SEL/autoboot.txt.new"
+	sync
 	mv "$SEL/autoboot.txt.new" "$SEL/autoboot.txt"
 	sync
 	mount -o remount,ro "$SEL" 2>/dev/null || umount "$SEL"

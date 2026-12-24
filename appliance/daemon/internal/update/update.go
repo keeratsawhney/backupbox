@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -135,7 +136,8 @@ type Updater struct {
 	HTTP        *http.Client
 	Installer   Installer
 	TmpDir      string
-	Channel     string // stable (default) or beta: sent to the server as ?channel=
+	Pause       time.Duration // between two tries of a download (0 = 10 s)
+	Channel     string        // stable (default) or beta: sent to the server as ?channel=
 }
 
 // Installer installs a verified bundle into the inactive slot. The real one calls RAUC.
@@ -185,6 +187,10 @@ func (u *Updater) get(ctx context.Context, url string) (io.ReadCloser, error) {
 func (u *Updater) manifest(ctx context.Context) (*Manifest, error) {
 	url := u.ManifestURL
 	if u.Channel != "" && u.Channel != "stable" {
+		// static hosting ignores the query, so a stable.json manifest has a beta.json sibling
+		if strings.HasSuffix(url, "/stable.json") {
+			url = strings.TrimSuffix(url, "stable.json") + u.Channel + ".json"
+		}
 		sep := "?"
 		if strings.Contains(url, "?") {
 			sep = "&"
@@ -217,26 +223,38 @@ func (u *Updater) Install(ctx context.Context, log func(string)) error {
 		return errors.New("already up to date")
 	}
 	log("Downloading " + m.Version)
-	r, err := u.get(ctx, m.BundleURL)
-	if err != nil {
-		return err
-	}
-	defer r.Close()
 	dir := u.TmpDir
 	if dir == "" {
 		dir = os.TempDir()
+	} else {
+		// what a power cut left behind
+		old, _ := filepath.Glob(filepath.Join(dir, "bbx-update-*.raucb"))
+		for _, f := range old {
+			_ = os.Remove(f)
+		}
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return err
+		}
 	}
 	f, err := os.CreateTemp(dir, "bbx-update-*.raucb")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(f.Name())
-	h := sha256.New()
-	if _, err := io.Copy(io.MultiWriter(f, h), r); err != nil {
-		f.Close()
+	defer f.Close()
+	if err := u.download(ctx, m, f, log); err != nil {
 		return err
 	}
-	f.Close()
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
 	if hex.EncodeToString(h.Sum(nil)) != strings.ToLower(m.SHA256) {
 		return errors.New("the download is damaged (checksum differs): nothing was installed")
 	}
@@ -246,6 +264,111 @@ func (u *Updater) Install(ctx context.Context, log func(string)) error {
 	}
 	log("Done. The new version starts at the next restart; the old one stays as fall-back.")
 	return nil
+}
+
+const (
+	maxBundle     = 2 << 30
+	downloadTries = 20
+)
+
+// download writes the bundle to f. There is no limit on the whole time (a slow Wi-Fi is fine), but a
+// connection that delivers nothing for a minute is dropped. After a break it goes on where it stopped.
+func (u *Updater) download(ctx context.Context, m *Manifest, f *os.File, log func(string)) error {
+	var have int64
+	var last error
+	for try := 0; try < downloadTries; try++ {
+		if try > 0 {
+			log(fmt.Sprintf("Connection lost (%v), going on at %d MB", last, have>>20))
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(u.retryPause()):
+			}
+		}
+		n, err := u.downloadPart(ctx, m.BundleURL, f, have)
+		have = n
+		if err == nil && (m.Size <= 0 || have >= m.Size) {
+			return nil
+		}
+		if err == nil {
+			err = io.ErrUnexpectedEOF
+		}
+		var se statusError
+		if errors.As(err, &se) && se >= 400 && se < 500 {
+			return err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		last = err
+	}
+	return last
+}
+
+func (u *Updater) retryPause() time.Duration {
+	if u.Pause > 0 {
+		return u.Pause
+	}
+	return 10 * time.Second
+}
+
+type statusError int
+
+func (e statusError) Error() string { return fmt.Sprintf("server answered %d", int(e)) }
+
+// downloadPart fetches from byte `have` on and returns how much of the file is there now.
+func (u *Updater) downloadPart(ctx context.Context, url string, f *os.File, have int64) (int64, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stall := time.AfterFunc(time.Minute, cancel)
+	defer stall.Stop()
+	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+	if err != nil {
+		return have, err
+	}
+	if have > 0 {
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", have))
+	}
+	c := *u.client()
+	c.Timeout = 0
+	resp, err := c.Do(req)
+	if err != nil {
+		return have, err
+	}
+	defer resp.Body.Close()
+	switch {
+	case resp.StatusCode == 200:
+		have = 0
+	case resp.StatusCode == 206 && have > 0:
+	default:
+		return have, statusError(resp.StatusCode)
+	}
+	if err := f.Truncate(have); err != nil {
+		return have, err
+	}
+	if _, err := f.Seek(have, io.SeekStart); err != nil {
+		return have, err
+	}
+	buf := make([]byte, 1<<20)
+	for {
+		n, rerr := resp.Body.Read(buf)
+		if n > 0 {
+			stall.Reset(time.Minute)
+			if have+int64(n) > maxBundle {
+				return have, errors.New("the bundle is too large")
+			}
+			if _, err := f.Write(buf[:n]); err != nil {
+				return have, err
+			}
+			have += int64(n)
+		}
+		if rerr == io.EOF {
+			return have, nil
+		}
+		if rerr != nil {
+			return have, rerr
+		}
+	}
 }
 
 // RAUC installs with the rauc command line tool.

@@ -1,0 +1,18 @@
+#!/bin/sh
+# Runs once per boot. A freshly updated slot is on trial until the daemon marks it good. When that has
+# not happened after TRIAL seconds this restarts the box: a normal restart starts the old version.
+# Deliberately independent of the daemon: it must work when the new daemon does not.
+B=/usr/libexec/bbx-rauc-bootloader
+on_trial() {
+	good=$(cat /data/rauc/boot-state/good 2>/dev/null || echo A)
+	[ "$($B get-current)" != "$good" ]
+}
+on_trial || exit 0
+echo "bbx-trial: new version on trial" > /dev/kmsg
+sleep "${TRIAL:-600}"
+on_trial || exit 0
+echo "bbx-trial: not marked good, going back to the old version" > /dev/kmsg
+sync
+reboot
+sleep 60
+reboot -f

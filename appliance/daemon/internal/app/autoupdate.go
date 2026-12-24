@@ -2,6 +2,9 @@ package app
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"bbxd/internal/settings"
@@ -15,7 +18,10 @@ type UpdateNote struct {
 	Checked   int64  `json:"checked,omitempty"`
 }
 
-const updateEvery = 12 * time.Hour
+const (
+	updateEvery = 12 * time.Hour
+	updateRetry = 5 * time.Minute
+)
 
 func (a *App) updateNote() UpdateNote {
 	a.mu.Lock()
@@ -26,11 +32,15 @@ func (a *App) updateNote() UpdateNote {
 }
 
 // autoUpdateTick is called every minute. It looks for a new version about twice a day and, only when
-// the user turned that on and the box is idle, installs it into the other slot. It never restarts the
-// box: a restart in the middle of a shoot day is the user's decision.
+// the user turned that on and the box is idle, installs it into the other slot. It restarts only when
+// that is turned on too, see autoRestart.
 func (a *App) autoUpdateTick(ctx context.Context, now time.Time) {
 	s := a.Settings.Get()
-	if a.Cfg.ManifestURL == "" || !s.UpdateAutoCheck || a.UpdatePending() {
+	if a.UpdatePending() {
+		a.autoRestart(now, s)
+		return
+	}
+	if a.Cfg.ManifestURL == "" || !s.UpdateAutoCheck {
 		return
 	}
 	a.mu.Lock()
@@ -46,11 +56,17 @@ func (a *App) autoUpdateTick(ctx context.Context, now time.Time) {
 	st := a.Updater.Check(cctx)
 	cancel()
 	a.mu.Lock()
+	if !st.Online {
+		a.updChecked = now.Add(updateRetry - updateEvery) // offline: not another half day
+	}
 	a.updNote = UpdateNote{Available: st.Available, Latest: st.Latest, Checked: now.Unix()}
 	a.mu.Unlock()
 	a.Hub.Publish("status", nil)
 	if !st.Available || !s.UpdateAutoInstall {
 		return
+	}
+	if st.Latest == a.triedVersion() {
+		return // this version was started once and the box came back with the old one: wait for a newer version
 	}
 	a.Log.Printf("update %s found, installing it into the other slot", st.Latest)
 	a.Tasks.Start("update", "Updating", true, func(t *Task, upd func(int64, int64)) (any, error) {
@@ -58,9 +74,103 @@ func (a *App) autoUpdateTick(ctx context.Context, now time.Time) {
 		if err == nil {
 			a.MarkUpdateInstalled()
 			a.Hub.Publish("status", nil)
+		} else {
+			a.mu.Lock()
+			a.updChecked = time.Now().Add(time.Hour - updateEvery) // a lost connection: again in an hour
+			a.mu.Unlock()
 		}
 		return nil, err
 	})
+}
+
+// restartWait is how long an installed update waits before the box restarts by itself.
+const restartWait = 10 * time.Minute
+
+// autoRestart starts an installed update when the user allowed it and nobody can be using the box: no
+// backup, no task and no card in it for restartWait.
+func (a *App) autoRestart(now time.Time, s settings.Settings) {
+	idle := s.UpdateAutoRestart && !a.BackupRunning() && !a.Tasks.Busy() && len(a.Media.Cards()) == 0
+	a.mu.Lock()
+	if !idle {
+		a.updReadyAt = time.Time{}
+	} else if a.updReadyAt.IsZero() {
+		a.updReadyAt = now
+	}
+	due := idle && now.Sub(a.updReadyAt) >= restartWait
+	latest := a.updNote.Latest
+	if due {
+		a.updReadyAt = time.Time{}
+	}
+	a.mu.Unlock()
+	if !due {
+		return
+	}
+	cctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	st := a.Updater.Check(cctx)
+	cancel()
+	if !st.Online {
+		return // the new version has to prove that it gets online, so only start it while the box is
+	}
+	// Remembered first: if this version does not start, the box must not install it again and again.
+	if err := os.WriteFile(a.triedFile(), []byte(latest+"\n"), 0o600); err != nil {
+		a.Log.Printf("update: not restarting, cannot write to the data partition: %v", err)
+		return
+	}
+	a.Log.Printf("restarting into update %s", latest)
+	if err := a.PowerAction("reboot"); err != nil {
+		a.Log.Printf("update: restart: %v", err)
+	}
+}
+
+// trialPassed tells whether a freshly started update may stay. The box restarted into it by itself while
+// it was online, so the new version has to get online as well: a version that breaks the network could
+// never be repaired from afar. Everything else (a manual restart, later starts) passes.
+func (a *App) trialPassed(ctx context.Context) bool {
+	if a.Cfg.ManifestURL == "" || a.triedVersion() != a.Cfg.Version || !a.onTrial() {
+		return true
+	}
+	for i := 0; i < 14; i++ { // about 7 minutes; bbx-trial restarts the box after 10
+		cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		st := a.Updater.Check(cctx)
+		cancel()
+		if st.Online {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(a.trialPause()):
+		}
+	}
+	return false
+}
+
+func (a *App) trialPause() time.Duration {
+	if a.Cfg.RealPower {
+		return 25 * time.Second
+	}
+	return time.Millisecond
+}
+
+// onTrial compares the running slot with the last one that was marked good.
+func (a *App) onTrial() bool {
+	good := "A"
+	if b, err := os.ReadFile(filepath.Join(a.Cfg.DataDir, "rauc/boot-state/good")); err == nil {
+		good = strings.TrimSpace(string(b))
+	}
+	b, err := os.ReadFile(filepath.Join(a.Cfg.ProcRoot, "cmdline"))
+	if err != nil {
+		return false
+	}
+	return strings.Contains(string(b), "root=/dev/mmcblk0p6") == (good == "A")
+}
+
+func (a *App) triedFile() string { return filepath.Join(a.Cfg.DataDir, "update-tried") }
+
+// triedVersion is the last version the box restarted into by itself.
+func (a *App) triedVersion() string {
+	b, _ := os.ReadFile(a.triedFile())
+	return strings.TrimSpace(string(b))
 }
 
 func (a *App) applyUpdateSettings(s settings.Settings) {

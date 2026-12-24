@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Starts the real sdcard.img in QEMU's "virt" machine and plays the Pi's bootloader.
+
+The kernel, init scripts, daemon, RAUC and the slot logic are the shipped ones. NOT tested: the Pi's own firmware,
+display, Wi-Fi, Bluetooth, NVMe, fan. The bootloader part (autoboot.txt, tryboot, one trial start) is imitated here.
+
+  tests/boot-qemu.py SDCARD.IMG WORKDIR [--bundle B.raucb --version V] [--expect-rollback]
+Without --bundle: boots, checks /data and the daemon. With it: installs the bundle over HTTP, restarts into it and
+checks which version stays. Needs qemu-system-aarch64, mtools, e2fsprogs, sfdisk.
+"""
+import argparse, base64, hashlib, http.server, json, os, re, shutil, subprocess, sys, threading, time, urllib.request
+
+ap = argparse.ArgumentParser()
+ap.add_argument("img"); ap.add_argument("work")
+ap.add_argument("--bundle"); ap.add_argument("--version"); ap.add_argument("--expect-rollback", action="store_true")
+ap.add_argument("--port", type=int, default=18180)
+a = ap.parse_args()
+os.makedirs(a.work, exist_ok=True)
+disk = os.path.join(a.work, "disk.img")
+subprocess.run(["cp", "--sparse=always", a.img, disk], check=True)
+os.truncate(disk, 8 << 30)
+WEB = a.port + 1
+
+
+def parts():
+    out = json.loads(subprocess.check_output(["sfdisk", "-J", disk], stderr=subprocess.DEVNULL))
+    return {int(re.search(r"(\d+)$", p["node"]).group(1)): (p["start"] * 512, p["size"] * 512) for p in out["partitiontable"]["partitions"]}
+
+
+def fat(n, name):
+    return subprocess.run(["mtype", "-i", f"{disk}@@{parts()[n][0]}", "::" + name], stdout=subprocess.PIPE, check=True, env={**os.environ, "MTOOLS_SKIP_CHECK": "1"}).stdout
+
+
+def ext(cmd, write=False):
+    o = parts()[7][0]
+    r = subprocess.run(["debugfs"] + (["-w"] if write else []) + ["-R", cmd, f"{disk}?offset={o}"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    return r.stdout.decode(errors="replace")
+
+
+def boot(trybt):
+    """What the Pi 5 bootloader does: autoboot.txt on partition 1 names the boot partition."""
+    sect, part = "all", {}
+    for l in fat(1, "autoboot.txt").decode().split():
+        if l.startswith("["): sect = l.strip("[]")
+        elif l.startswith("boot_partition="): part[sect] = int(l.split("=")[1])
+    n = part["tryboot"] if trybt else part["all"]
+    k = os.path.join(a.work, "Image")
+    subprocess.run(["mcopy", "-o", "-i", f"{disk}@@{parts()[n][0]}", "::Image", k], check=True, env={**os.environ, "MTOOLS_SKIP_CHECK": "1"})
+    cmd = fat(n, "cmdline.txt").decode().strip().replace("console=ttyAMA10,115200", "").replace("quiet", "").replace("loglevel=3", "loglevel=7") + " console=ttyAMA0"
+    print(f"== bootloader: partition {n} ({'tryboot' if trybt else 'normal'}) {re.search('root=[^ ]*', cmd).group(0)}", flush=True)
+    log = open(os.path.join(a.work, "console.log"), "ab")
+    return subprocess.Popen(["qemu-system-aarch64", "-M", "virt,gic-version=3", "-cpu", "cortex-a76", "-smp", "2", "-accel", "tcg,thread=multi", "-m", "1536",
+        "-kernel", k, "-append", cmd, "-device", "sdhci-pci", "-device", "sd-card,drive=sd", "-drive", f"if=none,id=sd,format=raw,file={disk}",
+        "-netdev", f"user,id=n,hostfwd=tcp:127.0.0.1:{a.port}-:8080", "-device", "virtio-net-pci,netdev=n", "-display", "none", "-serial", "stdio", "-no-reboot"],
+        stdin=subprocess.DEVNULL, stdout=log, stderr=log)
+
+
+def req(path, body=None, auth=None, timeout=8):
+    r = urllib.request.Request(f"http://127.0.0.1:{a.port}{path}", data=None if body is None else json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    if auth: r.add_header("Authorization", "Basic " + base64.b64encode(auth.encode()).decode())
+    return json.load(urllib.request.urlopen(r, timeout=timeout))
+
+
+def wait_up(q, limit=240):
+    t0 = time.time()
+    while time.time() - t0 < limit:
+        if q.poll() is not None: return None
+        try:
+            req("/api/v1/ping"); return time.time() - t0
+        except Exception: time.sleep(1)
+    return None
+
+
+def tail(n=40):
+    with open(os.path.join(a.work, "console.log"), errors="replace") as f: print("".join(f.readlines()[-n:]))
+
+
+def die(msg):
+    print("FAILED:", msg); tail()
+    if q.poll() is None: q.kill()
+    sys.exit(1)
+
+
+if a.bundle:
+    data = open(a.bundle, "rb").read()
+    man = json.dumps({"version": a.version, "bundle_url": f"http://10.0.2.2:{WEB}/b.raucb", "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}).encode()
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            b = data if self.path.startswith("/b.raucb") else man
+            self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+        def log_message(self, *x): print("   web:", self.path, flush=True)
+    s = http.server.ThreadingHTTPServer(("127.0.0.1", WEB), H)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    conf = os.path.join(a.work, "bbx.conf"); open(conf, "w").write(f'BBX_UPDATE_URL="http://10.0.2.2:{WEB}/stable.json"\n')
+    ext(f"write {conf} bbx.conf", True)
+
+q = boot(False)
+up = wait_up(q)
+if up is None: die("the daemon never answered")
+print(f"daemon answers after {up:.0f} s (emulated CPU, not the Pi's speed)")
+time.sleep(5)
+json.dump({"pid": q.pid}, open(os.path.join(a.work, "pid"), "w"))
+if not a.bundle:
+    os.kill(q.pid, 15); q.wait()
+    size = parts()[7][1]
+    if size < 3 << 30: die(f"/data was not grown: {size >> 20} MB")
+    print(f"/data partition grown to {size >> 20} MB"); print(ext("ls -l /")); sys.exit(0)
+
+# the password is made at the first start; read it from the disk like the owner reads it from the screen
+subprocess.run(["sleep", "8"])
+ident = ext("cat identity.json")
+m = json.loads(ident[ident.index("{"):])
+auth = "box:" + m["password"]
+print("installed version:", req("/api/v1/update", auth=auth)["data"])
+req("/api/v1/update/install", {}, auth)
+t0 = time.time()
+while not req("/api/v1/status", auth=auth)["data"].get("update", {}).get("pending"):
+    if time.time() - t0 > 900: die("the update was not installed")
+    time.sleep(5)
+print(f"installed into the other slot after {time.time() - t0:.0f} s")
+mark = os.path.getsize(os.path.join(a.work, "console.log"))
+try: req("/api/v1/power", {"action": "reboot"}, auth)
+except Exception: pass
+q.wait(timeout=120)
+new = open(os.path.join(a.work, "console.log"), "rb").read()[mark:].decode(errors="replace")
+if "tryboot" not in new: die("the box did not ask for tryboot")
+q = boot(True)
+if a.expect_rollback:
+    try: q.wait(timeout=1100)
+    except subprocess.TimeoutExpired: die("the broken version stayed")
+    print("the broken version restarted by itself")
+else:
+    up = wait_up(q)
+    if up is None: die("the new version did not start")
+    print("new version:", req("/api/v1/update", auth=auth)["data"]["installed"])
+    time.sleep(110)  # marked good after 90 s
+    q.terminate(); q.wait()
+q = boot(False)
+if wait_up(q) is None: die("no start after the trial")
+v = req("/api/v1/update", auth=auth)["data"]["installed"]
+q.terminate(); q.wait()
+print("version that stays:", v)
+if (v == a.version) == a.expect_rollback: print("FAILED: wrong version"); sys.exit(1)
+print("OK")

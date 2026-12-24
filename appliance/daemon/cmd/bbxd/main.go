@@ -9,6 +9,7 @@ package main
 
 import (
 	"bbxd/internal/ble"
+	"bbxd/internal/settings"
 	"bbxd/internal/splash"
 	"context"
 	"crypto/tls"
@@ -49,11 +50,17 @@ func main() {
 		tlsAddr   = flag.String("https", ":443", "HTTPS address, empty to disable")
 		real      = flag.Bool("real", false, "really power off / reboot / set the clock (on the box)")
 		manifest  = flag.String("update-url", "", "update manifest URL")
+		unattend  = flag.Bool("unattended-updates", false, "a box that never chose installs updates and restarts into them when idle")
+		defChan   = flag.String("default-channel", "", "update channel of a box that never chose one (stable|beta)")
 		i2c       = flag.Int("i2c", -1, "I2C bus of the battery monitor, -1 for none")
 		showVer   = flag.Bool("version", false, "print the version")
 		printHost = flag.Bool("print-hostname", false, "create the identity if needed, print the host name and exit (used at boot)")
 	)
 	flag.Parse()
+	settings.DefaultUnattended = *unattend
+	if *defChan == "stable" || *defChan == "beta" {
+		settings.DefaultChannel = *defChan
+	}
 	if *showVer {
 		fmt.Println(version)
 		return

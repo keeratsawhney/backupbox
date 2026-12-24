@@ -3,6 +3,7 @@
 set -eu
 T="$1"
 B="${2:-$(dirname "$0")}"
+BBX_VERSION="${BBX_VERSION:-$(sed -n 's/^BR2_PACKAGE_BBXD_VERSION_STRING="\(.*\)"/\1/p' "${BR2_CONFIG:-/dev/null}")}"
 
 # Nothing but the daemon starts services. Samba, dnsmasq and hostapd are started by bbxd only when
 # they are needed (file transfer mode, hotspot): never at boot, never reachable by default.
@@ -16,6 +17,10 @@ if [ -f "$T/etc/inittab" ]; then
 
 # Backup Box: the daemon and the kiosk screen. If either dies it is started again.
 ::respawn:/usr/libexec/bbx-run-bbxd
+# resets the box when the system hangs
+::respawn:/sbin/watchdog -F -t 5 -T 15 /dev/watchdog
+# an update that does not prove itself is undone without anybody touching the box
+::once:/usr/libexec/bbx-trial
 tty1::respawn:/usr/libexec/bbx-kiosk
 EOF
 fi

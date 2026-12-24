@@ -4,6 +4,8 @@
 set -eu
 B="${2:-$(dirname "$0")}"
 BIN="${BINARIES_DIR:-$1}"
+# the version of the daemon is the version of the image and of the bundle
+BBX_VERSION="${BBX_VERSION:-$(sed -n 's/^BR2_PACKAGE_BBXD_VERSION_STRING="\(.*\)"/\1/p' "${BR2_CONFIG:-/dev/null}")}"
 TMP="${BUILD_DIR:-/tmp}/genimage.tmp"
 
 # one cmdline per slot: only the root device differs
@@ -44,6 +46,8 @@ if [ -n "${BBX_RAUC_KEY:-}" ] && [ -n "${BBX_RAUC_CERT:-}" ] && command -v rauc 
 [update]
 compatible=backupbox-rpi5
 version=${BBX_VERSION:-dev}
+[bundle]
+format=verity
 [hooks]
 filename=hook.sh
 [image.rootfs]

@@ -3,6 +3,7 @@ package settings
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -28,6 +29,7 @@ type Settings struct {
 	SSHEnabled        bool   `json:"ssh_enabled"`         // off by default
 	UpdateAutoCheck   bool   `json:"update_auto_check"`   // look for a new version twice a day (needs an update server)
 	UpdateAutoInstall bool   `json:"update_auto_install"` // also download and install it into the other slot when the box is idle; it never restarts by itself
+	UpdateAutoRestart bool   `json:"update_auto_restart"` // restart into an installed update when nothing runs and no card is in
 	UpdateChannel     string `json:"update_channel"`      // stable | beta
 	FTPEnabled        bool   `json:"ftp_enabled"`         // FTP server for the drives, off by default
 	FTPPort           int    `json:"ftp_port"`            // 21 unless changed
@@ -47,11 +49,18 @@ type Settings struct {
 	} `json:"battery"`
 }
 
+// DefaultChannel is the update channel of a box that never chose one (developer images set beta).
+var DefaultChannel = "stable"
+
+// DefaultUnattended makes a box that never chose install updates and restart into them by itself.
+var DefaultUnattended bool
+
 // Defaults returns the factory settings.
 func Defaults() Settings {
 	s := Settings{
 		Language: "en", BrightnessPct: 100, ScreenOffMin: 5, LightSleep: true, AfterBackup: "stay",
-		AfterTransfer: "stay", Timezone: "UTC", HotspotFallback: true, FTPPort: 21, UpdateAutoCheck: true, UpdateChannel: "stable",
+		AfterTransfer: "stay", Timezone: "UTC", HotspotFallback: true, FTPPort: 21, UpdateAutoCheck: true, UpdateChannel: DefaultChannel,
+		UpdateAutoInstall: DefaultUnattended, UpdateAutoRestart: DefaultUnattended,
 	}
 	s.Battery.InvertCurrent = true
 	return s
@@ -72,6 +81,12 @@ func Open(path string) *Store {
 		s := Defaults()
 		if json.Unmarshal(b, &s) == nil {
 			st.cur = s
+		}
+	} else if errors.Is(err, os.ErrNotExist) {
+		// First start: write the defaults down. They come from the image, and a later update must not
+		// change what this box follows (a developer box stays on beta, a user's box on stable).
+		if b, err := json.MarshalIndent(st.cur, "", " "); err == nil {
+			_ = os.WriteFile(path, b, 0o600)
 		}
 	}
 	return st

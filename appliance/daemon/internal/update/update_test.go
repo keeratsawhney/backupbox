@@ -5,10 +5,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 const changelog = `# Changelog
@@ -135,5 +139,77 @@ func TestUpToDateAndOffline(t *testing.T) {
 	st := u.Check(context.Background())
 	if st.Online || st.Error == "" {
 		t.Fatalf("offline must be said: %+v", st)
+	}
+}
+
+func TestBetaChannelReadsTheBetaManifest(t *testing.T) {
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		fmt.Fprint(w, `{"version":"2027.1.0-beta.1"}`)
+	}))
+	defer srv.Close()
+	u := &Updater{ManifestURL: srv.URL + "/dl/stable.json", Installed: "2026.12.1", Channel: "beta"}
+	u.Check(context.Background())
+	u.Channel = "stable"
+	u.Check(context.Background())
+	if len(paths) != 2 || paths[0] != "/dl/beta.json" || paths[1] != "/dl/stable.json" {
+		t.Fatalf("paths %v", paths)
+	}
+}
+
+func TestHotfixVersionsSortBetweenReleases(t *testing.T) {
+	order := []string{"2026.12.1", "2026.12.1.1", "2026.12.1.2", "2026.12.2", "2027.1.0"}
+	for i := 0; i+1 < len(order); i++ {
+		if CompareVersions(order[i], order[i+1]) >= 0 || CompareVersions(order[i+1], order[i]) <= 0 {
+			t.Fatalf("%s should be older than %s", order[i], order[i+1])
+		}
+	}
+}
+
+// The connection breaks twice and one server restart ignores the range: the file still ends up right.
+func TestDownloadGoesOnAfterBrokenConnections(t *testing.T) {
+	data := make([]byte, 300_000)
+	for i := range data {
+		data[i] = byte(i * 7)
+	}
+	sum := sha256.Sum256(data)
+	var ranges []string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/m.json", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, `{"version":"2027.1.0","bundle_url":"http://%s/b","sha256":"%s","size":%d}`, r.Host, hex.EncodeToString(sum[:]), len(data))
+	})
+	mux.HandleFunc("/b", func(w http.ResponseWriter, r *http.Request) {
+		rg := r.Header.Get("Range")
+		ranges = append(ranges, rg)
+		from := 0
+		fmt.Sscanf(rg, "bytes=%d-", &from)
+		if from > 0 {
+			w.WriteHeader(206)
+		}
+		end := len(data)
+		if len(ranges) < 3 {
+			end = from + 100_000
+		}
+		w.Write(data[from:end])
+		if len(ranges) < 3 {
+			w.(http.Flusher).Flush()
+			panic(http.ErrAbortHandler)
+		}
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	fi := &fakeInstaller{}
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "bbx-update-old.raucb"), []byte("left over"), 0o600)
+	u := &Updater{ManifestURL: srv.URL + "/m.json", Installed: "2026.12.1", Installer: fi, TmpDir: dir, Pause: time.Millisecond}
+	if err := u.Install(context.Background(), func(string) {}); err != nil {
+		t.Fatal(err)
+	}
+	if len(ranges) != 3 || ranges[1] != "bytes=100000-" || ranges[2] != "bytes=200000-" {
+		t.Fatalf("ranges %v", ranges)
+	}
+	if left, _ := os.ReadDir(dir); len(left) != 0 {
+		t.Fatalf("left behind: %v", left)
 	}
 }

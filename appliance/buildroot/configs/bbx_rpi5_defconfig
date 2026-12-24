@@ -48,6 +48,8 @@ BR2_PACKAGE_KMOD_TOOLS=y
 
 # ---- the daemon ----
 BR2_PACKAGE_BBXD=y
+# compared with the update manifest: raise it for every image and bundle
+BR2_PACKAGE_BBXD_VERSION_STRING="2026.12.2"
 
 # ---- storage ----
 BR2_PACKAGE_E2FSPROGS=y
@@ -63,6 +65,7 @@ BR2_PACKAGE_UTIL_LINUX=y
 BR2_PACKAGE_UTIL_LINUX_LIBMOUNT=y
 BR2_PACKAGE_UTIL_LINUX_BINARIES=y
 BR2_PACKAGE_UTIL_LINUX_RFKILL=y
+BR2_PACKAGE_UTIL_LINUX_PARTX=y
 BR2_PACKAGE_UTIL_LINUX_MOUNT=y
 BR2_PACKAGE_SMARTMONTOOLS=y
 BR2_PACKAGE_NVME=y
@@ -113,6 +116,10 @@ BR2_PACKAGE_FONTCONFIG=y
 
 # ---- updates ----
 BR2_PACKAGE_RAUC=y
+# HTTPS to the update server needs the public certificate authorities and a correct clock (busybox ntpd)
+BR2_PACKAGE_CA_CERTIFICATES=y
+BR2_PACKAGE_WIRELESS_REGDB=y
+BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_BBX_PATH)/board/bbx/rpi5/busybox.fragment"
 
 # ---- images ----
 BR2_TARGET_ROOTFS_EXT2=y

@@ -90,7 +90,8 @@ type App struct {
 	transferNow transfer.Info
 	Xfer        XferHelper // file transfer mode (nil in development)
 	xferUp      bool
-	updPending  bool // an update is installed in the other slot: the next restart tries it
+	updReadyAt  time.Time // when autoUpdateTick first saw the installed update waiting
+	updPending  bool      // an update is installed in the other slot: the next restart tries it
 	xferAddr    string
 	// test hooks
 	Now func() time.Time
@@ -159,7 +160,7 @@ func New(cfg Config) (*App, error) {
 	a.Media = media.NewManager(prov, mnt, cfg.MediaBase)
 	a.Media.SetBackup(a.Settings.Get().BackupDrive)
 	a.Media.Subscribe(a.onMedia)
-	a.Updater = &update.Updater{ManifestURL: cfg.ManifestURL, Installed: cfg.Version, Installer: update.RAUC{}, Channel: a.Settings.Get().UpdateChannel}
+	a.Updater = &update.Updater{ManifestURL: cfg.ManifestURL, Installed: cfg.Version, Installer: update.RAUC{}, Channel: a.Settings.Get().UpdateChannel, TmpDir: filepath.Join(cfg.DataDir, "update")}
 	a.Settings.Subscribe(a.applyUpdateSettings)
 	return a, nil
 }
@@ -374,6 +375,10 @@ func (a *App) markGoodLater(ctx context.Context, after time.Duration) {
 	case <-ctx.Done():
 		return
 	case <-time.After(after):
+	}
+	if !a.trialPassed(ctx) {
+		a.Log.Printf("this version cannot reach the update server: leaving it unmarked, the old one comes back")
+		return
 	}
 	if out, err := exec.Command("rauc", "status", "mark-good").CombinedOutput(); err != nil {
 		a.Log.Printf("rauc mark-good: %v: %s", err, strings.TrimSpace(string(out)))
