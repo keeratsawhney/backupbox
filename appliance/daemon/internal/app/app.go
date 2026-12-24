@@ -252,10 +252,8 @@ func (a *App) Run(ctx context.Context) {
 	go a.Media.Run(time.Second, stop)
 	a.FTP.apply(a.Settings.Get())
 	go func() { <-ctx.Done(); a.FTP.stop() }()
-	a.mu.Lock()
 	a.noteVersion()
 	a.trustClock()
-	a.mu.Unlock()
 	go a.markGoodLater(ctx, 90*time.Second)
 	if a.Cfg.RealPower {
 		a.speed.spreadNetwork()

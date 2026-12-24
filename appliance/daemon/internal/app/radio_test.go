@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -145,5 +146,26 @@ func TestClockKeptThroughARestart(t *testing.T) {
 	}
 	if rtc(time.Unix(40, 0)); a.clockKept.Load() {
 		t.Fatal("lost its power, but trusted")
+	}
+}
+
+// The first start after an update, the way the box really starts.
+func TestFirstStartAfterAnUpdate(t *testing.T) {
+	a := newEnv(t).a
+	os.WriteFile(filepath.Join(a.Cfg.DataDir, "last-version"), []byte("2026.1.1"), 0o600)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go a.Run(ctx)
+	got := make(chan bool)
+	go func() {
+		for !a.Status().Update.Updated {
+			time.Sleep(10 * time.Millisecond)
+		}
+		close(got)
+	}()
+	select {
+	case <-got:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the program hangs, or says nothing about the update")
 	}
 }
