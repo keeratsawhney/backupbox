@@ -14,6 +14,8 @@ ap = argparse.ArgumentParser()
 ap.add_argument("img"); ap.add_argument("work")
 ap.add_argument("--bundle"); ap.add_argument("--version"); ap.add_argument("--expect-rollback", action="store_true")
 ap.add_argument("--screen", type=int, metavar="SECONDS", help="also start the 800x480 screen (software drawing, very slow) and save WORKDIR/screen.png after that time")
+ap.add_argument("--hold", action="store_true", help="with --screen: keep running until killed (drive it with tests/finger.py)")
+ap.add_argument("--rtc", metavar="DATE", help="start with this clock, e.g. 2001-01-01, like a box without a clock battery")
 ap.add_argument("--port", type=int, default=18180)
 a = ap.parse_args()
 os.makedirs(a.work, exist_ok=True)
@@ -64,7 +66,7 @@ def boot(trybt):
     log = open(os.path.join(a.work, "console.log"), "ab")
     return subprocess.Popen(["qemu-system-aarch64", "-M", "virt,gic-version=3", "-cpu", "cortex-a76", "-smp", "2", "-accel", "tcg,thread=multi", "-m", "1536",
         "-kernel", k, "-append", cmd, "-device", "sdhci-pci", "-device", "sd-card,drive=sd", "-drive", f"if=none,id=sd,format=raw,cache=unsafe,file={disk}",
-        "-netdev", f"user,id=n,hostfwd=tcp:127.0.0.1:{a.port}-:8080", "-device", "virtio-net-pci,netdev=n", "-display", "none", "-serial", "stdio", "-no-reboot"] + (["-device", "virtio-gpu-pci,xres=800,yres=480", "-device", "virtio-tablet-pci",
+        "-netdev", f"user,id=n,hostfwd=tcp:127.0.0.1:{a.port}-:8080", "-device", "virtio-net-pci,netdev=n", "-display", "none", "-serial", "stdio", "-no-reboot", *(["-rtc", "base=" + a.rtc] if a.rtc else [])] + (["-device", "virtio-gpu-pci,xres=800,yres=480", "-device", "virtio-tablet-pci", "-device", "virtio-multitouch-pci",  # the "mouse" stands for the HDMI port of the Pi, which reports one
         "-qmp", f"tcp:127.0.0.1:{a.port + 2},server,nowait"] if a.screen else []),
         stdin=subprocess.DEVNULL, stdout=log, stderr=log)
 
@@ -129,7 +131,8 @@ json.dump({"pid": q.pid}, open(os.path.join(a.work, "pid"), "w"))
 if a.screen:
     time.sleep(a.screen)
     qmp(("screendump", {"filename": os.path.join(a.work, "screen.png"), "format": "png"}))
-    print("screen saved")
+    print("screen saved", flush=True)
+    if a.hold: q.wait(); sys.exit(0)
 if not a.bundle:
     time.sleep(35)
     os.kill(q.pid, 15); q.wait()

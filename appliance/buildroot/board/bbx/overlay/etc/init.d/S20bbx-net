@@ -8,6 +8,7 @@ start)
 	# an interface that is down does not tell whether a cable is plugged in
 	ip link set eth0 up 2>/dev/null
 	rfkill unblock wifi 2>/dev/null
+	rfkill unblock bluetooth 2>/dev/null
 	[ -e /data/wifi/wpa_supplicant.conf ] || cat > /data/wifi/wpa_supplicant.conf <<'EOF'
 ctrl_interface=/run/wpa_supplicant
 ctrl_interface_group=0

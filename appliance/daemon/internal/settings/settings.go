@@ -7,12 +7,16 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
+	"unicode/utf8"
 )
 
 // Settings are all user-changeable options. Zero values are safe; Defaults fills the useful ones.
 type Settings struct {
 	Theme             string `json:"theme"`               // dark, light
+	BoxName           string `json:"box_name"`            // shown on the screen; the network name stays
+	Logo              string `json:"logo"`                // yws, none
 	Language          string `json:"language"`            // en, de, es, fr
 	BrightnessPct     int    `json:"brightness"`          // 5..100
 	ScreenOffMin      int    `json:"screen_off_min"`      // 0 never, 1, 2, 5, 10
@@ -59,7 +63,7 @@ var DefaultUnattended bool
 // Defaults returns the factory settings.
 func Defaults() Settings {
 	s := Settings{
-		Language: "en", Theme: "dark", BrightnessPct: 100, ScreenOffMin: 5, LightSleep: true, AfterBackup: "stay",
+		BoxName: "Backup Box", Logo: "yws", Language: "en", Theme: "dark", BrightnessPct: 100, ScreenOffMin: 5, LightSleep: true, AfterBackup: "stay",
 		AfterTransfer: "stay", Timezone: "UTC", HotspotFallback: true, FTPPort: 21, UpdateAutoCheck: true, UpdateChannel: DefaultChannel,
 		UpdateAutoInstall: DefaultUnattended, UpdateAutoRestart: DefaultUnattended,
 	}
@@ -120,6 +124,10 @@ func Validate(n Settings) error {
 	switch {
 	case !in(len(n.Language), 2) || (n.Language != "en" && n.Language != "de" && n.Language != "es" && n.Language != "fr"):
 		return fmt.Errorf("language must be en, de, es or fr")
+	case strings.TrimSpace(n.BoxName) == "" || utf8.RuneCountInString(n.BoxName) > 24 || strings.ContainsAny(n.BoxName, "\r\n\t\x00"):
+		return fmt.Errorf("the box name must have 1 to 24 characters")
+	case n.Logo != "yws" && n.Logo != "none":
+		return fmt.Errorf("logo must be yws or none")
 	case n.Theme != "dark" && n.Theme != "light":
 		return fmt.Errorf("theme must be dark or light")
 	case n.BrightnessPct < 5 || n.BrightnessPct > 100:

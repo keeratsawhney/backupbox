@@ -220,6 +220,9 @@ func (a *App) Run(ctx context.Context) {
 	a.FTP.apply(a.Settings.Get())
 	go func() { <-ctx.Done(); a.FTP.stop() }()
 	go a.markGoodLater(ctx, 90*time.Second)
+	if a.Cfg.RealPower {
+		go a.netTime(ctx)
+	}
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
 	var n int
@@ -334,7 +337,7 @@ func (a *App) onMedia(e media.Event) {
 
 // ClockStatus returns the clock state.
 func (a *App) ClockStatus() clock.Status {
-	return clock.Get(a.Now(), a.Settings.Get().Timezone, clock.KernelSynced(), a.clockManual)
+	return clock.Get(a.Now(), a.Settings.Get().Timezone, clock.KernelSynced(), a.clockSet())
 }
 
 // SetClock sets the time (from the UI or from a phone) and the time zone.
@@ -354,7 +357,9 @@ func (a *App) SetClock(t time.Time, tz string) error {
 				return err
 			}
 		}
+		a.mu.Lock()
 		a.clockManual = true
+		a.mu.Unlock()
 	}
 	return nil
 }

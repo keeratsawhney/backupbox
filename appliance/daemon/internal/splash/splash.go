@@ -4,7 +4,12 @@
 package splash
 
 import (
+	"bytes"
+	_ "embed"
+	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"os"
 	"strconv"
 	"strings"
@@ -18,6 +23,26 @@ var (
 	bar  = [3]uint8{0x2a, 0x2e, 0x35}
 )
 
+//go:embed yws-logo.png
+var logoPNG []byte
+
+// Look is what the owner chose in Settings > Customise.
+type Look struct {
+	Name string `json:"box_name"`
+	Logo string `json:"logo"` // yws, none
+}
+
+// ReadLook takes the look from the first settings file that can be read; without one the box shows the logo.
+func ReadLook(files ...string) Look {
+	for _, f := range files {
+		l := Look{Name: "Backup Box", Logo: "yws"}
+		if b, err := os.ReadFile(f); err == nil && json.Unmarshal(b, &l) == nil {
+			return l
+		}
+	}
+	return Look{Name: "Backup Box", Logo: "yws"}
+}
+
 // Format describes the framebuffer.
 type Format struct {
 	W, H   int
@@ -26,7 +51,7 @@ type Format struct {
 }
 
 // Render draws the splash. pct < 0 hides the progress bar.
-func Render(f Format, title, msg string, pct int) ([]byte, error) {
+func Render(f Format, look Look, msg string, pct int) ([]byte, error) {
 	if f.W <= 0 || f.H <= 0 || (f.BPP != 32 && f.BPP != 16) {
 		return nil, fmt.Errorf("unsupported framebuffer %dx%d @%d", f.W, f.H, f.BPP)
 	}
@@ -77,17 +102,58 @@ func Render(f Format, title, msg string, pct int) ([]byte, error) {
 			x += 6 * scale
 		}
 	}
-	text(title, f.H/2-12*unit, unit, sage)
-	if msg != "" {
-		text(msg, f.H/2+6*unit, max(unit/3, 1), dim)
+	barY := f.H/2 + 22*unit
+	logo, err := image.Image(nil), error(nil)
+	if look.Logo == "yws" {
+		logo, err = png.Decode(bytes.NewReader(logoPNG))
+	}
+	if logo != nil && err == nil {
+		// the logo alone, large; only the line below shows that the box is working
+		h := f.H * 64 / 100
+		drawLogo(logo, h, (f.W-h*logo.Bounds().Dx()/logo.Bounds().Dy())/2, f.H*13/100, px)
+		barY = f.H * 88 / 100
+	} else {
+		for unit > 1 && len(look.Name)*6*unit > f.W {
+			unit--
+		}
+		text(look.Name, f.H/2-12*unit, unit, sage)
+		if msg != "" {
+			text(msg, f.H/2+6*unit, max(unit/3, 1), dim)
+		}
 	}
 	if pct >= 0 {
-		bw, bh := f.W/3, max(unit/2, 2)
-		bx, by := (f.W-bw)/2, f.H/2+22*unit
+		bw, bh := f.W/3, max(f.W/266, 2)
+		bx, by := (f.W-bw)/2, barY
 		rect(bx, by, bw, bh, bar)
 		rect(bx, by, bw*min(pct, 100)/100, bh, sage)
 	}
 	return buf, nil
+}
+
+// drawLogo scales the logo to height h (averaging, so thin lines stay smooth) and lays it over the background.
+func drawLogo(img image.Image, h, x0, y0 int, px func(x, y int, c [3]uint8)) {
+	b := img.Bounds()
+	w := h * b.Dx() / b.Dy()
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			sum, n := 0, 0
+			for sy := y * b.Dy() / h; sy <= ((y+1)*b.Dy()-1)/h; sy++ {
+				for sx := x * b.Dx() / w; sx <= ((x+1)*b.Dx()-1)/w; sx++ {
+					v, _, _, _ := img.At(b.Min.X+sx, b.Min.Y+sy).RGBA()
+					sum, n = sum+int(v>>8), n+1
+				}
+			}
+			a := sum / max(n, 1)
+			if a == 0 {
+				continue
+			}
+			var c [3]uint8
+			for i := range c {
+				c[i] = uint8((int(sage[i])*a + int(bg[i])*(255-a)) / 255)
+			}
+			px(x0+x, y0+y, c)
+		}
+	}
 }
 
 // ReadFormat reads the framebuffer geometry from sysfs (dir is /sys/class/graphics/fb0).
@@ -112,12 +178,12 @@ func ReadFormat(dir string) (Format, error) {
 }
 
 // Paint draws the splash on the framebuffer device.
-func Paint(dev, sysDir, title, msg string, pct int) error {
+func Paint(dev, sysDir string, look Look, msg string, pct int) error {
 	f, err := ReadFormat(sysDir)
 	if err != nil {
 		return err
 	}
-	b, err := Render(f, title, msg, pct)
+	b, err := Render(f, look, msg, pct)
 	if err != nil {
 		return err
 	}

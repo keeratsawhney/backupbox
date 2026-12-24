@@ -30,6 +30,9 @@ func TestDefaultsAndPersist(t *testing.T) {
 func TestValidation(t *testing.T) {
 	s := Open(filepath.Join(t.TempDir(), "s.json"))
 	for name, fn := range map[string]func(*Settings){
+		"name":     func(x *Settings) { x.BoxName = "  " },
+		"longname": func(x *Settings) { x.BoxName = "a name that is much too long" },
+		"logo":     func(x *Settings) { x.Logo = "x" },
 		"theme":    func(x *Settings) { x.Theme = "pink" },
 		"lang":     func(x *Settings) { x.Language = "xx" },
 		"bright":   func(x *Settings) { x.BrightnessPct = 2 },

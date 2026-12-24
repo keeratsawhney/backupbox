@@ -15,6 +15,8 @@ export WLR_RENDERER_ALLOW_SOFTWARE=1
 mkdir -p "$XDG_RUNTIME_DIR" && chmod 0700 "$XDG_RUNTIME_DIR"
 export LIBSEAT_BACKEND=seatd
 export WLR_NO_HARDWARE_CURSORS=1
+# no mouse arrow (the theme "default" is an empty picture; cage always takes that name): the HDMI port of the Pi reports a "mouse", so the arrow would always be there
+export XCURSOR_PATH=/usr/share/icons XCURSOR_THEME=default XCURSOR_SIZE=24
 export COG_PLATFORM_FDO_VIEW_FULLSCREEN=1
 
 # what the screen programs say, only the last start (in RAM)

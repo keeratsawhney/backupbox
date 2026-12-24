@@ -36,3 +36,7 @@ dtparam=pciex1
 
 # Bluetooth stays on: the Android app pairs over BLE
 dtparam=krnbt=on
+
+# Full USB power (1.6 A for all ports together instead of 0.6 A), also when the supply cannot tell that it gives 5 A,
+# as with a battery board. The supply must really deliver 5 V / 5 A.
+usb_max_current_enable=1

@@ -164,7 +164,7 @@ func splashMain(args []string) int {
 	if fs.Parse(args) != nil {
 		return 2
 	}
-	if err := splash.Paint(*dev, *sys, "Backup Box", *msg, *pct); err != nil {
+	if err := splash.Paint(*dev, *sys, splash.ReadLook("/data/settings.json", "/run/bbx/look.json"), *msg, *pct); err != nil {
 		fmt.Fprintln(os.Stderr, "splash:", err)
 		return 1
 	}

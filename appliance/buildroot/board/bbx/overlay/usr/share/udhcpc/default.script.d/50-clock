@@ -1,0 +1,5 @@
+#!/bin/sh
+# A new connection: ask the time servers now. By itself the time service waits longer after every failed try, up to an hour.
+[ "$1" = bound ] || exit 0
+(chronyc -n refresh; sleep 4; chronyc -n burst 4/4; sleep 8; chronyc -n makestep) >/dev/null 2>&1 &
+exit 0

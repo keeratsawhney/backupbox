@@ -15,7 +15,7 @@ func at(b []byte, f Format, x, y int) [4]byte {
 
 func TestRenderPaintsBackgroundTitleAndBar(t *testing.T) {
 	f := Format{W: 800, H: 480, BPP: 32, Stride: 3200}
-	b, err := Render(f, "Backup Box", "Starting network", 50)
+	b, err := Render(f, Look{Name: "Backup Box"}, "Starting network", 50)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,11 +48,11 @@ func TestRenderPaintsBackgroundTitleAndBar(t *testing.T) {
 
 func TestNoBarWithoutPercentAnd565(t *testing.T) {
 	f := Format{W: 320, H: 240, BPP: 16}
-	b, err := Render(f, "x", "", -1)
+	b, err := Render(f, Look{Name: "x"}, "", -1)
 	if err != nil || len(b) != 640*240 {
 		t.Fatal(err, len(b))
 	}
-	if _, err := Render(Format{W: 10, H: 10, BPP: 8}, "x", "", -1); err == nil {
+	if _, err := Render(Format{W: 10, H: 10, BPP: 8}, Look{Name: "x"}, "", -1); err == nil {
 		t.Fatal("8 bit accepted")
 	}
 }
@@ -64,13 +64,44 @@ func TestPaintReadsSysfsAndWritesDevice(t *testing.T) {
 	os.WriteFile(filepath.Join(d, "stride"), []byte("256\n"), 0o644)
 	dev := filepath.Join(d, "fb0")
 	os.WriteFile(dev, nil, 0o644)
-	if err := Paint(dev, d, "BBX", "Hello", 10); err != nil {
+	if err := Paint(dev, d, Look{Name: "BBX"}, "Hello", 10); err != nil {
 		t.Fatal(err)
 	}
 	if st, _ := os.Stat(dev); st.Size() != 256*32 {
 		t.Fatal("wrote", st.Size())
 	}
-	if err := Paint(dev, filepath.Join(d, "none"), "x", "", -1); err == nil {
+	if err := Paint(dev, filepath.Join(d, "none"), Look{Name: "x"}, "", -1); err == nil {
 		t.Fatal("missing sysfs must be an error")
+	}
+}
+
+func TestLogoIsDrawnAndTheChoiceIsRead(t *testing.T) {
+	f := Format{W: 800, H: 480, BPP: 32, Stride: 3200}
+	b, err := Render(f, Look{Logo: "yws"}, "", 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for y := 0; y < 400; y++ {
+		for x := 0; x < f.W; x++ {
+			if at(b, f, x, y) == [4]byte{0x90, 0xaf, 0xa9, 0xff} {
+				n++
+			}
+		}
+	}
+	if n < 10000 || n > 100000 {
+		t.Fatalf("logo pixels: %d", n)
+	}
+	p := filepath.Join(t.TempDir(), "s.json")
+	if l := ReadLook(p); l.Logo != "yws" {
+		t.Fatal("without settings the logo must show", l)
+	}
+	_ = os.WriteFile(p, []byte(`{"box_name":"Studio 1","logo":"none","brightness":50}`), 0o600)
+	if l := ReadLook("/nonexistent", p); l.Logo != "none" || l.Name != "Studio 1" {
+		t.Fatal(l)
+	}
+	_ = os.WriteFile(p, []byte(`{"brightness":50}`), 0o600) // settings from before this version
+	if l := ReadLook(p); l.Logo != "yws" || l.Name != "Backup Box" {
+		t.Fatal(l)
 	}
 }

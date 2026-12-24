@@ -47,6 +47,7 @@ const ICON_PATHS = {
   check: '<path d="M5 12l5 5 9-10"/>',
   sort: '<path d="M8 4v16m0 0l-3-3m3 3l3-3M16 20V4m0 0l-3 3m3-3l3 3"/>',
   select: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 12l3 3 5-6"/>',
+  star: '<path d="M12 3l2.7 5.8 6.3.8-4.6 4.3 1.2 6.2L12 17l-5.6 3.1 1.2-6.2L3 9.6l6.3-.8z"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/>',
   warn: '<path d="M12 3l10 18H2zM12 10v5M12 18v.01"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -176,31 +177,52 @@ const osk = $('#osk');
 let oskTarget = null, oskShift = false, oskSym = false;
 const ROWS = ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
 const SYMS = ['1234567890', '-_./:;()@&', '!?,\'"#%+=*', '[]{}<>~^$|'];
+let oskHide = false;
+function oskKeyEl(label, fn, cls, pop) { return h('button', { class: cls || '', 'data-pop': pop || null, onmousedown: ev => { ev.preventDefault(); keyPop(ev.currentTarget); }, onclick: fn }, label); }
 function oskDraw() {
-  osk.replaceChildren();
-  const rows = oskSym ? SYMS : ROWS;
+  // the line on top shows what has been typed, also when the field itself is hidden behind something
+  osk.replaceChildren(h('div', { class: 'typed' }, h('span', { class: 'lbl' }), h('span', { class: 'txt' }), oskTarget && oskTarget.type === 'password' ? oskKeyEl(oskHide ? t('show') : t('hide'), () => { oskHide = !oskHide; oskDraw(); }, 'eye') : null));
+  const rows = oskSym ? SYMS : ROWS, up = oskShift && !oskSym;
   rows.forEach((r, i) => {
     const row = h('div', { class: 'kr' });
-    if (i === 3) row.append(h('button', { class: oskShift ? 'act' : '', onmousedown: ev => ev.preventDefault(), onclick: () => { oskShift = !oskShift; oskDraw(); } }, '⇧'));
-    for (const c of r) row.append(h('button', { onmousedown: ev => ev.preventDefault(), onclick: () => oskType(oskShift && !oskSym ? c.toUpperCase() : c) }, oskShift && !oskSym ? c.toUpperCase() : c));
-    if (i === 3) row.append(h('button', { onmousedown: ev => ev.preventDefault(), onclick: () => oskKey('back') }, '⌫'));
+    if (i === 3) row.append(oskKeyEl('⇧', () => { oskShift = !oskShift; oskDraw(); }, oskShift ? 'on' : ''));
+    for (const c of r) { const x = up ? c.toUpperCase() : c; row.append(oskKeyEl(x, () => oskType(x), '', x)); }
+    if (i === 3) row.append(oskKeyEl('⌫', () => oskKey('back'), 'del'));
     osk.append(row);
   });
   osk.append(h('div', { class: 'kr' },
-    h('button', { onmousedown: ev => ev.preventDefault(), onclick: () => { oskSym = !oskSym; oskDraw(); } }, oskSym ? 'abc' : '123'),
-    h('button', { class: 'w', onmousedown: ev => ev.preventDefault(), onclick: () => oskType(' ') }, ' '),
-    h('button', { class: 'act', onmousedown: ev => ev.preventDefault(), onclick: () => oskKey('enter') }, '↵')));
+    oskKeyEl(oskSym ? 'abc' : '123', () => { oskSym = !oskSym; oskDraw(); }, 'fn'),
+    oskKeyEl(' ', () => oskType(' '), 'w'),
+    oskKeyEl(t('done'), () => oskKey('enter'), 'act')));
+  oskShow();
 }
-function oskType(c) { if (!oskTarget) return; const el = oskTarget, s = el.selectionStart ?? el.value.length, e = el.selectionEnd ?? s; el.setRangeText(c, s, e, 'end'); el.dispatchEvent(new Event('input', { bubbles: true })); if (oskShift) { oskShift = false; oskDraw(); } }
+function oskShow() {
+  if (!oskTarget || !osk.firstChild) return;
+  const el = oskTarget, box = osk.querySelector('.txt'), at = el.selectionStart ?? el.value.length, v = el.type === 'password' && oskHide ? '•'.repeat(el.value.length) : el.value;
+  const lb = el.closest('.field') && el.closest('.field').querySelector('span');
+  osk.querySelector('.lbl').textContent = el.value ? '' : (el.placeholder || (lb && lb.textContent) || '');
+  box.replaceChildren(v.slice(0, at), h('i', { class: 'caret' }), v.slice(at));
+  if (at === v.length) box.scrollLeft = box.scrollWidth;
+}
+// The pressed key lights up and its letter jumps out above the finger.
+function keyPop(b) {
+  if (!b) return;
+  b.classList.add('press'); setTimeout(() => b.classList.remove('press'), 140);
+  if (!b.dataset.pop) return;
+  const q = b.getBoundingClientRect(), p = h('div', { class: 'keypop' }, b.dataset.pop);
+  p.style.left = (q.left + q.width / 2) + 'px'; p.style.top = q.top + 'px';
+  document.body.append(p); setTimeout(() => p.remove(), 220);
+}
+function oskType(c) { if (!oskTarget) return; const el = oskTarget, s = el.selectionStart ?? el.value.length, e = el.selectionEnd ?? s; el.setRangeText(c, s, e, 'end'); el.dispatchEvent(new Event('input', { bubbles: true })); const names = el.id === 'nm', cap = names && c === ' '; if (oskShift !== cap && !(c === ' ' && !names && !oskShift)) { oskShift = cap; oskDraw(); } else oskShow(); }
 function oskKey(k) {
   if (!oskTarget) return;
-  if (k === 'back') { const el = oskTarget, s = el.selectionStart, e = el.selectionEnd; if (s !== e) el.setRangeText('', s, e, 'end'); else if (s > 0) el.setRangeText('', s - 1, s, 'end'); el.dispatchEvent(new Event('input', { bubbles: true })); }
+  if (k === 'back') { const el = oskTarget, s = el.selectionStart, e = el.selectionEnd; if (s !== e) el.setRangeText('', s, e, 'end'); else if (s > 0) el.setRangeText('', s - 1, s, 'end'); el.dispatchEvent(new Event('input', { bubbles: true })); oskShow(); }
   else { oskTarget.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); oskTarget.blur(); }
 }
 if (KIOSK) {
   document.addEventListener('focusin', e => {
     if (e.target.matches('input[type=text],input[type=password],input[type=search]')) {
-      oskTarget = e.target; oskDraw(); osk.hidden = false; document.body.classList.add('osk'); document.documentElement.style.setProperty('--osk', osk.offsetHeight + 'px');
+      oskTarget = e.target; oskSym = false; oskHide = false; oskShift = e.target.id === 'nm' && !e.target.value; oskDraw(); osk.hidden = false; document.body.classList.add('osk'); document.documentElement.style.setProperty('--osk', osk.offsetHeight + 'px');
       setTimeout(() => e.target.scrollIntoView({ block: 'center' }), 50);
     }
   });
@@ -208,6 +230,102 @@ if (KIOSK) {
     if (!document.activeElement || !document.activeElement.matches('input')) { osk.hidden = true; oskTarget = null; document.body.classList.remove('osk'); document.documentElement.style.setProperty('--osk', '0px'); }
   }, 80));
 }
+
+// ---------- the finger on the box's own screen ----------
+// The box's browser turns a touch into a click or a scroll with fixed limits (a press over 0.2 s that moves a pixel is a
+// scroll, no glide, no pressed look). So on the box the page handles the finger itself: a press shows at once, a tap may
+// wobble and last, a drag scrolls from anywhere and glides on.
+const PRESS = '.pill.tap,button,a,.item.tap,.f,.sw,select';
+const TAP_SLOP = 12;
+function pickSheet(sel) {
+  const s = sheet(sel.dataset.title || '', h('div', { class: 'list' }, [...sel.options].map(o => h('div', { class: 'item tap' + (o.selected ? ' cur' : ''), onclick: () => { s.close(); if (sel.value !== o.value) { sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); } } }, h('span', { class: 'grow' }, o.textContent), o.selected ? ico('check', 1.3) : null))), c => [h('button', { class: 'btn', onclick: c }, t('cancel'))], { center: true });
+}
+function setRange(el, x) {
+  const q = el.getBoundingClientRect(), lo = +el.min, hi = +el.max, st = +el.step || 1, k = Math.max(0, Math.min(1, (x - q.left - 10) / (q.width - 20)));
+  const v = String(Math.round((lo + k * (hi - lo)) / st) * st);
+  if (el.value !== v) { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); }
+}
+function tapOn(el, x, y) {
+  const act = document.activeElement, field = el.closest('input,textarea') || (el.closest('label') && el.closest('label').querySelector('input'));
+  if (field && field.type !== 'range') { if (field !== act) { field.focus(); if (field.setSelectionRange) try { field.setSelectionRange(field.value.length, field.value.length); } catch (x) {} oskShow(); } return; }
+  if (act && act.matches('input,textarea') && !osk.contains(el)) act.blur();
+  const sel = el.closest('select');
+  if (sel) { pickSheet(sel); return; }
+  el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window, clientX: x, clientY: y }));
+}
+function finger() {
+  let F = null, glide = 0, gv = 0;
+  const canScroll = (el, y) => { for (; el && el !== document.documentElement; el = el.parentElement) { const o = getComputedStyle(el); if (y ? el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(o.overflowY) : el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(o.overflowX)) return el; } return null; };
+  const unpress = f => { clearTimeout(f.pt); if (f.press) { const p = f.press; setTimeout(() => p.classList.remove('press'), 110); } };
+  const end = f => { for (const k in f.on) f.el.removeEventListener(k, f.on[k]); clearInterval(f.rep); if (F === f) F = null; };
+  const mine = (e, id) => [...e.changedTouches].find(x => x.identifier === id);
+  function key(e, c, b) { // a key works at once when touched, also with two thumbs; ⌫ repeats while it is held
+    keyPop(b); const f = { el: e.target, on: {} };
+    f.on.touchend = f.on.touchcancel = ev => { if (mine(ev, c.identifier)) end(f); };
+    for (const k in f.on) f.el.addEventListener(k, f.on[k]);
+    if (b.classList.contains('del')) { let n = 0; f.rep = setInterval(() => { if (++n > 4) oskKey('back'); }, 90); }
+    b.click();
+  }
+  document.addEventListener('touchstart', e => {
+    if (e.target.closest('video,audio')) return;
+    e.preventDefault(); touched();
+    if (e.target.closest('.wake')) { wakeUp(); return; }
+    let other = null;
+    for (const c of e.changedTouches) { const b = c.target.closest && c.target.closest('#osk button'); if (b) key(e, c, b); else other = other || c; }
+    if (!other || osk.contains(other.target)) return;
+    if (F) { unpress(F); end(F); return; } // a second finger: neither a tap nor a drag
+    const wasGliding = glide !== 0 && Math.abs(gv) > 0.35; // a touch on a fast page only stops it cancelAnimationFrame(glide); glide = 0;
+    const el = other.target, f = F = { el, id: other.identifier, x: other.clientX, y: other.clientY, lx: other.clientX, ly: other.clientY, lt: e.timeStamp, v: 0, mode: wasGliding ? 'stop' : '', on: {}, press: null };
+    f.text = (el.closest(PRESS) || el).textContent;
+    f.range = el.closest('input[type=range]');
+    if (f.range) setRange(f.range, f.x);
+    else if (!wasGliding) { const p = el.closest(PRESS); if (p && !p.disabled) f.pt = setTimeout(() => { f.press = p; p.classList.add('press'); }, 40); }
+    f.on.touchmove = ev => {
+      const c = mine(ev, f.id); if (!c) return; ev.preventDefault();
+      if (f.range) { setRange(f.range, c.clientX); return; }
+      const dx = c.clientX - f.x, dy = c.clientY - f.y;
+      if (f.mode !== 'x' && f.mode !== 'y' && Math.max(Math.abs(dx), Math.abs(dy)) > TAP_SLOP) {
+        f.mode = Math.abs(dy) >= Math.abs(dx) ? 'y' : 'x'; f.box = canScroll(f.el, f.mode === 'y'); unpress(f); f.lx = c.clientX; f.ly = c.clientY; f.lt = ev.timeStamp;
+        f.pos = f.box ? (f.mode === 'y' ? f.box.scrollTop : f.box.scrollLeft) : 0; f.fx = c.clientX; f.fy = c.clientY; return;
+      }
+      if (f.mode !== 'x' && f.mode !== 'y') return;
+      const y = f.mode === 'y', now = y ? c.clientY : c.clientX, d = (y ? f.ly : f.lx) - now, dt = Math.max(1, ev.timeStamp - f.lt);
+      f.v = 0.6 * f.v + 0.4 * d / dt; f.lx = c.clientX; f.ly = c.clientY; f.lt = ev.timeStamp;
+      f.to = f.pos + (y ? f.fy : f.fx) - now;
+      if (f.box && !f.raf) f.raf = requestAnimationFrame(() => { f.raf = 0; if (y) f.box.scrollTop = f.to; else f.box.scrollLeft = f.to; });
+    };
+    f.on.touchend = ev => {
+      const c = mine(ev, f.id); if (!c) return; ev.preventDefault(); end(f);
+      if (f.range) return;
+      if (f.mode === 'stop') return;
+      if (!f.mode) {
+        if (!f.press) { clearTimeout(f.pt); const p = f.el.closest(PRESS); if (p && !p.disabled) { p.classList.add('press'); f.press = p; } }
+        unpress(f);
+        // the page may have been redrawn below the finger: then the same thing must still be there
+        let el = f.el; if (!el.isConnected) { el = document.elementFromPoint(f.x, f.y); if (!el || (el.closest(PRESS) || el).textContent !== f.text) return; }
+        tapOn(el, f.x, f.y); return;
+      }
+      if (f.mode === 'x' && !f.box && Math.abs(c.clientX - f.x) > 50) f.el.dispatchEvent(new CustomEvent('bbxswipe', { bubbles: true, detail: c.clientX < f.x ? 1 : -1 }));
+      if (!f.box || ev.timeStamp - f.lt > 80) return;
+      let v = Math.max(-3.5, Math.min(3.5, f.v)), last = performance.now(), pos = f.to != null ? f.to : f.pos;
+      const y = f.mode === 'y', step = now => {
+        const dt = Math.min(50, now - last); last = now; pos += v * dt; v *= Math.pow(0.9965, dt); gv = v;
+        const max = y ? f.box.scrollHeight - f.box.clientHeight : f.box.scrollWidth - f.box.clientWidth, p = Math.max(0, Math.min(max, pos));
+        if (y) f.box.scrollTop = p; else f.box.scrollLeft = p;
+        glide = Math.abs(v) < 0.03 || p !== pos || !f.box.isConnected ? 0 : requestAnimationFrame(step);
+      };
+      gv = v; if (Math.abs(v) > 0.08) glide = requestAnimationFrame(step);
+    };
+    f.on.touchcancel = () => { unpress(f); end(f); };
+    for (const k in f.on) el.addEventListener(k, f.on[k], { passive: false });
+  }, { passive: false, capture: true });
+  // the same list for a mouse: the browser's own drop-down does not work well on the small screen
+  document.addEventListener('mousedown', e => { const s = e.target.closest && e.target.closest('select'); if (s) { e.preventDefault(); pickSheet(s); } });
+}
+// tell the daemon about touches on the box's own screen (idle timers)
+let lastTouch = 0;
+function touched() { const n = Date.now(); if (n - lastTouch > 4000) { lastTouch = n; fetch('/api/v1/screen/touch', { method: 'POST', body: '{}' }).catch(() => { }); } }
+if (KIOSK) finger();
 
 // ---------- status, events ----------
 let refreshing = false, again = false, view = null, tab = 'home';
@@ -242,15 +360,34 @@ function drawTop(offline) {
   fillTop(p, offline);
   if (p.innerHTML !== old.innerHTML) { $('#title').hidden = p.childNodes.length > 2 && innerWidth < 700; old.replaceChildren(...p.childNodes); }
 }
+function warnings() {
+  const w = [], full = (S.drives || []).filter(d => d.mounted && d.total > 0 && d.free / d.total < 0.05);
+  if (S.under_voltage) w.push({ id: 'power', bad: true, icon: 'bolt', text: t('lowPower'), hint: t('lowPowerHint') });
+  if (S.temp > 75) w.push({ id: 'hot', bad: true, icon: 'warn', text: t('tooHot'), hint: t('tooHotHint') });
+  if (full.length) w.push({ id: 'full', bad: false, icon: 'drive', text: t('driveFull'), hint: full.map(d => d.name + ': ' + size(d.free)).join(', ') + '. ' + t('driveFullHint') });
+  if (S.clock.suspect) w.push({ id: 'clock', bad: false, icon: 'clock', text: t('checkClock'), hint: t('clockHint') });
+  return w;
+}
+$('#pills').addEventListener('click', e => {
+  if (e.target.closest('[data-state]')) { document.querySelector('#tabs [data-tab=home]').click(); return; }
+  if (!e.target.closest('[data-warn]')) return;
+  sheet(t('warnings'), h('div', { class: 'list' }, warnings().map(x => h('div', { class: 'item', 'data-w': x.id }, h('span', { style: 'color:var(--' + (x.bad ? 'bad' : 'warn') + '-text)' }, ico(x.icon, 1.4)), h('div', { class: 'grow' }, h('b', null, x.text), h('div', { class: 'small muted', style: 'white-space:normal' }, x.hint))))), c => [h('button', { class: 'btn', onclick: c }, t('close'))], { center: true });
+});
 function fillTop(p, offline) {
   if (offline) { p.append(h('span', { class: 'pill bad' }, ico('warn'), ' ' + t('noConn'))); return; }
   if (S.pairing && KIOSK) p.append(h('span', { class: 'pill good', 'data-pairing': S.pairing }, ico('bluetooth'), ' ' + t('btCode') + ' ' + S.pairing.slice(0, 3) + ' ' + S.pairing.slice(3)));
   { const j = S.job, busy = S.running || (j && ['planning', 'copying', 'verifying', 'mirror'].includes(j.state));
-    p.append(h('span', { class: 'pill state ' + (busy ? 'warn' : 'good'), 'data-state': busy ? 'busy' : 'ready' }, h('span', { class: 'dot' }), ' ' + (busy ? t('stBusy') + (j && j.progress && j.progress.percent ? ' ' + Math.round(j.progress.percent) + '%' : '') : t('stReady')))); }
+    // when a backup is over its result stays until the card is taken out
+    const over = !busy && j && ['done', 'failed', 'stopped'].includes(j.state) && (!j.card || S.cards.some(c => c.id === j.card));
+    const good = over && j.state === 'done' && j.report && j.report.complete, st = busy ? 'busy' : !over ? 'ready' : good ? 'done' : j.state === 'stopped' ? 'stopped' : 'failed';
+    const pc = j && j.progress && j.progress.percent ? ' ' + Math.round(j.progress.percent) + '%' : '';
+    const tx = busy ? (j && j.state === 'verifying' ? t('pillCheck') : j && j.state === 'mirror' ? t('pillMirror') : t('stBusy')) + pc : t({ ready: 'stReady', done: 'pillDone', stopped: 'pillStopped', failed: 'pillFailed' }[st]);
+    p.append(h('span', { class: 'pill tap state ' + (st === 'failed' ? 'bad' : busy || st === 'stopped' ? 'warn' : 'good'), 'data-state': st }, over ? ico(good ? 'check' : 'warn') : h('span', { class: 'dot' }), ' ' + tx)); }
   if (S.update && S.update.pending) p.append(h('span', { class: 'pill warn', 'data-update': 'pending' }, ico('bolt'), ' ' + t('updRestart')));
   else if (S.update && S.update.available) p.append(h('span', { class: 'pill good', 'data-update': 'available' }, ico('bolt'), ' ' + t('updAvail')));
-  if (S.under_voltage) p.append(h('span', { class: 'pill bad' }, ico('bolt'), ' ' + t('underVoltage')));
-  if (S.clock.suspect) p.append(h('span', { class: 'pill warn' }, ico('clock'), ' ' + t('checkClock')));
+  // all warnings share one pill: the worst one by name, "+1" when there are more, a tap explains them
+  const w = warnings();
+  if (w.length) p.append(h('span', { class: 'pill tap ' + (w[0].bad ? 'bad' : 'warn'), 'data-warn': w.map(x => x.id).join(' ') }, ico(w[0].icon), ' ' + w[0].text + (w.length > 1 ? ' +' + (w.length - 1) : '')));
   if (S.temp != null) p.append(h('span', { class: 'pill' + (S.temp > 75 ? ' bad' : S.temp > 65 ? ' warn' : '') }, Math.round(S.temp) + '°C'));
   const b = S.battery;
   if (b && b.present) p.append(h('span', { class: 'pill ' + (b.level === 'critical' ? 'bad' : b.level === 'low' ? 'warn' : 'good') }, ico(b.state === 'charging' ? 'bolt' : 'battery'), ' ' + b.percent + '%' + (b.minutes != null ? ' · ' + Math.floor(b.minutes / 60) + ':' + String(b.minutes % 60).padStart(2, '0') : '')));
@@ -266,12 +403,18 @@ function pollIn() {
 }
 function poll() { setTimeout(async () => { await refresh(); poll(); }, pollIn()); }
 
+async function wakeUp() {
+  if (!wakeEl) return;
+  try { await api('screen/touch', {}); } catch (x) {}
+  if (wakeEl) { wakeEl.remove(); wakeEl = null; }
+  refresh();
+}
 let wakeEl = null, bigEl = null, cdEl = null;
 function drawPowerLayers() {
   const pw = S.power || {};
   // sleeping screen: the first touch only wakes it
   if (KIOSK && (pw.screen === 'off' || pw.sleeping)) {
-    if (!wakeEl) { wakeEl = h('div', { class: 'wake', onpointerdown: async e => { e.preventDefault(); try { await api('screen/touch', {}); } catch (x) {} wakeEl.remove(); wakeEl = null; refresh(); } }); document.body.append(wakeEl); }
+    if (!wakeEl) { wakeEl = h('div', { class: 'wake', onpointerdown: e => { e.preventDefault(); wakeUp(); } }); document.body.append(wakeEl); }
   } else if (wakeEl) { wakeEl.remove(); wakeEl = null; }
   if (pw.countdown > 0) {
     if (!cdEl) { cdEl = h('div', { class: 'scrim center', style: 'z-index:92' }); layer.append(cdEl); }
@@ -279,11 +422,14 @@ function drawPowerLayers() {
       h('div', { class: 'row end' }, h('button', { class: 'btn primary', onclick: () => api('power', { action: 'cancel' }).then(refresh).catch(fail) }, t('cancel')))));
   } else if (cdEl) { cdEl.remove(); cdEl = null; }
 }
-function showBig(text) { if (!bigEl) { bigEl = h('div', { class: 'bigstate' }); document.body.append(bigEl); } bigEl.textContent = text; }
+function showBig(text) { if (!bigEl) { bigEl = h('div', { class: 'bigstate' }); document.body.append(bigEl); } bigEl.replaceChildren(...(CFG.logo === 'yws' ? [h('i', { class: 'yws big' })] : []), h('div', null, text)); }
 
 // ---------- tabs ----------
 const TABS = [['home', 'home'], ['backup', 'down'], ['log', 'list'], ['files', 'grid'], ['system', 'gear']];
-function theme() { document.documentElement.dataset.theme = CFG.theme === 'light' ? 'light' : 'dark'; }
+function theme() {
+  document.documentElement.dataset.theme = CFG.theme === 'light' ? 'light' : 'dark';
+  $('#title').textContent = document.title = CFG.box_name || 'Backup Box'; $('#mark').hidden = CFG.logo !== 'yws';
+}
 function drawTabs() {
   const n = $('#tabs');
   if (n.dataset.lang !== lang) {
@@ -625,7 +771,8 @@ VIEWS.files = function (root) {
       }
     }
     let sx = null;
-    stage.addEventListener('pointerdown', e => { sx = e.clientX; });
+    stage.addEventListener('bbxswipe', e => step(e.detail));
+    stage.addEventListener('pointerdown', e => { sx = KIOSK && e.pointerType !== 'mouse' ? null : e.clientX; });
     stage.addEventListener('pointerup', e => { if (sx != null && Math.abs(e.clientX - sx) > 60) step(e.clientX < sx ? 1 : -1); sx = null; });
     document.body.append(ov); show();
   }
@@ -675,10 +822,10 @@ const PARTS = {
     // Laid out like the old box's Settings page: a row of buttons (each opens its own window), then
     // brightness with - and +, then one row of choices per power setting.
     try { CFG = await api('settings'); } catch (e) { return fail(e); }
-    const set = async (k, v) => { try { CFG = await api('settings', { [k]: v }); if (k === 'language') { lang = v; layer.replaceChildren(); drawTabs(); go('system'); } else if (k === 'theme') theme(); else if (k === 'clock_24h') $('#clock').textContent = clockText(); } catch (e) { fail(e); } };
+    const set = async (k, v) => { try { CFG = await api('settings', { [k]: v }); if (k === 'language') { lang = v; layer.replaceChildren(); drawTabs(); go('system'); } else if (k === 'theme' || k === 'logo' || k === 'box_name') theme(); else if (k === 'clock_24h') $('#clock').textContent = clockText(); } catch (e) { fail(e); } };
     const sel = (key, opts, num) => { const s = h('select', { onchange: () => set(key, num ? +s.value : s.value) }, opts.map(([v, l]) => h('option', { value: v, selected: String(CFG[key]) === String(v) }, l))); return s; };
     const sw = key => { const e = h('div', { class: 'sw' + (CFG[key] ? ' on' : ''), role: 'switch', onclick: () => set(key, !CFG[key]).then(() => e.classList.toggle('on', !!CFG[key])) }); return e; };
-    const row = (label, ctl) => h('div', { class: 'opt' }, h('span', { class: 'grow' }, label), h('div', { class: ctl.tagName === 'SELECT' ? 'ctl' : '' }, ctl));
+    const row = (label, ctl) => { if (ctl.tagName === 'SELECT') ctl.dataset.title = label; return h('div', { class: 'opt' }, h('span', { class: 'grow' }, label), h('div', { class: ctl.tagName === 'SELECT' ? 'ctl' : '' }, ctl)); };
     const window_ = (title, build) => { const body = h('div', { class: 'col' }); build(body); sheet(title, body, c => [h('button', { class: 'btn', onclick: c }, t('close'))], { center: true }); };
     const chips = (label, key, opts, num) => {
       const box = h('div', { class: 'chips' });
@@ -698,7 +845,14 @@ const PARTS = {
         bx.append(row(t('mirrorDrive'), sel('mirror_drive', [['', t('none')], ...dr().slice(1)])), row(t('mirrorAuto'), sw('mirror_auto')));
         if (S.mirror_ready && S.backup_drive && !S.running) bx.append(h('button', { class: 'btn', onclick: () => api('backup/mirror', {}).then(refresh).catch(fail) }, t('startMirror')));
       })),
-      btn('clock', 'clock', t('clock'), () => window_(t('clock'), bx => bx.append(row(t('timezone'), sel('timezone', zones.map(z => [z, z]))), row(t('clock24'), sw('clock_24h')), h('div', { class: 'row end' }, h('button', { class: 'btn', onclick: clockDlg }, t('setClock')))))),
+      btn('clock', 'clock', t('clock'), () => window_(t('clock'), bx => bx.append(row(t('timezone'), sel('timezone', [...new Set([CFG.timezone, ...zones])].map(z => [z, z]))), row(t('clock24'), sw('clock_24h')), h('div', { class: 'row end' }, h('button', { class: 'btn', onclick: clockDlg }, t('setClock')))))),
+      btn('custom', 'star', t('customise'), () => window_(t('customise'), bx => {
+        const nm = h('input', { type: 'text', id: 'boxname', maxlength: 24, value: CFG.box_name, placeholder: t('boxName'), autocomplete: 'off' });
+        const save = async () => { const v = nm.value.trim(); if (!v || v === CFG.box_name) return; await set('box_name', v); if (CFG.box_name === v) toast(t('saved')); };
+        nm.addEventListener('keydown', e => { if (e.key === 'Enter') save(); });
+        bx.append(h('div', { class: 'field' }, h('span', null, t('boxName')), h('div', { class: 'row' }, h('div', { class: 'grow' }, nm), h('button', { class: 'btn primary', 'data-act': 'savename', onclick: save }, t('save')))),
+          chips(t('logo'), 'logo', [['yws', 'YWS'], ['none', t('none')]]), h('div', { class: 'small muted' }, t('customHint')), chips(t('look'), 'theme', [['dark', t('dark')], ['light', t('light')]]));
+      })),
       btn('update', 'restart', t('update'), () => window_(t('update'), bx => {
         bx.append(row(t('updAutoCheck'), sw('update_auto_check')), row(t('updAutoInstall'), sw('update_auto_install')), row(t('updAutoRestart'), sw('update_auto_restart')), row(t('updChannel'), sel('update_channel', [['stable', 'Stable'], ['beta', 'Beta']])), h('div', { class: 'small muted' }, t('updAutoHint')));
         const up = h('div'); bx.append(up); updateCard(up);
@@ -791,7 +945,7 @@ async function driveTask(action, d, extra, busyText) {
 }
 function manageDrive(d) {
   const name = h('input', { type: 'text', value: d.name, maxlength: 32, 'data-field': 'drivename', placeholder: t('driveName') });
-  const fs = h('select', { 'data-field': 'fstype' }, ['exfat', 'ext4', 'vfat'].map(f => h('option', { value: f }, fsName(f))));
+  const fs = h('select', { 'data-field': 'fstype', 'data-title': t('newFs') }, ['exfat', 'ext4', 'vfat'].map(f => h('option', { value: f }, fsName(f))));
   const sh = sheet(d.name, h('div', { class: 'col' },
     h('div', { class: 'small muted' }, fsName(d.fstype) + (d.total ? ' · ' + bytes(d.total) : '')),
     h('div', { class: 'row' }, h('label', { class: 'field grow' }, name),
@@ -837,8 +991,7 @@ async function boot() {
   go('home');
   connectWS();
   poll();
-  // tell the daemon about touches on the box's own screen (idle timers)
-  if (KIOSK) { let last = 0; document.addEventListener('pointerdown', () => { const n = Date.now(); if (n - last > 4000) { last = n; fetch('/api/v1/screen/touch', { method: 'POST', body: '{}' }).catch(() => { }); } }, true); }
+  if (KIOSK) document.addEventListener('pointerdown', touched, true);
   window.__bbx = { go, get S() { return S; } };
 }
 boot();

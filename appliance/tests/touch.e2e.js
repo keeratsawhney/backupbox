@@ -29,6 +29,7 @@ const URL = process.env.BBX_URL || 'http://localhost:18080/';
   const sw = await t.locator('.sw').first().boundingBox();
   if (sw && sw.y > 60 && sw.y < 280) { await swipe(sw.x + 20, sw.y + 10, 80); await t.waitForTimeout(300); }
   ok(before === await t.evaluate(() => [...document.querySelectorAll('.sw')].map(e => e.className).join()), 'a swipe starting on a switch toggled it');
+  await t.waitForTimeout(1500); // the page glides on after a swipe
   // a tap toggles
   await t.evaluate(() => document.querySelector('.scroll').scrollTop = 0);
   await tapEl('[data-open=ftp]'); await t.waitForSelector('[data-sw=ftp]');

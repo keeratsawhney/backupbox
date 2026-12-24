@@ -240,3 +240,16 @@ Tests at the time of writing: `go test -race ./...` passes (18 packages, Go 1.23
 ## 14. Owner decisions needed
 
 Items marked `deferred` are not started and are **not** claimed as removed. They need a decision: keep (schedule) or retire. Items that conflict with the brief are called out explicitly: B33 (move files / delete from card) conflicts with "copy-only, never delete" for BLE/OLED; the engine currently has no delete path.
+
+## 15. Added after the first start on a real Raspberry Pi 5 (2026.12.3)
+
+| ID | Feature | Status |
+|---|---|---|
+| R01 | Own touch handling on the box (press shows at once, tap may wobble, drag scrolls and glides) | **done, needs hardware confirmation** - `touch.e2e.js`; seen in the emulator with the box's real browser |
+| R02 | Typed text on a line above the keys, letter above the finger, show / hide password | **done+tested** - `keyboard.e2e.js` |
+| R03 | No mouse arrow (the HDMI port reports a mouse) | **done, needs hardware confirmation** - seen in the emulator, which has a mouse too |
+| R04 | Box name and YWS logo (System > Settings > Customise), logo while starting | **done, boot logo needs hardware confirmation** - TestLogoIsDrawnAndTheChoiceIsRead, `keyboard.e2e.js` |
+| R05 | Time and time zone from the internet as soon as there is Wi-Fi | **done, needs hardware confirmation** - TestNetTime*, TestCountryAndZone; the emulator started in 2001 and corrected itself |
+| R06 | Bluetooth chip found: `8250.nr_uarts=0` had switched off the driver of its serial port | **needs hardware test**, the emulator has no Bluetooth |
+| R07 | Full USB power (`usb_max_current_enable=1`) | **needs hardware test** |
+| R08 | Warnings and backup status as pills | **done+tested** - `keyboard.e2e.js`; done / failed / stopped pill only through the UI test pages |

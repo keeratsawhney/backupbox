@@ -1,10 +1,27 @@
 #!/bin/sh
-# First thing at boot: studio-coloured splash on the framebuffer, so the screen is never just black
-# or kernel text. Later init scripts move the progress line with bbx-splash.
+# First thing at boot: the logo on the screen. Later init scripts move the progress line with bbx-splash.
+# The screen's drivers are modules that would only be loaded with everything else, seconds later, so the ones for the
+# buses a screen can be on are loaded here: controllers first, then what shows up behind them (the panel).
+coldplug() {
+	cat /sys/bus/platform/devices/*/modalias /sys/bus/i2c/devices/*/modalias /sys/bus/mipi-dsi/devices/*/modalias \
+		/sys/bus/pci/devices/*/modalias 2>/dev/null | grep -iE 'dsi|gpu|vc4|v3d|hdmi|hvs|pixelvalve|pv|mop|moplet|txp|i2c|panel|regulator|touch|raspberrypi|edt|ilitek|waveshare|1af4' |
+		sort -u | xargs -r modprobe -abq 2>/dev/null
+}
 case "$1" in
 start)
+	mkdir -p /run/bbx
+	# what the owner chose (name, logo); read-only, the disk is checked and opened for real in the next script
+	mkdir -p /run/bbx/peek
+	if mount -t ext4 -o ro,noload /dev/mmcblk0p7 /run/bbx/peek 2>/dev/null; then
+		cp /run/bbx/peek/settings.json /run/bbx/look.json 2>/dev/null
+		umount /run/bbx/peek
+	fi
 	i=0
-	while [ ! -e /dev/fb0 ] && [ "$i" -lt 50 ]; do i=$((i + 1)); sleep 0.1; done
+	while [ ! -e /dev/fb0 ] && [ "$i" -lt 25 ]; do
+		[ "$i" -lt 4 ] && coldplug
+		[ -e /dev/fb0 ] && break
+		i=$((i + 1)); sleep 0.1
+	done
 	/usr/libexec/bbx-splash "Starting" 5
 	;;
 esac
