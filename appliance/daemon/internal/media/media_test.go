@@ -85,6 +85,7 @@ func (f *fakeMounter) Mount(dev, fs, target string, ro bool) error {
 }
 func (f *fakeMounter) Remount(string, bool) error { return nil }
 func (f *fakeMounter) Unmount(t string) error     { delete(f.mounted, t); return nil }
+func (f *fakeMounter) Detach(t string) error      { delete(f.mounted, t); return nil }
 
 type listProv struct{ devs []Device }
 
@@ -131,6 +132,48 @@ func TestEjectedCardIsNotMountedAgainUntilUnplugged(t *testing.T) {
 	if fm.mounted["/run/media/C1"] {
 		t.Fatal("remounted after eject")
 	}
+}
+
+// Cards are pulled without "Eject", swapped and put back, faster than the box looks.
+func TestCardsPulledAndSwapped(t *testing.T) {
+	fm := &fakeMounter{map[string]bool{}, map[string]bool{}}
+	a := Device{ID: "C1", Dev: "/dev/sda1", UUID: "C1", Label: "EOS_DIGITAL", FSType: "exfat", Kind: KindCard, Seq: "5"}
+	b := a
+	b.ID, b.UUID, b.Seq = "C2", "C2", "6"
+	lp := &listProv{[]Device{a}}
+	m := NewManager(lp, fm, "/run/media")
+	var ev []string
+	m.Subscribe(func(e Event) { ev = append(ev, e.Type+" "+e.Device.ID) })
+	step := func(want string, devs ...Device) {
+		t.Helper()
+		ev, lp.devs = nil, devs
+		m.Poll()
+		if got := strings.Join(ev, ", "); got != want {
+			t.Fatalf("%q instead of %q", got, want)
+		}
+		if len(fm.mounted) != len(devs) || len(m.Cards()) != len(devs) {
+			t.Fatalf("%d mounts and %d cards for %d devices", len(fm.mounted), len(m.Cards()), len(devs))
+		}
+		for _, c := range m.Cards() {
+			if !fm.mounted[c.Mount] {
+				t.Fatalf("%s is not mounted at %s", c.ID, c.Mount)
+			}
+		}
+	}
+	step("added C1", a)
+	step("removed C1, added C2", b) // another card with the same name in the same reader
+	step("", b)
+	b.Seq = "7"
+	step("removed C2, added C2", b) // the same card, out and in again
+	b.Dev = "/dev/sdb1"
+	step("removed C2, added C2", b) // in another reader
+	if err := m.Eject("C2"); err != nil {
+		t.Fatal(err)
+	}
+	lp.devs = nil
+	m.Poll()
+	step("added C2", b) // ejected, pulled, put back
+	step("removed C2")
 }
 
 func TestFolderProvider(t *testing.T) {

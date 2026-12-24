@@ -82,6 +82,7 @@ type App struct {
 	batStatus   *battery.Status
 	cdPoweroff  func()
 	clockManual bool
+	lastPower   power.State
 	updStart    sync.Mutex
 	pairing     string
 	pairingEnd  time.Time
@@ -203,7 +204,7 @@ func (a *App) PowerAction(action string) error {
 			doReboot(a.UpdatePending())
 		}
 	case "sleep":
-		a.Power.Wake()
+		a.Power.Wake(a.Now())
 	default:
 		return errors.New("unknown power action")
 	}
@@ -227,6 +228,7 @@ func (a *App) Run(ctx context.Context) {
 	if a.Cfg.RealPower {
 		go a.netTime(ctx)
 		go a.watchFan(ctx)
+		go power.WatchTouch(a.Cfg.SysRoot, "/dev/input", func(n string) { a.Log.Printf("touch panel: %s", n) }, func() { a.Touched() })
 	}
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
@@ -243,6 +245,33 @@ func (a *App) Run(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// tellPower tells the pages when the screen or the sleep changed, whoever did it: a touch, a finished backup, the time.
+func (a *App) tellPower(now time.Time) {
+	st := a.Power.State(now)
+	a.mu.Lock()
+	old := a.lastPower
+	a.lastPower = st
+	a.mu.Unlock()
+	if st == old {
+		return
+	}
+	if (st.Screen != old.Screen || st.Sleeping != old.Sleeping) && old.Screen != "" {
+		a.Log.Printf("screen %s, light sleep: %v", st.Screen, st.Sleeping)
+	}
+	a.Hub.Publish("power", st)
+}
+
+// Touched is called for every touch on the box's own screen; true: it only woke the box.
+func (a *App) Touched() bool {
+	began := a.Now()
+	woke := a.Power.Touch(began)
+	if woke {
+		a.Log.Printf("woken by a touch (%d ms)", a.Now().Sub(began).Milliseconds())
+		a.tellPower(a.Now())
+	}
+	return woke
 }
 
 func (a *App) tick(now time.Time, n int) {
@@ -262,11 +291,8 @@ func (a *App) tick(now time.Time, n int) {
 	}
 	running := a.job != nil && a.job.running()
 	in := power.Inputs{BackupRunning: running, TaskRunning: a.Tasks.Busy(), TransferActive: a.Meter.Active()}
-	prev := a.Power.State(now)
-	st := a.Power.Update(now, in)
-	if st != prev {
-		a.Hub.Publish("power", st)
-	}
+	a.Power.Update(now, in)
+	a.tellPower(now)
 	if b := a.batteryStatus(); b != nil && battery.ShouldShutdown(*b, a.Settings.Get().Battery.ShutdownPercent) {
 		a.Log.Printf("battery at %d %%: safe shutdown", b.Percent)
 		a.Power.Shutdown()
@@ -335,6 +361,7 @@ func (a *App) onMedia(e media.Event) {
 		return
 	}
 	a.mu.Unlock()
+	a.Power.Wake(a.Now()) // somebody is at the box
 	go a.computePreview(d.ID)
 }
 

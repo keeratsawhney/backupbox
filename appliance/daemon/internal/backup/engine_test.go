@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -416,5 +417,38 @@ func TestHistoryAndCardsLeft(t *testing.T) {
 	}
 	if r, ok := h.Last(); !ok || r.Time != 4 {
 		t.Fatal("last")
+	}
+}
+
+// The card is pulled out in the middle: the backup stops at once and says why, and goes on where it was with the card back.
+func TestCardPulledWhileCopying(t *testing.T) {
+	root := t.TempDir()
+	src, away, dst := filepath.Join(root, "card"), filepath.Join(root, "away"), filepath.Join(root, "drive")
+	_ = os.MkdirAll(src, 0o755)
+	for i := 0; i < 20; i++ {
+		_ = os.WriteFile(filepath.Join(src, fmt.Sprintf("IMG_%02d.JPG", i)), bytes.Repeat([]byte{byte(i)}, 50000), 0o644)
+	}
+	o := Options{Src: src, DstRoot: dst}
+	pulled := false
+	o.Hook = func(rel string, _ int64) {
+		if rel == "IMG_05.JPG" && !pulled {
+			pulled = true
+			_ = os.Rename(src, away)
+		}
+	}
+	p, err := MakePlan(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	began := time.Now()
+	rep, err := Run(context.Background(), p, nil)
+	if !errors.Is(err, ErrSourceLost) || rep.Complete || len(rep.Errors) != 1 || time.Since(began) > 3*time.Second {
+		t.Fatalf("%v %+v", err, rep)
+	}
+	_ = os.Rename(away, src)
+	o.Hook = nil
+	p, _ = MakePlan(context.Background(), o)
+	if rep, err = Run(context.Background(), p, nil); err != nil || !rep.Complete || rep.Already < 5 || rep.Verified != 20 {
+		t.Fatalf("%v %+v", err, rep)
 	}
 }

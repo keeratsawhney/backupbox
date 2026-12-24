@@ -1,6 +1,6 @@
 // Own strings for the four languages. Missing keys fall back to English.
 window.I18N = {
-en: {
+en: { mediumGone:"The card was removed",
  noPreview:"There is no preview for this kind of file",noPlay:"This video cannot be played on the box",noSound:"Sound can only be played on a phone or computer",noSoundShort:"no sound",
  fan:"Fan",fanOff:"Off, starts at 45 °C",fanNone:"Not found",
  sigGood:"Strong",sigOk:"Good",sigWeak:"Weak",
@@ -54,7 +54,7 @@ en: {
  underVoltage:"Low power supply",
  sleeping:"Sleeping"
 },
-de:{
+de:{ mediumGone:"Die Karte wurde entfernt",
  noPreview:"Für diese Dateiart gibt es keine Vorschau",noPlay:"Dieses Video kann die Box nicht abspielen",noSound:"Ton gibt es nur auf Handy oder Computer",noSoundShort:"ohne Ton",
  fan:"Lüfter",fanOff:"Aus, startet bei 45 °C",fanNone:"Nicht gefunden",
  sigGood:"Stark",sigOk:"Gut",sigWeak:"Schwach",
@@ -107,7 +107,7 @@ de:{
  copyOnly:"Nur kopieren: Sicherungen löschen nie etwas von der Karte.",
  underVoltage:"Netzteil zu schwach",sleeping:"Schläft"
 },
-es:{
+es:{ mediumGone:"Se ha retirado la tarjeta",
  noPreview:"No hay vista previa para este tipo de archivo",noPlay:"La caja no puede reproducir este vídeo",noSound:"El sonido solo se oye en un móvil u ordenador",noSoundShort:"sin sonido",
  fan:"Ventilador",fanOff:"Apagado, arranca a 45 °C",fanNone:"No encontrado",
  sigGood:"Fuerte",sigOk:"Buena",sigWeak:"Débil",
@@ -160,7 +160,7 @@ es:{
  copyOnly:"Solo copia: las copias nunca borran nada de la tarjeta.",
  underVoltage:"Fuente débil",sleeping:"En reposo"
 },
-fr:{
+fr:{ mediumGone:"La carte a été retirée",
  noPreview:"Pas d'aperçu pour ce type de fichier",noPlay:"La box ne peut pas lire cette vidéo",noSound:"Le son n'est disponible que sur téléphone ou ordinateur",noSoundShort:"sans son",
  fan:"Ventilateur",fanOff:"Arrêté, démarre à 45 °C",fanNone:"Introuvable",
  sigGood:"Fort",sigOk:"Bon",sigWeak:"Faible",

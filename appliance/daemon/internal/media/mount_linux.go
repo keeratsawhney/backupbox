@@ -47,6 +47,13 @@ func (SysMounter) Remount(target string, ro bool) error {
 	return syscall.Mount("", target, "", flags, "")
 }
 
+// Detach takes the folder of a pulled-out device away at once; the kernel forgets the rest when the last file is closed.
+func (SysMounter) Detach(target string) error {
+	err := syscall.Unmount(target, syscall.MNT_DETACH)
+	os.Remove(target)
+	return err
+}
+
 func (SysMounter) Unmount(target string) error {
 	syscall.Sync()
 	err := syscall.Unmount(target, 0)

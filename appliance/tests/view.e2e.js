@@ -25,5 +25,13 @@ const { chromium } = require('playwright'); const errs = [], U = process.env.BBX
   await next(); await wait(400); ok((await p.textContent('.full .stage')).includes('hello text'), 'the text file is not shown'); await shot('text');
   await next(); await wait(400); ok((await p.textContent('.full .stage')).includes('no preview'), 'nothing is said about an unknown file'); await shot('other');
   await tap('.full [data-close]'); await wait(200); ok(await p.locator('.full').count() === 0, 'the viewer does not close'); ok(p.context().pages().length === 1, 'a second window was opened');
+  if (process.env.BBX_CARD) { // the card is pulled without Eject, while a photo is open, and put back
+    const fs = require('fs'), c = process.env.BBX_CARD, away = require('path').resolve(c, '../../pulled');
+    await tap('.f:has-text("a.jpg")'); await wait(500); fs.renameSync(c, away); await wait(3000);
+    ok(await p.locator('.full').count() === 0, 'the photo stays open without its card'); ok(await p.locator('.subtabs .chip:has-text("EOS_DIGITAL")').count() === 0, 'the pulled card is still listed'); await shot('pulled');
+    fs.renameSync(away, c); await wait(3000); ok(await p.locator('.subtabs .chip:has-text("EOS_DIGITAL")').count() === 1, 'the card that was put back is not listed');
+    await tap('[data-tab=backup]'); await wait(600); ok(await p.locator('#nm').count() === 1, 'no backup steps'); fs.renameSync(c, away); await wait(3000);
+    ok(await p.locator('#nm').count() === 0, 'the backup steps stay without a card'); fs.renameSync(away, c); await wait(300);
+  }
   await b.close(); console.log(errs.length ? 'FAIL\n' + errs.join('\n') : 'VIEW OK'); process.exit(errs.length ? 1 : 0);
 })().catch(e => { console.log('FAIL', e.message, errs.join('\n')); process.exit(1); });

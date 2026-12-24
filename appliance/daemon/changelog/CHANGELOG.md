@@ -2,6 +2,11 @@
 
 Format: `## <version> (<date>)`, then one line per change: `- **Title**: what it does`.
 
+## 2026.12.5 (2026-12-24)
+- **Sleep**: a tap wakes the box again: it watches the touch panel itself, and the panel and the processor stay ready while it sleeps; the power button and a new card wake it too
+- **Fan**: stops at 42 °C (before, only at 40 °C)
+- **Cards** can be pulled out without Eject when no backup is running, swapped and put back at any time; a card pulled during a backup stops it at once with a clear message
+
 ## 2026.12.4 (2026-12-24)
 - **Photos**: JPG, RAW and other pictures open at once on the whole screen, also while the small previews are still being made; WebP, GIF, BMP and text files open too
 - **Videos**: play on the box's own screen, with pause and a slider (without sound: the box has no loudspeaker)

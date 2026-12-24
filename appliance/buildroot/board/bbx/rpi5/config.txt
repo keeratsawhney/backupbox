@@ -27,10 +27,10 @@ dtparam=rtc_bbat_vchg=3000000
 dtparam=spi=off
 dtparam=audio=off
 
-# Fan: always switched on (the firmware does it only when it notices the fan by itself), slow from 45 C, faster only
+# Fan: always switched on (the firmware does it only when it notices the fan by itself), slow from 45 C (off again below 42.5), faster only
 # when it gets hotter, full speed from 60 C. The daemon watches it with the same steps (sysinfo/fan.go).
 dtparam=cooling_fan=on
-dtparam=fan_temp0=45000,fan_temp0_hyst=5000,fan_temp0_speed=75
+dtparam=fan_temp0=45000,fan_temp0_hyst=2500,fan_temp0_speed=75
 dtparam=fan_temp1=50000,fan_temp1_hyst=5000,fan_temp1_speed=125
 dtparam=fan_temp2=55000,fan_temp2_hyst=5000,fan_temp2_speed=190
 dtparam=fan_temp3=60000,fan_temp3_hyst=5000,fan_temp3_speed=255

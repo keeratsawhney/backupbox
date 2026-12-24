@@ -560,3 +560,30 @@ func TestAnUpdateThatCannotGetOnlineIsNotKept(t *testing.T) {
 		t.Fatal("the good slot was put on trial")
 	}
 }
+
+// Waking by a touch must reach the page at once: it covers the sleeping screen with a black layer.
+func TestWakingByTouchIsTold(t *testing.T) {
+	e := newEnv(t)
+	ch, stop := e.a.Hub.Subscribe()
+	defer stop()
+	now := e.a.Now().Add(time.Hour)
+	e.a.tick(now, 1)
+	wait := func(want string) {
+		t.Helper()
+		for {
+			select {
+			case m := <-ch:
+				if strings.Contains(string(m), `"power"`) && strings.Contains(string(m), want) {
+					return
+				}
+			case <-time.After(time.Second):
+				t.Fatalf("the page was not told: %s", want)
+			}
+		}
+	}
+	wait(`"screen":"off"`)
+	if !e.a.Touched() {
+		t.Fatal("the touch must only wake")
+	}
+	wait(`"screen":"on"`)
+}

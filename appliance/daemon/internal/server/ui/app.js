@@ -441,10 +441,13 @@ function pollIn() {
 }
 function poll() { setTimeout(async () => { await refresh(); poll(); }, pollIn()); }
 
+// The cover is invisible at once but stays a moment: the touch that woke the box must not press what is below.
+function uncover() { const x = wakeEl; wakeEl = null; x.style.opacity = 0; setTimeout(() => x.remove(), 400); }
 async function wakeUp() {
   if (!wakeEl) return;
+  // the page is there at once, also when the box takes a moment to answer
+  uncover(); if (S && S.power) { S.power.screen = 'on'; S.power.sleeping = false; }
   try { await api('screen/touch', {}); } catch (x) {}
-  if (wakeEl) { wakeEl.remove(); wakeEl = null; }
   refresh();
 }
 let wakeEl = null, bigEl = null, cdEl = null;
@@ -453,7 +456,7 @@ function drawPowerLayers() {
   // sleeping screen: the first touch only wakes it
   if (KIOSK && (pw.screen === 'off' || pw.sleeping)) {
     if (!wakeEl) { wakeEl = h('div', { class: 'wake', onpointerdown: e => { e.preventDefault(); wakeUp(); } }); document.body.append(wakeEl); }
-  } else if (wakeEl) { wakeEl.remove(); wakeEl = null; }
+  } else if (wakeEl) uncover();
   if (pw.countdown > 0) {
     if (!cdEl) { cdEl = h('div', { class: 'scrim center', style: 'z-index:92' }); layer.append(cdEl); }
     cdEl.replaceChildren(h('div', { class: 'sheet' }, h('h2', null, t('powerOffIn')), h('div', { class: 'cd num' }, pw.countdown + ' s'),
@@ -654,7 +657,7 @@ function wizard(root, cardId) {
     }
   }
   draw();
-  return {};
+  return { status: () => { if (!(S.cards || []).some(c => c.id === cardId)) { toast(t('mediumGone')); go('home'); } } };
 }
 
 // ---------- LOG ----------
@@ -679,7 +682,7 @@ const FS = { medium: null, path: '', sort: 'name', desc: false, find: '', select
 VIEWS.files = function (root) {
   const sc = scroller(); root.append(sc);
   const media = () => [S.backup_drive, S.mirror_drive, ...(S.cards || []), ...((S.drives || []).filter(d => d !== S.backup_drive))].filter(Boolean).filter((d, i, a) => a.findIndex(x => x.id === d.id) === i && d.mounted !== false);
-  let entries = [], total = 0;
+  let entries = [], total = 0, viewer = null;
   async function load() {
     const ms = media();
     if (!ms.length) { sc.replaceChildren(h('div', { class: 'empty' }, h('b', null, ico('card', 2.4)), t('noDrive'))); return; }
@@ -788,7 +791,7 @@ VIEWS.files = function (root) {
   function open(idx) {
     const list = entries.filter(e => !e.dir); let pos = list.indexOf(entries[idx]), stop = () => {}, turn = 0;
     const stage = h('div', { class: 'stage' }), title = h('div', { class: 'grow trunc' });
-    const close = () => { turn++; stop(); ov.remove(); };
+    const close = viewer = () => { turn++; stop(); ov.remove(); viewer = null; };
     const dl = KIOSK ? h('span', { class: 'small muted num' }) : h('a', { class: 'btn small', style: 'text-decoration:none' }, ico('download'));
     const ov = h('div', { class: 'full' }, h('div', { class: 'bar2' }, h('button', { class: 'btn small', 'data-close': 1, onclick: close }, ico('close'), t('close')), title, dl), stage);
     const prev = h('button', { class: 'nav', style: 'left:0', onclick: () => step(-1) }, '‹'), next = h('button', { class: 'nav', 'data-next': 1, style: 'right:0', onclick: () => step(1) }, '›');
@@ -879,7 +882,13 @@ VIEWS.files = function (root) {
   }
   async function waitTask(tk) { for (let n = 0; n < 7200 && tk && tk.state === 'running'; n++) { await new Promise(r => setTimeout(r, 600)); try { tk = await api('tasks?id=' + tk.id); } catch (e) { return; } } if (tk && tk.state === 'failed') throw new Error(tk.error); }
   load();
-  return { status: () => {} };
+  // a card was pulled out or put in: the page follows
+  const sig = () => media().map(m => m.id + m.name).join('|'); let was = sig();
+  return { status: () => {
+    const s = sig(); if (s === was) return; was = s;
+    if (FS.medium && media().some(m => m.id === FS.medium)) { if (!oskTarget) draw(); return; }
+    FS.select = false; FS.sel.clear(); FS.path = ''; FS.find = ''; if (viewer) { viewer(); toast(t('mediumGone')); } load();
+  } };
 };
 
 // ---------- SYSTEM ----------

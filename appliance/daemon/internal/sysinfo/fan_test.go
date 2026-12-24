@@ -32,6 +32,7 @@ func TestFanGuard(t *testing.T) {
 		{49, "125", "not slower before it is clearly cooler"},
 		{44.5, "0", "cool again"},
 		{46, "0", "first reading"}, {46, "75", "low speed from 45"},
+		{43, "75", "not off yet"}, {42.4, "0", "off at 42"}, {46, "0", "first reading"}, {46, "75", "low speed again"},
 		{61, "75", "first reading"}, {61, "255", "full speed from 60"},
 		{56, "255", "hysteresis"}, {54.9, "125", "steps down"}, {45.1, "125", "hysteresis"}, {44, "0", "off"},
 	} {

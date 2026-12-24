@@ -17,7 +17,7 @@ import (
 type Actuator interface {
 	ScreenOff()
 	ScreenOn()
-	Sleep() // light sleep: cores off, powersave, slow LED
+	Sleep() // light sleep: powersave, slow LED
 	Wake()
 	PowerOff()
 }
@@ -102,19 +102,21 @@ func (c *Controller) Activity(now time.Time) {
 }
 
 func (c *Controller) wakeLocked() {
-	if c.sleeping {
-		c.act.Wake()
-		c.sleeping = false
-	}
+	// the light first: the cores need a moment, and nothing they do may keep the screen dark
 	if c.screenOff {
 		c.act.ScreenOn()
 		c.screenOff = false
 	}
+	if c.sleeping {
+		c.act.Wake()
+		c.sleeping = false
+	}
 }
 
 // Wake wakes everything (a message the user has to see, a started backup).
-func (c *Controller) Wake() {
+func (c *Controller) Wake(now time.Time) {
 	c.mu.Lock()
+	c.lastTouch, c.lastUse = now, now // else it would fall asleep again at once
 	c.wakeLocked()
 	c.mu.Unlock()
 }

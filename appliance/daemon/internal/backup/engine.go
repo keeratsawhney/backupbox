@@ -184,6 +184,7 @@ func Run(ctx context.Context, p *Plan, progress func(Progress)) (*Report, error)
 
 	copied := map[string]bool{}
 	var runErr error
+	waits := 3
 	for _, it := range p.ToCopy {
 		if err := ctx.Err(); err != nil {
 			runErr = err
@@ -204,7 +205,7 @@ func Run(ctx context.Context, p *Plan, progress func(Progress)) (*Report, error)
 				break
 			}
 			done = before + it.Size // keep the bar honest: this file is accounted for (and reported missing)
-			if _, serr := os.Stat(o.Src); serr != nil {
+			if gone(ctx, o.Src, &waits) {
 				runErr = ErrSourceLost
 				rep.Errors = append(rep.Errors, ErrSourceLost.Error())
 				break
@@ -271,6 +272,21 @@ func Run(ctx context.Context, p *Plan, progress func(Progress)) (*Report, error)
 		writeReport(o, rep, stamp)
 	}
 	return rep, runErr
+}
+
+// gone tells whether the card was pulled out. Its folder disappears a moment after the first read error, so the first
+// errors wait for that; a card with a damaged file goes on after the wait.
+func gone(ctx context.Context, src string, waits *int) bool {
+	for n := 0; ; n++ {
+		if _, err := os.Stat(src); err != nil {
+			return true
+		}
+		if *waits <= 0 || n >= 30 || ctx.Err() != nil {
+			*waits--
+			return false
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 }
 
 func alreadyHere(p *Plan, f FileInfo) bool {

@@ -258,7 +258,7 @@ func (a *App) StartBackup(req StartRequest) (*Job, error) {
 	a.mu.Lock()
 	a.job = job
 	a.mu.Unlock()
-	a.Power.Wake()
+	a.Power.Wake(a.Now())
 	a.Log.Printf("backup of %q to %s started", card.Label, folder)
 	a.Hub.Publish("job", job.Snapshot())
 	go a.runBackup(ctx, job, card, drv, id, dst, folder, earlier, kc.Known, req)

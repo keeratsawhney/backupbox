@@ -360,7 +360,7 @@ func (s *Server) routes() {
 			fail(w, 403, "only the box's own screen")
 			return
 		}
-		ok(w, map[string]any{"swallow": a.Power.Touch(a.Now())})
+		ok(w, map[string]any{"swallow": a.Touched()})
 	}))
 	m.HandleFunc("/api/v1/clock", s.post(func(w http.ResponseWriter, r *http.Request) {
 		var b struct {

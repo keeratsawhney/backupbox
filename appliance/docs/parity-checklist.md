@@ -118,7 +118,7 @@ Statuses below are final for this delivery; the "Phase log" at the bottom says w
 |---|---|---|---|---|---|
 | S01 | Screen brightness (5-100 %), hidden if no backlight | #111 | `pkg/power` backlight | **done, needs hardware test** — TestBrightness (fake sysfs), Playwright slider; real backlight untested | |
 | S02 | Screen-off timeout Never/1/2/5/10; first touch only wakes | #131 | `pkg/power` + ui wake-guard | **done+tested** — TestScreenOffThenLightSleepAfterTimeout, TestFirstTouchOnlyWakes | |
-| S03 | Light sleep: cores off, powersave, LED slow blink, wake on touch | `sleep-mode.sh` #141 | `pkg/power` | **done, needs hardware test** — TestLightSleepSysfsRoundTrip (fake sysfs); real cores offline / LED untested | Same sysfs actions, no sudo script |
+| S03 | Light sleep: powersave (since 2026.12.5 the cores stay on, see R18), LED slow blink, wake on touch | `sleep-mode.sh` #141 | `pkg/power` | **done, needs hardware test** — TestLightSleepSysfsRoundTrip (fake sysfs); real cores offline / LED untested | Same sysfs actions, no sudo script |
 | S04 | Never sleep in first 180 s or during backup/transfer | #155 | `pkg/power` | **done+tested** — TestNoSleepInFirst180SecondsEvenWithShortTimeout, TestNeverSleepsDuringBackupOrTransfer | |
 | S05 | After-backup action nothing/sleep/off, 30 s cancelable countdown | #143 | `pkg/power` + ui countdown | **done+tested** — TestAfterBackupOffCountdownCancelableAndOnlyWhenComplete, TestAfterBackupSleep; Playwright countdown overlay and cancel | Runs in daemon, no kiosk browser needed |
 | S06 | Idle power-off 30 min/1 h/2 h | #143 | `pkg/power` | **done+tested** — TestIdlePowerOffNeverDuringTransferAndPhoneCountsAsUse | |
@@ -261,4 +261,5 @@ Items marked `deferred` are not started and are **not** claimed as removed. They
 | R14 | Videos on the box's screen, decoded by ffmpeg, without sound | **done, 4K speed needs hardware test** - TestVideo, `view.e2e.js`; seen in the emulator. Video previews never worked before: ffmpeg was built without its scaler |
 | R15 | Fan from 45 C, full from 60 C, watched by the daemon, shown on Status | **needs hardware test** - TestFanGuard |
 | R16 | Changes of config.txt / cmdline.txt reach the image (Buildroot had kept the first copy, so fan, Bluetooth and USB power were missing up to 2026.12.3) | **done** - `post-image.sh` copies them every time and stops when the image differs |
-| R17 | Cards pulled without Eject: clean detach, swaps, stop at once during a backup | **not in yet**, planned for the update after 2026.12.4; until then use Eject |
+| R17 | Cards pulled without Eject: clean detach, swaps of cards with the same name, stop at once during a backup | **done, needs hardware confirmation** - TestCardsPulledAndSwapped, TestCardPulledWhileCopying, `view.e2e.js` |
+| R18 | A tap wakes the sleeping box: panel read by the daemon, page told at once, cores stay on, backlight at its lowest step instead of 0; the power button and a new card wake it too. The cause on the real box is not proven: the emulator woke with the old version | **done, needs hardware confirmation** - TestWatchTouch, TestWakingByTouchIsTold, `wake.e2e.js` |

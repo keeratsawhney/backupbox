@@ -35,6 +35,7 @@ type Device struct {
 	Removable bool   `json:"removable"`
 	Mount     string `json:"mount"` // empty when not mounted
 	ReadOnly  bool   `json:"read_only"`
+	Seq       string `json:"-"` // the kernel's number of this medium: another one after every change of the card
 }
 
 // Provider lists the devices that are present now.
@@ -47,6 +48,7 @@ type Mounter interface {
 	Mount(dev, fstype, target string, readOnly bool) error
 	Remount(target string, readOnly bool) error
 	Unmount(target string) error
+	Detach(target string) error // for a device that was pulled out: always succeeds, also while files are open
 }
 
 // Event is a change of the set of devices.
@@ -91,6 +93,23 @@ func (m *Manager) Poll() error {
 	}
 	var events []Event
 	m.mu.Lock()
+	// First what is gone, then what is new: two cards often have the same name and so the same folder. A card that was
+	// pulled and put back between two looks has another device or number: its old mount is dead.
+	for id, old := range m.devs {
+		if d, ok := now[id]; ok && d.Dev == old.Dev && d.Seq == old.Seq {
+			continue
+		}
+		if old.Mount != "" && m.mounter != nil {
+			_ = m.mounter.Detach(old.Mount)
+			if d, ok := now[id]; ok && d.Mount == old.Mount {
+				d.Mount = ""
+				now[id] = d
+			}
+		}
+		delete(m.devs, id)
+		delete(m.failed, id) // an ejected card may come back
+		events = append(events, Event{"removed", old})
+	}
 	for id, d := range now {
 		if old, ok := m.devs[id]; ok {
 			if d.Mount == "" {
@@ -116,14 +135,6 @@ func (m *Manager) Poll() error {
 			now[id] = d
 		}
 		events = append(events, Event{"added", now[id]})
-	}
-	for id, old := range m.devs {
-		if _, ok := now[id]; !ok {
-			if old.Mount != "" && m.mounter != nil {
-				_ = m.mounter.Unmount(old.Mount) // already gone: best effort
-			}
-			events = append(events, Event{"removed", old})
-		}
 	}
 	m.devs = now
 	subs := append([]func(Event){}, m.subs...)

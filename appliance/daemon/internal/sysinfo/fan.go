@@ -39,9 +39,8 @@ func (r *Reader) Fan() Fan {
 var fanSteps = []struct {
 	temp float64
 	pwm  int
-}{{60, 255}, {55, 190}, {50, 125}, {45, 75}}
-
-const fanHysteresis = 5
+	hyst float64 // slower again only when it is this much cooler
+}{{60, 255, 5}, {55, 190, 5}, {50, 125, 5}, {45, 75, 2.5}}
 
 // FanGuard makes sure that the fan runs when it has to. The kernel normally does it; the guard steps in when the fan
 // stands still, or turns too slowly, twice in a row.
@@ -71,7 +70,7 @@ func (g *FanGuard) Check(r *Reader, temp float64) int {
 	if g.mine > 0 && want < g.mine {
 		// slower again only when it is clearly cooler than the step that started it
 		for _, s := range fanSteps {
-			if s.pwm == g.mine && temp > s.temp-fanHysteresis {
+			if s.pwm == g.mine && temp > s.temp-s.hyst {
 				return -1
 			}
 		}

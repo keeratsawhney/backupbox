@@ -134,10 +134,14 @@ func (s *Sysfs) List() ([]Device, error) {
 			continue
 		}
 		size, _ := strconv.ParseInt(readTrim(filepath.Join(dir, "size")), 10, 64)
+		if size == 0 && readTrim(filepath.Join(dir, "size")) == "0" {
+			continue // a reader without a card
+		}
 		removable := readTrim(filepath.Join(s.Sys, "class/block", disk, "removable")) == "1"
 		d := Device{
 			Dev: devPath, Label: props["ID_FS_LABEL"], FSType: fstype, UUID: props["ID_FS_UUID"],
 			Model: strings.ReplaceAll(props["ID_MODEL"], "_", " "), Size: size * 512, Removable: removable,
+			Seq: readTrim(filepath.Join(s.Sys, "class/block", disk, "diskseq")),
 		}
 		d.ID = d.UUID
 		if d.ID == "" {

@@ -82,8 +82,18 @@ func TestFirstTouchOnlyWakes(t *testing.T) {
 	if c.Touch(boot.Add(11*time.Minute + time.Second)) {
 		t.Fatal("the second touch is a real one")
 	}
-	if !f.has("wake") || !f.has("screen_on") {
+	if n := len(f.calls); n < 2 || f.calls[n-2] != "screen_on" || f.calls[n-1] != "wake" {
 		t.Fatalf("%v", f.calls)
+	}
+}
+
+func TestWakingByItselfLasts(t *testing.T) {
+	c, f := mk()
+	c.Update(boot.Add(time.Hour), Inputs{})
+	c.Wake(boot.Add(time.Hour + time.Second)) // a card was put in, a backup ended
+	st := c.Update(boot.Add(time.Hour+2*time.Second), Inputs{})
+	if st.Screen != "on" || st.Sleeping {
+		t.Fatalf("asleep again at once: %v", f.calls)
 	}
 }
 
@@ -214,8 +224,8 @@ func TestLightSleepSysfsRoundTrip(t *testing.T) {
 	if err := s.Sleep(); err != nil {
 		t.Fatal(err)
 	}
-	if readTrim(s.CPU+"/cpu0/cpufreq/scaling_governor") != "powersave" || readTrim(s.CPU+"/cpu1/online") != "0" || readTrim(s.CPU+"/cpu3/online") != "0" {
-		t.Fatal("cores / governor not set")
+	if readTrim(s.CPU+"/cpu0/cpufreq/scaling_governor") != "powersave" || readTrim(s.CPU+"/cpu1/online") != "1" || readTrim(s.CPU+"/cpu3/online") != "1" {
+		t.Fatal("governor not set, or a core was switched off")
 	}
 	if readTrim(s.LEDs+"/ACT/trigger") != "timer" || readTrim(s.LEDs+"/ACT/delay_on") != "100" || readTrim(s.LEDs+"/ACT/delay_off") != "2900" {
 		t.Fatal("LED not blinking slowly")
@@ -247,7 +257,7 @@ func TestBrightness(t *testing.T) {
 		t.Fatal("minimum 5 %")
 	}
 	s.Off()
-	if readTrim(s.Backlight+"/rpi_backlight/brightness") != "0" {
+	if readTrim(s.Backlight+"/rpi_backlight/brightness") != "1" {
 		t.Fatal("off")
 	}
 	none := &Sys{Backlight: t.TempDir()}

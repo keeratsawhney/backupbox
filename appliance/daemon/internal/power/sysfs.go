@@ -29,7 +29,8 @@ func readTrim(p string) string {
 	return strings.TrimSpace(string(b))
 }
 
-// Sleep: governor powersave, cores 1..n offline, the ACT LED blinks slowly (100 ms every 3 s).
+// Sleep: governor powersave, the ACT LED blinks slowly (100 ms every 3 s). The cores stay on: an idle core sleeps by
+// itself, and on the real box a tap did not wake it while three of them were switched off.
 func (s *Sys) Sleep() error {
 	if _, err := os.Stat(s.State); err == nil {
 		return nil // asleep already
@@ -38,18 +39,6 @@ func (s *Sys) Sleep() error {
 	if gov := filepath.Join(s.CPU, "cpu0/cpufreq/scaling_governor"); readTrim(gov) != "" {
 		st = append(st, "governor "+readTrim(gov))
 		_ = writeFile(gov, "powersave")
-	}
-	cores, _ := filepath.Glob(filepath.Join(s.CPU, "cpu[1-9]*"))
-	sort.Strings(cores)
-	for _, c := range cores {
-		if _, err := strconv.Atoi(strings.TrimPrefix(filepath.Base(c), "cpu")); err != nil {
-			continue
-		}
-		on := filepath.Join(c, "online")
-		if readTrim(on) == "1" {
-			st = append(st, "core "+c)
-			_ = writeFile(on, "0")
-		}
 	}
 	led := filepath.Join(s.LEDs, "ACT")
 	if trig := readTrim(filepath.Join(led, "trigger")); trig != "" {
@@ -142,10 +131,11 @@ func (s *Sys) Brightness() int {
 	return b.cur * 100 / b.max
 }
 
-// Off switches the backlight off.
+// Off makes the screen dark: the lowest step of the backlight, not 0, behind a black page. At 0 some panels switch
+// more off than the light, and then no touch arrives that could wake the box.
 func (s *Sys) Off() error {
 	if b, ok := s.backlight(); ok {
-		return writeFile(b.path, "0")
+		return writeFile(b.path, "1")
 	}
 	return nil
 }
