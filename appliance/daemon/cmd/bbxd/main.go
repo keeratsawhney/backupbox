@@ -87,7 +87,7 @@ func main() {
 		}
 	}
 	if *dev == "" && *real {
-		a.Xfer = &app.ExecXfer{Iface: a.Cfg.EthIface, MediaBase: *media, DataDir: *data, Dir: "/run/bbx"}
+		a.Xfer = &app.ExecXfer{Iface: a.Cfg.EthIface, MediaBase: *media, DataDir: *data, Dir: "/run/bbx", Mac: func() bool { return a.Settings.Get().MacMode }}
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()

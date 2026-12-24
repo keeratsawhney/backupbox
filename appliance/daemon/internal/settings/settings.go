@@ -36,6 +36,7 @@ type Settings struct {
 	UpdateAutoInstall bool   `json:"update_auto_install"` // also download and install it into the other slot when the box is idle; it never restarts by itself
 	UpdateAutoRestart bool   `json:"update_auto_restart"` // restart into an installed update when nothing runs and no card is in
 	UpdateChannel     string `json:"update_channel"`      // stable | beta
+	MacMode           bool   `json:"mac_mode"`            // Samba's additions for Macs, off until proven on a real one
 	FTPEnabled        bool   `json:"ftp_enabled"`         // FTP server for the drives, off by default
 	FTPPort           int    `json:"ftp_port"`            // 21 unless changed
 	// what "Copy to" in Files made last; the newer one of this and the last backup carries the NEW tag

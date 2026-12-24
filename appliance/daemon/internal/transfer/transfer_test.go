@@ -108,7 +108,10 @@ func TestLink(t *testing.T) {
 }
 
 func TestSambaConfHasNoPasswordNoGuestAndOldTuning(t *testing.T) {
-	c := SambaConf("bbx", "/run/media", "bbx-ab12", "eth0")
+	c := SambaConf("bbx", "/run/media", "bbx-ab12", "eth0", false)
+	if strings.Contains(c, "fruit") || !strings.Contains(SambaConf("bbx", "/m", "b", "eth0", true), "vfs objects = fruit") {
+		t.Error("the Mac mode")
+	}
 	for _, must := range []string{"server min protocol = SMB2_10", "use sendfile = yes", "aio read size = 1", "ea support = no", "store dos attributes = no", "server multi channel support = no", "map to guest = Never", "valid users = bbx", "path = /run/media", "interfaces = lo eth0", "bind interfaces only = yes"} {
 		if !strings.Contains(c, must) {
 			t.Errorf("missing %q", must)
@@ -124,5 +127,21 @@ func TestShareStrings(t *testing.T) {
 	i.SetShare("bbx-ab12", "192.168.1.20", "bbx")
 	if i.Share != `\\192.168.1.20\media` || i.SMBURL != "smb://192.168.1.20/media" || i.User != "bbx" {
 		t.Fatalf("%+v", i)
+	}
+}
+
+func TestResultOfATransfer(t *testing.T) {
+	var tx uint64
+	m := NewMeter("eth0", func(string) (uint64, uint64, error) { return 0, tx, nil })
+	now := time.Unix(1000, 0)
+	// MB in each second: a partial first one, steady, one dip, then the end
+	for _, mb := range []uint64{0, 40, 110, 116, 60, 110, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0} {
+		tx += mb * 1e6
+		now = now.Add(time.Second)
+		m.Sample(now)
+	}
+	r := m.Last()
+	if !m.TakeFinished() || r.Direction != "from" || r.Bytes != 436e6 || r.Seconds != 5 || r.Fastest != 116e6 || r.Slowest != 60e6 {
+		t.Fatalf("%+v", r)
 	}
 }

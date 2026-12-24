@@ -2,6 +2,12 @@
 
 Format: `## <version> (<date>)`, then one line per change: `- **Title**: what it does`.
 
+## 2026.12.7 (2026-12-24)
+- **Copying over the cable**: the processor stays at full speed while files move, the drive reads further ahead, the network work is spread over the cores, and the speed no longer starts from the bottom after each pause between files
+- **System > Log** says after each transfer how fast it was (average, fastest, slowest) and how busy the drive was, so that it shows what a slow copy was waiting for
+- **Mac mode on the cable** (System > Settings, file transfer, off by default): a test for Macs that copy unevenly
+- New logins are used after a running copy has ended and no longer interrupt it
+
 ## 2026.12.6 (2026-12-24)
 - **Start**: the screen's drivers are loaded before everything else, the logo is ready as a picture and stays until the app opens; System > Log says how long the start took, counted from power on
 - **Home** laid out like the first Backup Box page: backup drive and card as steps 1 and 2, the last backup and the cable below, big buttons along the bottom, large progress while copying; nothing scrolls

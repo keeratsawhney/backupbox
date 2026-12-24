@@ -1158,12 +1158,12 @@ const PARTS = {
       })),
       btn('language', 'globe', t('language'), () => window_(t('language'), bx => bx.append(row(t('language'), sel('language', [['en', 'English'], ['de', 'Deutsch'], ['es', 'Español'], ['fr', 'Français']]))))),
       btn('backup', 'drive', t('backup'), () => window_(t('backup'), bx => bx.append(row(t('backupDrive'), sel('backup_drive', dr())), row(t('deepVerify'), sw('deep_verify'))))),
-      btn('ftp', 'folder', t('ftp'), () => window_(t('ftp'), bx => {
+      btn('ftp', 'folder', t('transfer'), () => window_(t('transfer'), bx => {
         const ftpLine = h('div', { class: 'small muted' }), ftpErr = h('div', { class: 'small err' });
         const ftpShow = f => { f = f || {}; ftpLine.dataset.ftp = f.running ? 'on' : 'off'; ftpLine.textContent = f.running ? t('ftpRunning').replace('{p}', f.port) : t('ftpHint'); ftpErr.textContent = f.error || ''; };
         ftpShow(S.ftp);
         const ftpSw = h('div', { class: 'sw' + (CFG.ftp_enabled ? ' on' : ''), role: 'switch', 'data-sw': 'ftp', onclick: () => set('ftp_enabled', !CFG.ftp_enabled).then(async () => { ftpSw.classList.toggle('on', !!CFG.ftp_enabled); await new Promise(r => setTimeout(r, 200)); try { ftpShow((await api('status')).ftp); } catch (e) { } }) });
-        bx.append(row(t('ftpOn'), ftpSw), ftpErr, ftpLine);
+        bx.append(row(t('macMode'), sw('mac_mode')), h('div', { class: 'small muted' }, t('macHint')), row(t('ftpOn'), ftpSw), ftpErr, ftpLine);
       })),
     ];
     buttons.push(h('button', { class: 'btn', 'data-open': 'device', onclick: deviceDlg }, ico('info', 1.2), h('span', null, t('thisBox'))));

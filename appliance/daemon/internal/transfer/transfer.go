@@ -73,6 +73,51 @@ type Meter struct {
 	finished  bool
 	moved     float64 // bytes since the transfer became active
 	Alpha     float64
+	cur       Result
+	done      Result
+	low       float64 // slowest second since the last busy one: counts only when the copy goes on
+}
+
+// Result is how a transfer went. Speeds are bytes per second, measured each second, not smoothed.
+type Result struct {
+	Bytes, Seconds, Average, Fastest, Slowest float64
+	Direction                                 string // as in Info
+	in, out                                   float64
+}
+
+// Last is the transfer that TakeFinished told about.
+func (m *Meter) Last() Result { m.mu.Lock(); defer m.mu.Unlock(); return m.done }
+
+func (m *Meter) note(in, out, dt float64) {
+	v := in + out
+	if v/1e6 < m.ThreshMBs {
+		if m.cur.Seconds > 0 {
+			m.low += dt // a pause: part of the time only if files move again
+		}
+		return
+	}
+	c := &m.cur
+	if m.low > 0 {
+		c.Seconds, c.Slowest, m.low = c.Seconds+m.low, 0, 0
+	} else if c.Slowest < 0 {
+		c.Slowest = v
+	} else if c.Seconds == 0 {
+		c.Slowest = -1 // the first second is never a whole one
+	} else {
+		c.Slowest = min(c.Slowest, v)
+	}
+	c.in, c.out, c.Bytes, c.Seconds, c.Fastest = c.in+in*dt, c.out+out*dt, c.Bytes+v*dt, c.Seconds+dt, max(c.Fastest, v)
+}
+
+func (m *Meter) close() {
+	c := m.cur
+	if m.cur, m.low = (Result{}), 0; c.Seconds > 0 {
+		c.Average, c.Slowest, c.Direction = c.Bytes/c.Seconds, max(c.Slowest, 0), "from"
+		if c.in > c.out {
+			c.Direction = "to"
+		}
+	}
+	m.done = c
 }
 
 // NewMeter creates a meter for iface.
@@ -96,6 +141,7 @@ func (m *Meter) Sample(now time.Time) (rx, tx float64) {
 		irx, itx := float64(r-m.lastRx)/dt, float64(t-m.lastTx)/dt
 		m.rx = m.Alpha*irx + (1-m.Alpha)*m.rx
 		m.tx = m.Alpha*itx + (1-m.Alpha)*m.tx
+		m.note(irx, itx, dt)
 		m.moved += float64(r-m.lastRx) + float64(t-m.lastTx)
 	}
 	m.lastRx, m.lastTx, m.lastT, m.have = r, t, now, true
@@ -113,6 +159,7 @@ func (m *Meter) update(int) {
 	if was && m.activeFor == 0 {
 		m.finished = m.moved > 5e6
 		m.moved = 0
+		m.close()
 	}
 }
 
@@ -175,7 +222,9 @@ const UserMap = "/run/samba/users.map"
 // Settings carried over from the old box: SMB2+ only, sendfile and async I/O for gigabit,
 // no extended attributes and DOS attributes (exFAT drives have none: Finder copies failed with
 // error 100060 otherwise), multichannel off, no guest access (Windows 10/11 refuse it anyway).
-func SambaConf(user, shareRoot, host, iface string) string {
+// mac switches on Samba's support for Apple's own additions: the Finder gets all it wants to know about a folder in
+// one answer instead of asking again for every file.
+func SambaConf(user, shareRoot, host, iface string, mac bool) string {
 	var sb strings.Builder
 	w := func(s string, a ...any) { fmt.Fprintf(&sb, s+"\n", a...) }
 	w("[global]")
@@ -215,12 +264,22 @@ func SambaConf(user, shareRoot, host, iface string) string {
 	w("   map archive = no")
 	w("   unix extensions = no")
 	w("   wide links = no")
+	if mac {
+		w("   fruit:aapl = yes")
+		w("   fruit:nfs_aces = no")
+	}
 	w("")
 	w("[media]")
 	w("   comment = Backup Box drives")
 	w("   path = %s", shareRoot)
 	w("   browseable = yes")
 	w("   read only = no")
+	if mac { // the drives are mostly exFAT, which has no place for a Mac's extra data: it stays in ._ files
+		w("   vfs objects = fruit")
+		w("   fruit:resource = file")
+		w("   fruit:metadata = netatalk")
+		w("   fruit:veto_appledouble = no")
+	}
 	w("   valid users = %s", user)
 	w("   force user = root")
 	w("   create mask = 0666")

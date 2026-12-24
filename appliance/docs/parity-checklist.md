@@ -273,5 +273,7 @@ Items marked `deferred` are not started and are **not** claimed as removed. They
 | R27 | Power off and restart unmount every drive first | **done+tested** - TestCloseEjectsEveryDriveForGood, TestPowerOffStopsWorkBeforeTheDrivesAreClosed, card image clean after a power off in the emulator |
 | R28 | Progress of copying and deleting in Files: window, pill, Home, Stop; pill for drive work | **done+tested** - TestCopyReportsOneProgressAndCanBeStopped, `copy.e2e.js` |
 | R29 | Folder info in Files (name, location, date, size, counts) | **done+tested** - `files.e2e.js` |
+| R31 | Cable speed: full clock while copying, read-ahead, RPS, ring size, report in the log | **done, needs hardware** - TestFullSpeedOnlyWhileFilesMove; the gain itself can only be measured on the box |
+| R32 | Mac mode of the share (vfs_fruit), off by default | **done, needs a real Mac** |
 | R30 | NEW badge also after "Copy to", names kept as soon as typed, crews read from the drive | **done+tested** - TestCopyReportsOneProgressAndCanBeStopped, `wizard.e2e.js` |
 | R26 | System user `bbx` for Samba (missing up to 2026.12.5: cable transfer could not work) | **done, needs hardware confirmation** - user in the image, login with a renamed user tried against a real smbd |

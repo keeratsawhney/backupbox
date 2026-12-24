@@ -71,12 +71,14 @@ type App struct {
 	Identity              *identity.Identity // read it with Logins(): the owner can change it
 	identMu               sync.RWMutex
 	device                identity.Device
+	xferMac               bool // Mac mode the share was started with, under mu
 	xferRedo, hotspotRedo bool // under mu: the logins changed
 	Updater               *update.Updater
 	Wifi                  *wifi.WPA
 	Hub                   *Hub
 	Log                   *Logger
 	Tasks                 *Tasks
+	speed                 *speed
 
 	mu          sync.Mutex
 	job         *Job
@@ -144,6 +146,7 @@ func New(cfg Config) (*App, error) {
 	}
 	a.Hub = NewHub()
 	a.Tasks = NewTasks(a.Hub)
+	a.speed = &speed{sys: cfg.SysRoot, proc: cfg.ProcRoot, iface: cfg.EthIface}
 	a.Settings = settings.Open(filepath.Join(cfg.DataDir, "settings.json"))
 	a.Cards = cards.Open(filepath.Join(cfg.DataDir, "cards.json"))
 	a.History = backup.OpenHistory(filepath.Join(cfg.DataDir, "history.jsonl"))
@@ -241,6 +244,7 @@ func (a *App) Run(ctx context.Context) {
 	a.mu.Unlock()
 	go a.markGoodLater(ctx, 90*time.Second)
 	if a.Cfg.RealPower {
+		a.speed.spreadNetwork()
 		go a.netTime(ctx)
 		go a.watchFan(ctx)
 		go a.watchHealth(ctx, smartctl)
@@ -299,8 +303,11 @@ func (a *App) tick(now time.Time, n int) {
 	a.transferNow = info
 	a.mu.Unlock()
 	a.xferTick(info.Link)
+	if a.Cfg.RealPower {
+		a.speed.Set(a.Meter.Active(), now)
+	}
 	if a.Meter.TakeFinished() {
-		a.Log.Printf("network transfer finished")
+		a.Log.Printf("%s", a.speed.Report(a.Meter.Last(), now))
 	}
 	if n%2 == 0 {
 		a.readBattery()
@@ -369,6 +376,9 @@ func (a *App) SetBatteryForTest(s *battery.Status) {
 func (a *App) onMedia(e media.Event) {
 	d := e.Device
 	a.Log.Printf("%s %s: %s %s", e.Type, d.Kind, d.Label, d.Dev)
+	if e.Type == "added" && a.Cfg.RealPower {
+		a.speed.readAhead(d.Dev)
+	}
 	a.Hub.Publish("media", map[string]any{"type": e.Type, "kind": d.Kind, "id": d.ID})
 	if d.Kind != media.KindCard {
 		return

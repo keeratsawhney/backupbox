@@ -27,6 +27,14 @@ func (a *App) xferTick(link bool) {
 	}
 	a.mu.Lock()
 	was := a.xferUp
+	if mac := a.Settings.Get().MacMode; mac != a.xferMac {
+		a.xferMac, a.xferRedo = mac, true
+	}
+	// new logins and settings wait for the end of a copy that is running
+	if a.xferRedo && was && link && a.Meter.Active() {
+		a.mu.Unlock()
+		return
+	}
 	redo := a.xferRedo && was && link
 	a.xferRedo = false
 	if redo {
@@ -61,6 +69,7 @@ func (a *App) xferTick(link bool) {
 // Samba configuration text and the speed meter are tested).
 type ExecXfer struct {
 	Iface, MediaBase, DataDir, Dir string
+	Mac                            func() bool // Mac mode is switched on
 	mu                             sync.Mutex
 	procs                          []*exec.Cmd
 }
@@ -112,7 +121,7 @@ func (e *ExecXfer) Up(user, password, host string) (string, error) {
 		return "", err
 	}
 	conf := filepath.Join(e.Dir, "smb.conf")
-	if err := os.WriteFile(conf, []byte(transfer.SambaConf(SystemUser, e.MediaBase, host, e.Iface)), 0o600); err != nil {
+	if err := os.WriteFile(conf, []byte(transfer.SambaConf(SystemUser, e.MediaBase, host, e.Iface, e.Mac != nil && e.Mac())), 0o600); err != nil {
 		return "", err
 	}
 	// the password goes in over stdin, never on a command line
