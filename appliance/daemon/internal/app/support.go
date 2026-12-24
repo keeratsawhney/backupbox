@@ -2,12 +2,16 @@ package app
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
+
+	"bbxd/internal/backup"
 )
 
 // ---------- event hub (WebSocket fan-out) ----------
@@ -143,15 +147,19 @@ type Task struct {
 	Done    int64     `json:"done"`
 	Total   int64     `json:"total"`
 	Percent float64   `json:"percent"`
-	Stage   string    `json:"stage,omitempty"` // update: download, check, install
-	Version string    `json:"version,omitempty"`
-	Result  any       `json:"result,omitempty"`
-	Error   string    `json:"error,omitempty"`
-	Log     []string  `json:"log,omitempty"`
-	Started int64     `json:"started"`
-	Ended   int64     `json:"ended,omitempty"`
-	Heavy   bool      `json:"-"` // keeps the box awake
-	cancel  func()
+	// speed, files and time left of a copy
+	Progress *backup.Progress `json:"progress,omitempty"`
+	CanStop  bool             `json:"can_stop,omitempty"`
+	told     time.Time
+	Stage    string   `json:"stage,omitempty"` // update: download, check, install
+	Version  string   `json:"version,omitempty"`
+	Result   any      `json:"result,omitempty"`
+	Error    string   `json:"error,omitempty"`
+	Log      []string `json:"log,omitempty"`
+	Started  int64    `json:"started"`
+	Ended    int64    `json:"ended,omitempty"`
+	Heavy    bool     `json:"-"` // keeps the box awake
+	cancel   func()
 }
 
 // Tasks runs and remembers tasks.
@@ -167,9 +175,13 @@ func NewTasks(h *Hub) *Tasks { return &Tasks{hub: h} }
 
 // Start runs fn in the background. update reports progress.
 func (t *Tasks) Start(kind, title string, heavy bool, fn func(task *Task, update func(done, total int64)) (any, error)) *Task {
+	return t.start(kind, title, heavy, nil, fn)
+}
+
+func (t *Tasks) start(kind, title string, heavy bool, cancel func(), fn func(task *Task, update func(done, total int64)) (any, error)) *Task {
 	t.mu.Lock()
 	t.seq++
-	task := &Task{ID: fmt.Sprintf("t%d", t.seq), Kind: kind, Title: title, State: TaskRunning, Started: time.Now().Unix(), Heavy: heavy}
+	task := &Task{ID: fmt.Sprintf("t%d", t.seq), Kind: kind, Title: title, State: TaskRunning, Started: time.Now().Unix(), Heavy: heavy, cancel: cancel, CanStop: cancel != nil}
 	t.list = append(t.list, task)
 	if len(t.list) > 50 {
 		t.list = t.list[len(t.list)-50:]
@@ -251,6 +263,44 @@ func (t *Tasks) Busy() bool {
 	defer t.mu.Unlock()
 	for _, x := range t.list {
 		if x.State == TaskRunning && x.Heavy {
+			return true
+		}
+	}
+	return false
+}
+
+// StartCopy is Start for work that reports like a backup and can be stopped.
+func (t *Tasks) StartCopy(kind, title string, fn func(ctx context.Context, progress func(backup.Progress)) (any, error)) *Task {
+	ctx, cancel := context.WithCancel(context.Background())
+	return t.start(kind, title, true, cancel, func(task *Task, _ func(int64, int64)) (any, error) {
+		defer cancel()
+		res, err := fn(ctx, func(p backup.Progress) {
+			t.mu.Lock()
+			task.Done, task.Total, task.Percent, task.Progress = p.DoneBytes, p.TotalBytes, p.Percent, &p
+			tell := time.Since(task.told) > 400*time.Millisecond
+			if tell {
+				task.told = time.Now()
+			}
+			c := *task
+			t.mu.Unlock()
+			if tell {
+				t.hub.Publish("taskprogress", c)
+			}
+		})
+		if ctx.Err() != nil {
+			err = errors.New("stopped")
+		}
+		return res, err
+	})
+}
+
+// Stop ends a task that can be stopped.
+func (t *Tasks) Stop(id string) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, x := range t.list {
+		if x.ID == id && x.State == TaskRunning && x.cancel != nil {
+			x.cancel()
 			return true
 		}
 	}

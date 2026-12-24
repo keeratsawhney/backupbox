@@ -187,6 +187,15 @@ func (s *Store) Lists(client, drive string) Lists {
 	}
 	if client != "" {
 		l.Events = mergeDirs(l.Events, filepath.Join(drive, Clean(client)))
+		// the crews of all events of this client on the drive, also when the box never saw their names
+		for i, e := range l.Events {
+			if i == 200 {
+				break
+			}
+			for _, c := range mergeDirs(nil, filepath.Join(drive, Clean(client), Clean(e))) {
+				l.Crews = appendNew(l.Crews, c)
+			}
+		}
 	}
 	return l
 }

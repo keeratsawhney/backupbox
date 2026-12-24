@@ -376,6 +376,7 @@ async function refresh() {
     clockBase = { unix: S.clock.unix, offset: S.clock.offset, at: Date.now() };
     drawPowerLayers();
     if (!DARK()) { drawClock(); drawTop(); if (view && view.status) view.status(); updViews.forEach(f => f()); }
+    { const x = workTask(); if (x) watchWork(x); }
   } catch (e) { drawTop(true); }
   refreshing = false;
   if (again) { again = false; setTimeout(refresh, 100); }
@@ -387,6 +388,7 @@ function connectWS() {
   ws.onmessage = ev => {
     let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
     if (m.type === 'progress' && S && S.job) { S.job.progress = m.data.progress; S.job.state = m.data.state; if (!DARK() && view && view.status) view.status(); return; }
+    if (m.type === 'taskprogress') { tellWork(m.data); return; }
     if (m.type === 'power' && m.data && m.data.state) { showBig(m.data.state === 'reboot' ? t('restarting') : t('poweringOff')); return; }
     clearTimeout(wsTimer); wsTimer = setTimeout(refresh, 150);
   };
@@ -396,7 +398,12 @@ function connectWS() {
 function drawTop(offline) {
   const old = $('#pills'), p = old.cloneNode(false);
   fillTop(p, offline);
-  if (p.innerHTML !== old.innerHTML) { $('#title').hidden = p.childNodes.length > 2 && innerWidth < 700; old.replaceChildren(...p.childNodes); }
+  if (p.innerHTML === old.innerHTML) return;
+  // a pill that only counts on keeps its element: a new one under the finger would swallow the tap
+  const kind = x => x.className + Object.keys(x.dataset).join();
+  if (p.childNodes.length === old.childNodes.length && [...p.childNodes].every((x, i) => kind(x) === kind(old.childNodes[i]))) {
+    [...p.childNodes].forEach((x, i) => { const o = old.childNodes[i]; if (x.outerHTML === o.outerHTML) return; for (const a of x.attributes) o.setAttribute(a.name, a.value); if (x.childNodes.length === o.childNodes.length && x.lastChild.nodeType === 3 && o.lastChild.nodeType === 3 && x.childNodes.length === 2 && x.firstChild.outerHTML === o.firstChild.outerHTML) o.lastChild.data = x.lastChild.data; else o.replaceChildren(...x.childNodes); });
+  } else { $('#title').hidden = p.childNodes.length > 2 && innerWidth < 700; old.replaceChildren(...p.childNodes); }
 }
 function warnings() {
   const w = [], full = (S.drives || []).filter(d => d.mounted && d.total > 0 && d.free / d.total < 0.05);
@@ -408,6 +415,7 @@ function warnings() {
 }
 $('#pills').addEventListener('click', e => {
   if (e.target.closest('[data-state]')) { document.querySelector('#tabs [data-tab=home]').click(); return; }
+  if (e.target.closest('[data-workpill]')) { const x = pillTask(); if (!x) return; if (x.kind !== 'drive') workDlg(x); else if (driveUI) driveUI.open(); else sheet(t('driveBusy'), h('div', { class: 'bar thick going' }, h('i')), c => [h('button', { class: 'btn', onclick: c }, t('close'))], { center: true }); return; }
   if (e.target.closest('[data-update]')) { updateDlg(); return; }
   if (!e.target.closest('[data-warn]')) return;
   sheet(t('warnings'), h('div', { class: 'list' }, warnings().map(x => h('div', { class: 'item', 'data-w': x.id }, h('span', { style: 'color:var(--' + (x.bad ? 'bad' : 'warn') + '-text)' }, ico(x.icon, 1.4)), h('div', { class: 'grow' }, h('b', null, x.text), h('div', { class: 'small muted', style: 'white-space:normal' }, x.hint))))), c => [h('button', { class: 'btn', onclick: c }, t('close'))], { center: true });
@@ -421,7 +429,9 @@ function fillTop(p, offline) {
     const good = over && j.state === 'done' && j.report && j.report.complete, st = busy ? 'busy' : !over ? 'ready' : good ? 'done' : j.state === 'stopped' ? 'stopped' : 'failed';
     const pc = j && j.progress && j.progress.percent ? ' ' + Math.round(j.progress.percent) + '%' : '';
     const tx = busy ? (j && j.state === 'verifying' ? t('pillCheck') : j && j.state === 'mirror' ? t('pillMirror') : t('stBusy')) + pc : t({ ready: 'stReady', done: 'pillDone', stopped: 'pillStopped', failed: 'pillFailed' }[st]);
-    p.append(h('span', { class: 'pill tap state ' + (st === 'failed' ? 'bad' : busy || st === 'stopped' ? 'warn' : 'good'), 'data-state': st }, over ? ico(good ? 'check' : 'warn') : h('span', { class: 'dot' }), ' ' + tx)); }
+    const wk = !busy && pillTask();
+    if (wk) p.append(h('span', { class: 'pill tap warn', 'data-workpill': wk.id }, h('span', { class: 'dot' }), ' ' + workName(wk) + (wk.kind === 'drive' ? '' : ' ' + Math.floor(wk.percent || 0) + '%')));
+    else p.append(h('span', { class: 'pill tap state ' + (st === 'failed' ? 'bad' : busy || st === 'stopped' ? 'warn' : 'good'), 'data-state': st }, over ? ico(good ? 'check' : 'warn') : h('span', { class: 'dot' }), ' ' + tx)); }
   const up = updTask();
   if (up) p.append(h('span', { class: 'pill tap warn', 'data-update': 'running' }, ico('restart'), ' ' + t('updating') + ' ' + Math.round(up.percent || 0) + '%'));
   else if (S.update && S.update.error) p.append(h('span', { class: 'pill tap bad', 'data-update': 'failed' }, ico('warn'), ' ' + t('updFailed')));
@@ -494,6 +504,54 @@ function go(id) {
   if (S && view.status) view.status();
 }
 
+// ---------- copying and deleting in Files: percent, speed and time left, on every page ----------
+const workTask = () => S && S.tasks.find(x => x.kind === 'copy' || x.kind === 'delete');
+const pillTask = () => workTask() || (S && S.tasks.find(x => x.kind === 'drive'));
+const workName = x => x.kind === 'drive' ? (driveUI ? driveUI.text : t('driveBusy')) : t(x.kind === 'copy' ? 'copying' : 'deleting');
+// A window that is minimised flies into the pill in the top bar.
+function minimise(el) { const p = $('#pills').getBoundingClientRect(), b = el.getBoundingClientRect(); el.style.transition = 'transform .17s ease-in,opacity .17s ease-in'; el.style.transform = 'translate(' + (p.right - 60 - b.left - b.width / 2) + 'px,' + (p.top + p.height / 2 - b.top - b.height / 2) + 'px) scale(.12)'; el.style.opacity = '.2'; }
+const workViews = new Set(), watched = new Map();
+function workBox() {
+  const el = (k, cls) => h('div', { class: cls, 'data-j': k });
+  const e = h('div', { class: 'work', 'data-work': 1 }, h('div', { class: 'row between' }, el('label', 'heroT'), el('pct', 'pct num')), h('div', { class: 'bar thick' }, h('i', { 'data-j': 'bar' })),
+    h('div', { class: 'facts' }, el('speed', 'num'), el('files', 'num'), el('eta', 'num')), el('current', 'trunc'), el('size', 'small muted num'));
+  const set = (k, v) => { const x = e.querySelector('[data-j=' + k + ']'); if (x.textContent !== v) x.textContent = v; };
+  e.show = x => {
+    const p = x.progress || {}, pc = Math.min(100, x.percent || 0), copy = x.kind === 'copy';
+    set('label', p.phase === 'verifying' ? t('verifying') : workName(x)); set('pct', Math.floor(pc) + '%'); e.querySelector('[data-j=bar]').style.transform = 'translateX(' + (pc - 100) + '%)';
+    set('speed', copy ? mbps(p.speed || 0) + ' ' + t('speed') : ''); set('files', copy ? (p.done_files || 0) + ' ' + t('of') + ' ' + (p.total_files || 0) + ' ' + t('files_') : x.done + ' ' + t('of') + ' ' + x.total);
+    set('eta', copy && p.eta >= 0 ? dur(p.eta) + ' ' + t('eta') : ''); set('current', (p.current || '').split('/').pop()); set('size', copy && x.total ? bytes(x.done) + ' ' + t('of') + ' ' + bytes(x.total) : '');
+  };
+  return e;
+}
+const stopWork = x => confirmDlg(t('stopCopyQ'), t('stopCopyText'), t('stop_'), true, () => api('tasks/stop', { id: x.id }).then(refresh).catch(fail));
+// The window of a running copy; it can be hidden, the copy goes on and stays visible in the top bar and on Home.
+function workDlg(x, dest) {
+  if (document.querySelector('.sheet .work')) return;
+  const box = workBox(), body = h('div', null, box), btns = h('div', { class: 'row end' }); let s;
+  const see = y => {
+    if (y.id !== x.id) return;
+    x = y; if (y.state === 'running') { box.show(y); return; }
+    workViews.delete(see); const bad = y.state === 'failed', halt = y.error === 'stopped';
+    body.replaceChildren(note(bad ? (halt ? 'warn' : 'bad') : 'good', bad ? (halt ? t('copyStopped') : t('copyFailed') + ' ' + y.error) : t(y.kind === 'copy' ? 'copyDone' : 'deleted_')), btns);
+    btns.replaceChildren(...[dest && !bad ? h('button', { class: 'btn', 'data-act': 'opendest', onclick: () => { s.close(); openFiles(dest.medium, dest.path); } }, ico('folder'), t('openFolder')) : null, h('button', { class: 'btn primary', onclick: () => s.close() }, t('ok'))].filter(Boolean));
+  };
+  btns.append(...[x.can_stop ? h('button', { class: 'btn danger', 'data-act': 'stopwork', onclick: () => stopWork(x) }, ico('close'), t('stop_')) : null, h('button', { class: 'btn', 'data-act': 'hidework', onclick: () => { minimise(s.el); s.close(); } }, t('minim'))].filter(Boolean));
+  see.open = true; box.show(x); workViews.add(see); body.append(btns);
+  s = sheet(null, body, null, { center: true, sticky: true, onclose: () => workViews.delete(see) });
+}
+// Follows a task to its end and says how it went, wherever the user is by then.
+function watchWork(x) { if (!watched.has(x.id)) watched.set(x.id, followWork(x)); return watched.get(x.id); }
+async function followWork(x) {
+  while (x.state === 'running') { await new Promise(r => setTimeout(r, 500)); try { x = await api('tasks?id=' + x.id); } catch (e) { if (e.message === 'unknown task') return x; } if (x.state === 'running') tellWork(x); }
+  const open = [...workViews]; if (open.length) open.forEach(f => f(x)); else if (x.state === 'failed') toast(x.error === 'stopped' ? t('copyStopped') : t('copyFailed') + ' ' + x.error, true); else toast(t(x.kind === 'copy' ? 'copyDone' : 'deleted_'));
+  refresh(); return x;
+}
+function tellWork(x) {
+  if (!S) return; const i = S.tasks.findIndex(y => y.id === x.id); if (i < 0) S.tasks.push(x); else S.tasks[i] = x;
+  workViews.forEach(f => f(x)); if (!DARK()) { drawTop(); if (view && tab === 'home' && view.status) view.status(); }
+}
+
 // ---------- HOME ----------
 VIEWS.home = function (root) {
   const sc = h('div', { class: 'home' }); root.append(sc);
@@ -501,7 +559,16 @@ VIEWS.home = function (root) {
   function status() {
     const sig = JSON.stringify([S.job, S.cards, S.backup_drive, S.transfer, S.last_backup, S.mirror_drive, S.tasks.length, lang]);
     if (S.job && S.job.state && ['copying', 'verifying', 'planning', 'mirror'].includes(S.job.state)) { drawJob(); return; }
+    const wk = workTask(); if (wk) { drawWork(wk); return; }
     if (sig === key) return; key = sig; draw();
+  }
+  function drawWork(x) {
+    let box = sc.querySelector('.work');
+    if (!box) {
+      box = workBox(); key = ''; box.classList.add('card', 'job');
+      sc.replaceChildren(...[box, x.can_stop ? h('div', { class: 'bigbtns one' }, h('button', { class: 'btn xl danger', 'data-act': 'stopwork', onclick: () => { const y = workTask(); if (y) stopWork(y); } }, ico('close', 1.4), h('span', null, t('stop_')))) : null].filter(Boolean));
+    }
+    box.show(x);
   }
   function drawJob() {
     const j = S.job, p = j.progress || {};
@@ -639,7 +706,10 @@ function wizard(root, cardId) {
     const lp = S.last_project;
     if (i === 0 && !known && lp && lp.client && lp.event && lp.crew) sc.append(h('button', { class: 'btn wide same', 'data-same': 1, onclick: () => { v.client = lp.client; v.event = lp.event; v.crew = lp.crew; i = 3; draw(); } }, h('span', { class: 'trunc' }, t('sameAs') + ': ' + [lp.client, lp.event, lp.crew].join(' › '))));
     if (known && steps.length === 1 && known.event) sc.append(h('button', { class: 'btn same', 'data-same': 1, onclick: () => pick(known.event) }, h('span', { class: 'trunc' }, t('sameEvent') + ': ' + known.event)));
-    const useTyped = () => { const x = inp.value.trim(); if (x) pick(x); };
+    const useTyped = () => { const x = inp.value.trim(); if (!x) return;
+      // a typed name is kept at once, not only when the backup starts; the next step waits for it so that its list is right
+      if (st === 'card') { pick(x); return; }
+      api('projects', { kind: st, client: v.client, name: x }).catch(fail).then(() => pick(x)); };
     for (const x of items.slice(0, 24)) chips.append(h('button', { class: 'chip' + (v[st] === x ? ' on' : ''), onclick: () => pick(x) }, st === 'card' ? t('again') + ': ' + x : x, cardsOf(x) ? h('small', { class: 'muted' }, cardsOf(x)) : null));
     if (st === 'card') {
       let sug = 'Card 1';
@@ -711,7 +781,7 @@ VIEWS.files = function (root) {
   const sc = scroller(); root.append(sc);
   const media = () => [S.backup_drive, S.mirror_drive, ...(S.cards || []), ...((S.drives || []).filter(d => d !== S.backup_drive))].filter(Boolean).filter((d, i, a) => a.findIndex(x => x.id === d.id) === i && d.mounted !== false);
   // `entries` are the loaded part of the folder, from number `start` on; both ends grow when they come into view
-  let entries = [], start = 0, total = 0, viewer = null, turn = 0, busy = false, matches = [], at = 0;
+  let when = 0, entries = [], start = 0, total = 0, viewer = null, turn = 0, busy = false, matches = [], at = 0;
   const seen = new Map(), g = h('div', { class: 'files' }), head = h('div', { class: 'fhead' }), foot = h('div'), upper = h('div', { class: 'edge' }), lower = h('div', { class: 'edge' });
   const jump = jumper(root, sc, () => start > 0 ? load(0) : (sc.scrollTop = 0), () => start + entries.length < total ? load(Math.max(0, total - PAGE), 'end') : (sc.scrollTop = sc.scrollHeight));
   const ask = (offset, limit, find) => api('files?medium=' + encodeURIComponent(FS.medium) + '&path=' + encodeURIComponent(FS.path) + '&sort=' + FS.sort + '&desc=' + (FS.desc ? 1 : 0) + '&offset=' + offset + '&limit=' + limit + (find ? '&find=' + encodeURIComponent(find) : ''));
@@ -724,7 +794,7 @@ VIEWS.files = function (root) {
     try { l = await ask(offset || 0, PAGE); }
     catch (e) { fail(e); FS.path = ''; l = { entries: [], total: 0 }; }
     if (my !== turn || !sc.isConnected) return;
-    entries = l.entries || []; total = l.total || 0; start = l.offset || 0; entries.forEach(e => seen.set(e.name, e));
+    entries = l.entries || []; total = l.total || 0; when = l.mtime; start = l.offset || 0; entries.forEach(e => seen.set(e.name, e));
     g.replaceChildren(...entries.map(tile)); draw();
     if (to === 'end') sc.scrollTop = sc.scrollHeight; else if (to == null) sc.scrollTop = 0; else show(to);
     fillUp();
@@ -797,7 +867,7 @@ VIEWS.files = function (root) {
   function tools() { // the field stays the same one, so that the keyboard stays open
     btns.replaceChildren(...(FS.find
       ? [h('span', { class: 'fcount num' }), h('button', { class: 'btn small', 'data-find': 'prev', onclick: () => match(at - 1) }, '‹'), h('button', { class: 'btn small', 'data-find': 'next', onclick: () => match(at + 1) }, '›'), h('button', { class: 'btn small', 'data-find-close': 1, onclick: () => { input.value = ''; search(''); } }, ico('close'))]
-      : [h('button', { class: 'btn small', onclick: sortDlg }, ico('sort'), t('sort')), h('button', { class: 'btn small', onclick: () => pickMode(true) }, ico('select'), t('selectMode')), h('button', { class: 'btn small', onclick: () => sizeDlg([FS.path]) }, ico('info'), t('size'))]));
+      : [h('button', { class: 'btn small', onclick: sortDlg }, ico('sort'), t('sort')), h('button', { class: 'btn small', onclick: () => pickMode(true) }, ico('select'), t('selectMode')), h('button', { class: 'btn small', 'data-info': 1, onclick: hereInfo }, ico('info'), t('infoBtn'))]));
     found();
   }
   const row = h('div', { class: 'row tools' }, h('div', { class: 'grow' }, input), btns);
@@ -855,9 +925,12 @@ VIEWS.files = function (root) {
     const s = sheet(t('sort'), h('div', { class: 'chips' }, [['name', t('name')], ['date', t('date')], ['size', t('size')]].map(([k, l]) => h('button', { class: 'chip' + (FS.sort === k ? ' on' : ''), onclick: () => { if (FS.sort === k) FS.desc = !FS.desc; else { FS.sort = k; FS.desc = k !== 'name'; } s.close(); clearFind(); load(); } }, l + (FS.sort === k ? (FS.desc ? ' ↓' : ' ↑') : '')))), c => [h('button', { class: 'btn', onclick: c }, t('close'))]);
   }
   // the size of folders and files (paths), counted by the box
-  async function sizeDlg(paths, known) {
-    const body = h('div', null, h('div', { class: 'big num' }, '…'));
-    const s = sheet(paths.length === 1 && !known ? t('info') : t('size'), body, c => [h('button', { class: 'btn', onclick: c }, t('close'))]);
+  // Name, place, date and size of what is selected, or of the open folder. Counting a big folder takes a moment, the rest is there at once.
+  const place = p => { const d = media().find(x => x.id === FS.medium); return [d ? d.name : '', ...p.split('/').filter(Boolean)].filter(Boolean); };
+  const hereInfo = () => sizeDlg([FS.path], null, { name: place(FS.path).pop(), at: place(FS.path).slice(0, -1).join(' › '), date: when });
+  async function sizeDlg(paths, known, about) {
+    const body = h('div', null, h('div', { class: 'big num' }, '…')), line = (k, v) => v ? h('div', { class: 'il' }, h('span', { class: 'muted' }, k), h('span', null, v)) : null;
+    const s = sheet(about.name, h('div', { class: 'infodlg' }, line(t('place'), about.at), line(t('date'), about.date ? fmtDate(about.date) : ''), body), c => [h('button', { class: 'btn', onclick: c }, t('close'))]);
     const sum = Object.assign({ bytes: 0, files: 0, folders: 0 }, known); let err = '';
     for (const p of paths) {
       try {
@@ -869,18 +942,18 @@ VIEWS.files = function (root) {
     }
     body.replaceChildren(...[h('div', { class: 'big num' }, bytes(sum.bytes)), h('div', { class: 'muted' }, sum.files + ' ' + t('filesCount') + ' · ' + sum.folders + ' ' + t('folders_') + (sum.partial ? ' +' : '')), sum.free != null ? h('div', { class: 'muted' }, bytes(sum.free) + ' ' + t('free')) : null, err ? h('div', null, err) : null].filter(Boolean));
   }
-  function selSize() {
+  function selInfo() {
     const es = [...FS.sel].map(n => seen.get(n)).filter(Boolean), fs = es.filter(e => !e.dir);
-    sizeDlg(es.filter(e => e.dir).map(rel), { bytes: fs.reduce((a, e) => a + e.size, 0), files: fs.length, folders: es.length - fs.length });
+    sizeDlg(es.filter(e => e.dir).map(rel), { bytes: fs.reduce((a, e) => a + e.size, 0), files: fs.length, folders: es.length > 1 ? es.length - fs.length : 0 }, { name: es.length === 1 ? es[0].name : t('selected') + ': ' + es.length, at: place(FS.path).join(' › '), date: es.length === 1 ? es[0].mtime : 0 });
   }
   function actionBar() {
     const n = FS.sel.size;
-    const run = async (op, extra) => { try { const tk = await api('files/op', Object.assign({ op, medium: FS.medium, paths: [...FS.sel].map(x => FS.path ? FS.path + '/' + x : x) }, extra)); toast('…'); FS.sel.clear(); await waitTask(tk); await load(); } catch (e) { fail(e); } };
+    const run = async (op, extra) => { try { const tk = await api('files/op', Object.assign({ op, medium: FS.medium, paths: [...FS.sel].map(x => FS.path ? FS.path + '/' + x : x) }, extra)); FS.sel.clear(); tellWork(tk); workDlg(tk, op === 'copy' ? { medium: extra.dest_medium, path: extra.dest_path } : null); await watchWork(tk); if (tab === 'files' && root.isConnected) await load(); } catch (e) { fail(e); } };
     return h('div', { class: 'actionbar' },
       h('button', { class: 'btn small', onclick: nameDlg.bind(null, t('newFolder'), '', v => api('files/op', { op: 'mkdir', medium: FS.medium, path: FS.path, name: v }).then(load).catch(fail)) }, t('newFolder')),
       h('button', { class: 'btn small', disabled: n !== 1, onclick: () => { const nm = [...FS.sel][0]; nameDlg(t('rename'), nm, v => api('files/op', { op: 'rename', medium: FS.medium, path: FS.path ? FS.path + '/' + nm : nm, name: v }).then(() => { FS.sel.clear(); load(); }).catch(fail)); } }, t('rename')),
       h('button', { class: 'btn small', disabled: !n, onclick: () => pickFolder(async (m, p) => run('copy', { dest_medium: m, dest_path: p })) }, t('copyTo')),
-      h('button', { class: 'btn small', disabled: !n, 'data-selsize': 1, onclick: selSize }, t('size')),
+      h('button', { class: 'btn small', 'data-selsize': 1, onclick: () => n ? selInfo() : hereInfo() }, t('infoBtn')),
       h('button', { class: 'btn small danger', disabled: !n, onclick: () => confirmDlg(t('deleteQ'), t('selected') + ': ' + n + '. ' + t('deleteText'), t('delete_'), true, () => run('delete', {})) }, t('delete_')));
   }
   function nameDlg(title, val, cb) {
@@ -996,7 +1069,6 @@ VIEWS.files = function (root) {
     run();
     return () => { dead = true; clearTimeout(seek); pause(); };
   }
-  async function waitTask(tk) { for (let n = 0; n < 7200 && tk && tk.state === 'running'; n++) { await new Promise(r => setTimeout(r, 600)); try { tk = await api('tasks?id=' + tk.id); } catch (e) { return; } } if (tk && tk.state === 'failed') throw new Error(tk.error); }
   load();
   // a card was pulled out or put in: the page follows
   const sig = () => media().map(m => m.id + m.name).join('|'); let was = sig();
@@ -1216,8 +1288,11 @@ function joinDlg(n) {
   if (ask) setTimeout(() => inp.focus(), 60);
 }
 // ---------- drive maintenance: rename, check, repair, format ----------
+let driveUI = null; // the drive work this page started: its window can be minimised to the pill
 async function driveTask(action, d, extra, busyText) {
-  const wait = sheet(busyText, h('div', { class: 'muted' }, d.name), null, { center: true, sticky: true });
+  let s = null; const wait = { close() { driveUI = null; if (s) s.close(); } };
+  driveUI = { text: busyText, open() { if (s) return; s = sheet(busyText, h('div', null, h('div', { class: 'muted' }, d.name), h('div', { class: 'bar thick going' }, h('i'))), c => [h('button', { class: 'btn', 'data-act': 'hidework', onclick: () => { minimise(s.el); c(); } }, t('minim'))], { center: true, sticky: true, onclose: () => { s = null; } }); } };
+  driveUI.open();
   try {
     const r = await api('drives/action', Object.assign({ id: d.id, action }, extra));
     let tk = { state: 'running' };

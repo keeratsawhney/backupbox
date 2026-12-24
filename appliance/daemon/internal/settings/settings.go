@@ -38,7 +38,13 @@ type Settings struct {
 	UpdateChannel     string `json:"update_channel"`      // stable | beta
 	FTPEnabled        bool   `json:"ftp_enabled"`         // FTP server for the drives, off by default
 	FTPPort           int    `json:"ftp_port"`            // 21 unless changed
-	LastProject       struct {
+	// what "Copy to" in Files made last; the newer one of this and the last backup carries the NEW tag
+	LastCopy struct {
+		Medium string   `json:"medium"`
+		Paths  []string `json:"paths"`
+		Time   int64    `json:"time"`
+	} `json:"last_copy"`
+	LastProject struct {
 		Client string `json:"client"`
 		Event  string `json:"event"`
 		Crew   string `json:"crew"`

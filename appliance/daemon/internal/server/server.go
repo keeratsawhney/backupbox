@@ -245,7 +245,7 @@ func (s *Server) routes() {
 		}
 		off, _ := strconv.Atoi(q.Get("offset"))
 		lim, _ := strconv.Atoi(q.Get("limit"))
-		l, err := files.List(root, q.Get("path"), files.ListOpts{Sort: q.Get("sort"), Desc: q.Get("desc") == "1", Offset: off, Limit: lim, Find: q.Get("find"), NewPath: a.NewPath(q.Get("medium"))})
+		l, err := files.List(root, q.Get("path"), files.ListOpts{Sort: q.Get("sort"), Desc: q.Get("desc") == "1", Offset: off, Limit: lim, Find: q.Get("find"), NewPaths: a.NewPaths(q.Get("medium"))})
 		if err != nil {
 			if errors.Is(err, files.ErrOutside) {
 				fail(w, 403, err.Error())
@@ -298,6 +298,14 @@ func (s *Server) routes() {
 	m.HandleFunc("/api/v1/thumb", s.thumb)
 	m.HandleFunc("/api/v1/play", s.play)
 	m.HandleFunc("/api/v1/file", s.file)
+	m.HandleFunc("/api/v1/tasks/stop", s.post(func(w http.ResponseWriter, r *http.Request) {
+		var b struct{ ID string }
+		if decode(r, &b) != nil || !a.Tasks.Stop(b.ID) {
+			fail(w, 409, "this cannot be stopped")
+			return
+		}
+		ok(w, nil)
+	}))
 	m.HandleFunc("/api/v1/tasks", func(w http.ResponseWriter, r *http.Request) {
 		if id := r.URL.Query().Get("id"); id != "" {
 			t, found := a.Tasks.Get(id)

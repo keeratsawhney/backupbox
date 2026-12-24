@@ -21,6 +21,9 @@ func (a *App) leave(end func()) {
 func (a *App) closeDrives(work, busy time.Duration) {
 	// only a low battery gets here with a backup running: it stops after the file it is at, the next one continues
 	_ = a.StopBackup()
+	for _, x := range a.Tasks.Running() {
+		a.Tasks.Stop(x.ID)
+	}
 	a.FTP.stop()
 	a.mu.Lock()
 	up := a.xferUp

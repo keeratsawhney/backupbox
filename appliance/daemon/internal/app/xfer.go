@@ -133,7 +133,7 @@ func (e *ExecXfer) Up(user, password, host string) (string, error) {
 }
 
 // smbService is what avahi reads through the link /etc/avahi/services/smb.service.
-const smbService = "/run/bbx/smb.service"
+const smbService = "/run/smb.service"
 
 // announce shows the box under Network in the Finder while the share is there.
 func (e *ExecXfer) announce(on bool) {

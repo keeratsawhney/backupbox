@@ -5,7 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"bbxd/internal/backup"
@@ -14,6 +16,7 @@ import (
 	"bbxd/internal/files"
 	"bbxd/internal/media"
 	"bbxd/internal/power"
+	"bbxd/internal/settings"
 	"bbxd/internal/transfer"
 )
 
@@ -186,16 +189,33 @@ func (a *App) Root(medium string) (string, error) {
 	return d.Mount, nil
 }
 
-// NewPath is the relative folder of the last backup if it is on this medium.
-func (a *App) NewPath(medium string) string {
+// NewPaths is what the last backup or the last copy made, whichever is newer, if it is on this medium.
+func (a *App) NewPaths(medium string) []string {
 	lb := a.LastBackup()
-	if lb == nil {
-		return ""
+	if c := a.Settings.Get().LastCopy; len(c.Paths) > 0 && (lb == nil || c.Time >= lb.Time) {
+		if c.Medium == medium {
+			return c.Paths
+		}
+		return nil
 	}
-	if d, ok := a.Media.BackupDrive(); ok && d.ID == medium {
-		return lb.Folder
+	if d, ok := a.Media.BackupDrive(); ok && d.ID == medium && lb != nil {
+		return []string{lb.Folder}
 	}
-	return ""
+	return nil
+}
+
+// rememberCopy keeps what a finished copy made. Hundreds of single files count as their folder.
+func (a *App) rememberCopy(op FileOp) {
+	var made []string
+	for _, p := range op.Paths {
+		made = append(made, strings.Trim(path.Join(op.DestP, path.Base(p)), "/"))
+	}
+	if len(made) > 50 && strings.Trim(op.DestP, "/") != "" {
+		made = []string{strings.Trim(op.DestP, "/")}
+	}
+	_ = a.Settings.Update(func(s *settings.Settings) {
+		s.LastCopy.Medium, s.LastCopy.Paths, s.LastCopy.Time = op.Dest, made, a.Now().Unix()
+	})
 }
 
 // StartSize counts a folder in the background; the UI polls the task.
@@ -255,8 +275,9 @@ func (a *App) DoFileOp(op FileOp) (*Task, error) {
 		if len(op.Paths) == 0 {
 			return nil, errors.New("nothing selected")
 		}
-		return a.Tasks.Start("copy", fmt.Sprintf("Copying %d item(s)", len(op.Paths)), true, func(t *Task, upd func(int64, int64)) (any, error) {
-			res, err := files.Copy(context.Background(), root, op.Paths, dest, op.DestP, func(p backup.Progress) { upd(p.DoneBytes, p.TotalBytes) })
+		return a.Tasks.StartCopy("copy", fmt.Sprintf("Copying %d item(s)", len(op.Paths)), func(ctx context.Context, progress func(backup.Progress)) (any, error) {
+			a.Log.Printf("copying %d item(s) to %s", len(op.Paths), filepath.Join(op.Dest, op.DestP))
+			res, err := files.Copy(ctx, root, op.Paths, dest, op.DestP, progress)
 			if err == nil && !res.Complete {
 				err = errors.New("not every file could be verified on the destination")
 			}
@@ -265,6 +286,12 @@ func (a *App) DoFileOp(op FileOp) (*Task, error) {
 				for _, r := range res.Reports {
 					r.Missing = append([]string{}, r.Missing...)
 				}
+			}
+			if err != nil {
+				a.Log.Printf("copy: %v", err)
+			} else {
+				a.Log.Printf("copy finished, every file checked")
+				a.rememberCopy(op)
 			}
 			return res, err
 		}), nil

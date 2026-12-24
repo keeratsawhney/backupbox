@@ -345,3 +345,7 @@ body.osk input{scroll-margin:6px}
 .result .tile{color:var(--text)}
 .home .bigbtns{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}.home .bigbtns.one{grid-template-columns:1fr}.home>.job{gap:4px}.home .job .facts{margin:2px 0}.job .names{flex:1 1 20px;min-height:20px}.job .names>div{line-height:20px}
 @media (max-width:420px){.home .btn.xl{padding:0 10px;font-size:16px;gap:8px}}
+.sheet .work{width:100%}.center .sheet:has(.work){width:100%}.sheet .work .heroT{margin:0;font-size:20px}.work .pct{font-size:32px;line-height:1.1;font-weight:700;color:var(--accent-text)}.work .bar.thick{margin:8px 0}.work .facts{display:flex;justify-content:space-between;gap:10px;font-weight:600;margin-bottom:6px;min-height:20px}.work [data-j=current]{min-height:20px;font-weight:600}.work [data-j=size]{min-height:18px}
+.bar.going{margin:14px 0 4px;min-width:min(320px,70vw);overflow:hidden}.bar.going>i{width:35%!important;transform:none;animation:going 1.4s ease-in-out infinite alternate}@keyframes going{to{transform:translateX(186%)}}
+.bar.going{margin:14px 0 4px;min-width:min(320px,70vw);overflow:hidden}.bar.going>i{width:35%!important;transform:none;animation:going 1.4s ease-in-out infinite alternate}@keyframes going{to{transform:translateX(186%)}}
+.infodlg .il{display:flex;gap:12px;margin-bottom:6px}.infodlg .il>:first-child{flex:0 0 84px}.infodlg .il>:last-child{overflow-wrap:anywhere}

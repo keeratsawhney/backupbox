@@ -1,8 +1,14 @@
 package app
 
 import (
+	"context"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
+	"bbxd/internal/backup"
+	"bbxd/internal/files"
 	"bbxd/internal/identity"
 )
 
@@ -49,5 +55,55 @@ func TestPowerOffStopsWorkBeforeTheDrivesAreClosed(t *testing.T) {
 	}
 	if e.a.xferTick(true); f.ups != 1 {
 		t.Fatal("the file transfer came back")
+	}
+}
+
+func TestCopyReportsOneProgressAndCanBeStopped(t *testing.T) {
+	e := newEnv(t)
+	root := filepath.Join(e.root, "backup")
+	for _, n := range []string{"X/a.jpg", "X/b.jpg", "X/c.jpg"} {
+		_ = os.MkdirAll(filepath.Join(root, "X"), 0o755)
+		_ = os.WriteFile(filepath.Join(root, n), make([]byte, 3<<20), 0o644)
+	}
+	drv, _ := e.a.Media.BackupDrive()
+	wait := func(id string) Task {
+		for i := 0; i < 400; i++ {
+			if x, _ := e.a.Tasks.Get(id); x.State != TaskRunning {
+				return x
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatal("the copy hangs")
+		return Task{}
+	}
+	tk, err := e.a.DoFileOp(FileOp{Op: "copy", Medium: drv.ID, Paths: []string{"X/a.jpg", "X/b.jpg", "X/c.jpg"}, Dest: drv.ID, DestP: "Y"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if x := wait(tk.ID); x.State != TaskDone || x.Progress == nil || x.Progress.TotalFiles != 3 || x.Progress.DoneFiles != 3 || x.Total != 9<<20 || !x.CanStop {
+		t.Fatalf("%+v %+v", x, x.Progress)
+	}
+	if p := e.a.NewPaths(drv.ID); len(p) != 3 || p[0] != "Y/a.jpg" {
+		t.Fatalf("new badge: %v", p)
+	}
+	l, _ := files.List(root, "", files.ListOpts{NewPaths: e.a.NewPaths(drv.ID)})
+	for _, x := range l.Entries {
+		if x.New != (x.Name == "Y") {
+			t.Fatalf("badge on %q: %v", x.Name, x.New)
+		}
+	}
+	e.a.setLastBackup(&LastBackup{Folder: "Z/1", Time: e.a.Now().Unix() + 5})
+	if p := e.a.NewPaths(drv.ID); len(p) != 1 || p[0] != "Z/1" {
+		t.Fatalf("a newer backup takes the badge: %v", p)
+	}
+	started := make(chan struct{})
+	x := e.a.Tasks.StartCopy("copy", "x", func(ctx context.Context, _ func(backup.Progress)) (any, error) {
+		close(started)
+		<-ctx.Done()
+		return nil, ctx.Err()
+	})
+	<-started
+	if !e.a.Tasks.Stop(x.ID) || wait(x.ID).Error != "stopped" || e.a.Tasks.Stop(x.ID) {
+		t.Fatal("not stopped")
 	}
 }

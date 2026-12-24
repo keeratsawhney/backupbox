@@ -271,4 +271,7 @@ Items marked `deferred` are not started and are **not** claimed as removed. They
 | R24 | Logins changeable on the box's own screen | **done+tested** - TestLoginsCanBeChanged, TestNewLoginsReachTheFileTransfer, TestLoginsAndDeviceChangeOnlyOnTheBox, `logins.e2e.js`; own Wi-Fi needs hardware |
 | R25 | Device ID, serial number, warranty, subscription (record only: nothing is limited by it) | **done+tested** - TestDeviceIDStaysTheSame, `logins.e2e.js` |
 | R27 | Power off and restart unmount every drive first | **done+tested** - TestCloseEjectsEveryDriveForGood, TestPowerOffStopsWorkBeforeTheDrivesAreClosed, card image clean after a power off in the emulator |
+| R28 | Progress of copying and deleting in Files: window, pill, Home, Stop; pill for drive work | **done+tested** - TestCopyReportsOneProgressAndCanBeStopped, `copy.e2e.js` |
+| R29 | Folder info in Files (name, location, date, size, counts) | **done+tested** - `files.e2e.js` |
+| R30 | NEW badge also after "Copy to", names kept as soon as typed, crews read from the drive | **done+tested** - TestCopyReportsOneProgressAndCanBeStopped, `wizard.e2e.js` |
 | R26 | System user `bbx` for Samba (missing up to 2026.12.5: cable transfer could not work) | **done, needs hardware confirmation** - user in the image, login with a renamed user tried against a real smbd |

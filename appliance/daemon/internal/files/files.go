@@ -81,18 +81,19 @@ type Entry struct {
 
 // ListOpts controls a listing.
 type ListOpts struct {
-	Sort    string // name, date, size
-	Desc    bool
-	Offset  int
-	Limit   int    // 0 = 400
-	Find    string // jump to the first name that contains it
-	NewPath string // relative path of the newest backup: it and its parents carry the NEW tag
+	Sort     string // name, date, size
+	Desc     bool
+	Offset   int
+	Limit    int      // 0 = 400
+	Find     string   // jump to the first name that contains it
+	NewPaths []string // what the newest backup or copy made: it and its parents carry the NEW tag
 }
 
 // Listing is the answer.
 type Listing struct {
 	Path    string  `json:"path"`
 	Total   int     `json:"total"`
+	MTime   int64   `json:"mtime,omitempty"` // of the folder itself
 	Offset  int     `json:"offset"`
 	Entries []Entry `json:"entries"`
 	Matches []int   `json:"matches,omitempty"` // positions of names containing Find
@@ -113,7 +114,6 @@ func List(root, rel string, o ListOpts) (*Listing, error) {
 		return nil, err
 	}
 	relClean := strings.Trim(filepath.ToSlash(filepath.Clean("/"+rel)), "/")
-	newp := strings.Trim(o.NewPath, "/")
 	all := make([]Entry, 0, len(des))
 	for _, d := range des {
 		if hidden(d.Name()) {
@@ -137,14 +137,20 @@ func List(root, rel string, o ListOpts) (*Listing, error) {
 			e.Size, e.Kind = info.Size(), Kind(d.Name())
 		}
 		e.System = isDir && (d.Name() == "_replaced" || d.Name() == "_reports")
-		if newp != "" && isDir {
-			child := strings.Trim(relClean+"/"+d.Name(), "/")
-			e.New = child == newp || strings.HasPrefix(newp, child+"/")
+		child := strings.Trim(relClean+"/"+d.Name(), "/")
+		for _, p := range o.NewPaths {
+			if p = strings.Trim(p, "/"); child == p || (isDir && strings.HasPrefix(p, child+"/")) {
+				e.New = true
+				break
+			}
 		}
 		all = append(all, e)
 	}
 	sortEntries(all, o.Sort, o.Desc)
 	l := &Listing{Path: relClean, Total: len(all)}
+	if st, err := os.Stat(abs); err == nil {
+		l.MTime = st.ModTime().Unix()
+	}
 	if o.Find != "" {
 		f := strings.ToLower(o.Find)
 		for i, e := range all {
@@ -470,12 +476,37 @@ func Copy(ctx context.Context, srcRoot string, rels []string, destRoot, destRel 
 			jobs = append(jobs, job{backup.Options{Src: filepath.Dir(abs), DstRoot: dest, Filter: func(rel string) bool { return rel == name }}})
 		}
 	}
+	// one count for everything that was selected, not a new one for each item
+	var plans []*backup.Plan
+	var all backup.Progress
 	for _, j := range jobs {
 		p, err := backup.MakePlan(ctx, j.opt)
 		if err != nil {
 			return res, err
 		}
-		rep, err := backup.Run(ctx, p, progress)
+		plans = append(plans, p)
+		all.TotalBytes += p.TotalBytes
+		all.TotalFiles += p.NewFiles()
+	}
+	for _, p := range plans {
+		plan := p
+		rep, err := backup.Run(ctx, plan, func(x backup.Progress) {
+			if progress == nil {
+				return
+			}
+			sum := all
+			sum.Phase, sum.Current, sum.Speed, sum.Elapsed, sum.ETA = x.Phase, x.Current, x.Speed, x.Elapsed, -1
+			sum.DoneBytes, sum.DoneFiles = all.DoneBytes+x.DoneBytes, all.DoneFiles+x.DoneFiles
+			if all.TotalBytes > 0 {
+				sum.Percent = (float64(all.DoneBytes)*100 + x.Percent*float64(plan.TotalBytes)) / float64(all.TotalBytes)
+			}
+			if x.Speed > 0 {
+				sum.ETA = int(float64(all.TotalBytes-sum.DoneBytes) / x.Speed)
+			}
+			progress(sum)
+		})
+		all.DoneBytes += plan.TotalBytes
+		all.DoneFiles += plan.NewFiles()
 		res.Reports = append(res.Reports, rep)
 		if rep != nil && !rep.Complete {
 			res.Complete = false

@@ -12,6 +12,7 @@ const { chromium } = require('playwright'); const errs = [], ok = (c, w) => { if
   await p.locator('.card:has-text("EOS_DIGITAL") [data-act=open]').scrollIntoViewIfNeeded(); await tap('.card:has-text("EOS_DIGITAL") [data-act=open]'); await wait(500); ok((await names()).includes('MANY'), 'a drive does not open in Files');
   await tap('.f:has-text("MANY")'); await wait(500); await shot('first'); ok((await vis()).includes('IMG_0001.txt'), 'starts elsewhere: ' + await vis());
   ok(await p.textContent('.cnt') === '950', 'the number of files is not shown');
+  await tap('[data-info]'); await wait(700); await shot('info'); { const x = await p.textContent('.sheet'); ok(/^MANY/.test(x) && /EOS_DIGITAL/.test(x) && /950 files/.test(x) && /Date/.test(x), 'folder info: ' + x); } await tap('.sheet .btn'); await wait(300);
   await tap('[data-jump=last]'); await wait(700); await shot('last'); ok((await vis()).includes('IMG_0950.txt'), 'last file not reached: ' + await vis());
   for (let i = 0; i < 30; i++) { await p.evaluate(() => { document.querySelector('#view .scroll').scrollTop -= 700; }); await wait(60); } await wait(300);
   let l = await names(); ok(l.length > 400 && l.every((x, i) => !i || x > l[i - 1]), 'files before the last ones: wrong order or missing, ' + l.length);

@@ -10,6 +10,10 @@ Format: `## <version> (<date>)`, then one line per change: `- **Title**: what it
 - **A card that was stopped or pulled out halfway** is recognised: it asks only for the event and copies the files that are missing
 - **Access**: change the app password, the file transfer user and password, and the name and password of the box's own Wi-Fi
 - **This box**: a device ID that stays the same after updates and a new installation, with serial number, warranty and subscription
+- **Copy to** in Files shows percent, speed, files and time left, can be stopped, and can be minimised to a pill in the top bar that stays visible on every page; Home shows it too, and a message says how it ended
+- **New** badge in Files on what was copied last, by a backup or by hand, and on the folders that lead to it
+- **Client, event and crew names** are saved as soon as they are typed, and crews found on the drive are offered too
+- **Info** in Files: name, location, date, size and number of files of the open folder or of what is selected
 - **Power off and restart** eject every drive first: running work is stopped, the drives are unmounted, then the power goes
 - **Updates** are taken back by themselves when nothing appears on the box's screen afterwards
 

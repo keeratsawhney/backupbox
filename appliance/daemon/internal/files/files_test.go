@@ -92,11 +92,11 @@ func TestNewTagOnPathToLatestBackup(t *testing.T) {
 	root := t.TempDir()
 	mk(t, root, "Acme/E1/Crew/Card 1/a.jpg", 1, base)
 	mk(t, root, "Beta/E1/Crew/Card 1/a.jpg", 1, base)
-	l, _ := List(root, "", ListOpts{NewPath: "Acme/E1/Crew/Card 1"})
+	l, _ := List(root, "", ListOpts{NewPaths: []string{"Acme/E1/Crew/Card 1"}})
 	if !l.Entries[0].New || l.Entries[1].New {
 		t.Fatalf("%+v", l.Entries)
 	}
-	l, _ = List(root, "Acme/E1/Crew", ListOpts{NewPath: "Acme/E1/Crew/Card 1"})
+	l, _ = List(root, "Acme/E1/Crew", ListOpts{NewPaths: []string{"Acme/E1/Crew/Card 1"}})
 	if !l.Entries[0].New {
 		t.Fatal("card folder should carry NEW")
 	}
