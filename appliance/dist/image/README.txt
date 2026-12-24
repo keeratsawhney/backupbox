@@ -1,10 +1,15 @@
-Backup Box appliance image, Raspberry Pi 5 (UNTESTED ON HARDWARE)
+Backup Box appliance image 2026.12.2, Raspberry Pi 5
 
-Reassemble:   cat bbx-rpi5.zip.part* > bbx-rpi5.zip
-Check:        sha256sum bbx-rpi5.zip   -> b602b707e6b91137e94f4a5bdcf784a2e61bbe1b2b9414057ec769ee8b60b72b
-Unzip:        unzip bbx-rpi5.zip       -> sdcard.img (4.3 GB)
-              sha256 of sdcard.img     -> 2175b79a7e982a7fa6089d62e2565c0a049f6306a72ce1a9e40c2b08ec67a854
-Flash:        Raspberry Pi Imager > Use custom, or: sudo dd if=sdcard.img of=/dev/rdiskN bs=4m
-Needs a Pi 5 with up-to-date EEPROM (tryboot A/B) and an SD card of 8 GB or more.
+On a Mac: download the three files bbx-rpi5.zip.part00, part01 and part02 into Downloads, then in Terminal:
 
-This image built successfully but has never been booted. Expect first-boot fixes.
+  cd ~/Downloads && cat bbx-rpi5.zip.part00 bbx-rpi5.zip.part01 bbx-rpi5.zip.part02 > bbx-rpi5.zip && shasum -a 256 bbx-rpi5.zip
+
+  must print  0a3b9472b8cc614bef040a58a1df2c44727099cf3ae590932ea1b7ed60dbf41e
+
+Flash: Raspberry Pi Imager > device Raspberry Pi 5 > OS "Use custom" > bbx-rpi5.zip > your SD card (8 GB or more).
+       If Imager asks about customisation settings, choose "No". The card is erased completely.
+sdcard.img inside the zip (4.3 GB): sha256 e014e210b14eee4603d0d8a60df07be33fc47f93c8b85d1bf3cf488759016cf0
+
+Tested: the image starts in an emulator with its own kernel, shows its screen, installs an update, and goes back to the
+old version by itself when an update is broken. NOT tested yet on a real Raspberry Pi: the real touch screen, Wi-Fi,
+Bluetooth, NVMe, fan, battery sensor and the Pi's own A/B start ("tryboot"). Keep the card of the old box until it works.

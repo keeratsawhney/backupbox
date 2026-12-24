@@ -12,6 +12,7 @@ import (
 
 // Settings are all user-changeable options. Zero values are safe; Defaults fills the useful ones.
 type Settings struct {
+	Theme             string `json:"theme"`               // dark, light
 	Language          string `json:"language"`            // en, de, es, fr
 	BrightnessPct     int    `json:"brightness"`          // 5..100
 	ScreenOffMin      int    `json:"screen_off_min"`      // 0 never, 1, 2, 5, 10
@@ -58,7 +59,7 @@ var DefaultUnattended bool
 // Defaults returns the factory settings.
 func Defaults() Settings {
 	s := Settings{
-		Language: "en", BrightnessPct: 100, ScreenOffMin: 5, LightSleep: true, AfterBackup: "stay",
+		Language: "en", Theme: "dark", BrightnessPct: 100, ScreenOffMin: 5, LightSleep: true, AfterBackup: "stay",
 		AfterTransfer: "stay", Timezone: "UTC", HotspotFallback: true, FTPPort: 21, UpdateAutoCheck: true, UpdateChannel: DefaultChannel,
 		UpdateAutoInstall: DefaultUnattended, UpdateAutoRestart: DefaultUnattended,
 	}
@@ -119,6 +120,8 @@ func Validate(n Settings) error {
 	switch {
 	case !in(len(n.Language), 2) || (n.Language != "en" && n.Language != "de" && n.Language != "es" && n.Language != "fr"):
 		return fmt.Errorf("language must be en, de, es or fr")
+	case n.Theme != "dark" && n.Theme != "light":
+		return fmt.Errorf("theme must be dark or light")
 	case n.BrightnessPct < 5 || n.BrightnessPct > 100:
 		return fmt.Errorf("brightness must be 5-100")
 	case !in(n.ScreenOffMin, 0, 1, 2, 5, 10):

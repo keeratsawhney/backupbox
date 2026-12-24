@@ -45,7 +45,7 @@ Statuses below are final for this delivery; the "Phase log" at the bottom says w
 | B28 | Lost device during backup detected | `backup.py __checkLostDevice` | read/write errors abort with explicit state `source lost` | **done, needs hardware test** — ErrSourceLost abort path exists; TestMissingSourceIsReported covers vanished files; a real unplug mid-copy is untested | |
 | B29 | Phone as source (MTP/PTP) | `gphoto2` camera source | goal: `pkg/media` MTP via `go-mtpfs`-style or `gphoto2` in image | **deferred** — owner decision needed: MTP/PTP phone source | better-than-today goal |
 | B30 | Camera (gphoto2) source | `backup.py` camera | see B29 | **deferred** — owner decision needed: gphoto2 camera source (package is available in Buildroot) | |
-| B31 | Backup-drive free/used strip, card storage strip | home | `status.storages` | **done+tested** — Playwright (drive strips on Home); status payload tested in app_test | |
+| B31 | Backup-drive free/used strip, card storage strip | home | `status.storages` | **done+tested** — Home shows the backup drive's free space and strip and the card's used space or new files; strips of all drives and cards are on System > Drives (Home no longer scrolls); Playwright | |
 | B32 | Rename files after backup option | `RenameFiles` | not planned | **deferred** — owner decision needed | |
 | B33 | Move files (delete from card after backup) option | `conf_BACKUP_MOVE_FILES` | **intentionally absent in engine** (copy-only guarantee), owner decision | **deferred** — owner decision needed: conflicts with the copy-only guarantee | |
 | B34 | Update EXIF in originals; rating write | `updateEXIF` | not planned (modifies originals) | **deferred** — owner decision needed: modifies originals | |
@@ -128,7 +128,7 @@ Statuses below are final for this delivery; the "Phase log" at the bottom says w
 | S10 | Clock/timezone, sync status, set from phone, RTC write | #123 | `pkg/clock` | **done, needs hardware test** — TestGetAndSuspect, TestSetter; real RTC write untested | |
 | S11 | Restart / power off | `power` action | `pkg/power` | **done, needs hardware test** — Playwright confirm dialogs; real reboot/poweroff untested (-real flag) | |
 | S12 | Update with What's new | #73 #149 | `pkg/update` | **done+tested** — TestCheckAndInstall, TestParseChangelog, TestWhatsNew; Playwright update card | |
-| S13 | Theme | `set_theme` | single theme | **deferred** — owner decision: only the one dark studio theme exists | |
+| S13 | Theme | `set_theme` | setting `theme`: dark (default), light | **done+tested** — `tests/home.e2e.js` in both themes; screenshots | |
 | S14 | Settings persisted atomically | `data/*.json` | `pkg/settings` | **done+tested** — TestDefaultsAndPersist, TestDamagedFileFallsBackToDefaults, TestSettingsPatchValidatesAndPersists | |
 | S15 | Password for web UI | `conf_PASSWORD` | generated per box, shown on screen/System; no default | **done+tested** — TestRemoteNeedsPasswordLocalDoesNot; password is generated, not user-set (owner decision whether users may change it) | |
 | S16 | Keyboard on/off, popups | `conf_VIRTUAL_KEYBOARD_ENABLED` | ui | **done+tested** — on-screen keyboard is automatic on the box's own screen only; no switch | |

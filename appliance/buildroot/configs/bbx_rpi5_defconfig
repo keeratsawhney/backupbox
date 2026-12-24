@@ -55,6 +55,8 @@ BR2_PACKAGE_BBXD_VERSION_STRING="2026.12.2"
 
 # ---- storage ----
 BR2_PACKAGE_E2FSPROGS=y
+# the kernel modules are packed with xz: without this library kmod/udev cannot load a single driver
+BR2_PACKAGE_XZ=y
 BR2_PACKAGE_E2FSPROGS_RESIZE2FS=y
 BR2_PACKAGE_DOSFSTOOLS=y
 BR2_PACKAGE_DOSFSTOOLS_FATLABEL=y

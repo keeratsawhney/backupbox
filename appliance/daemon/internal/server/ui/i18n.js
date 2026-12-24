@@ -1,6 +1,9 @@
 // Own strings for the four languages. Missing keys fall back to English.
 window.I18N = {
 en: {
+ freeSpace:"Free space",lastShort:"Last backup",transferShort:"Transfer",noCable:"No cable",secondShort:"Second copy",newShort:"new",
+ look:"Appearance",dark:"Dark",light:"Light",cards_:"cards",newFiles:"new files",ready_:"Ready",knownShort:"Backed up before",cardHintShort:"Nothing is copied until you start it.",
+ readyTo:"Ready to back up",allSafe:"This card is already backed up",nothingNew:"Nothing new to copy",memCard:"Memory card",extDrive:"Other drive",readOnly:"read-only",stopBackup:"Stop backup",noConn:"No connection",checkClock:"Check clock",step:"Step",copiedN:"files copied",folders_:"folders",selected:"Selected",missN:"Files missing",errN:"Errors",selAll:"Select all",selNone:"Select none",clearLog:"Clear log",clearLogQ:"Clear the system log?",clearLogText:"The list of backups stays.",ejectText:"Wait for \"Safe to remove\" before you take it out.",cableSpeed:"Cable speed, at most",underVoltageText:"The power supply is too weak. Use the official 27 W supply.",batteryNow:"Battery power",powerHint:"Always power off here before you unplug the box.",powerOffText:"A running backup would be stopped. Files already copied stay safe.",restartText:"This takes about a minute.",secured:"password needed",badDate:"Write the date like this: 2026-12-31 18:30",
  home:"Home",backup:"Backup",log:"Log",files:"Files",system:"System",
  noCard:"Insert a memory card",noCardHint:"Put a card in the reader. Nothing is copied until you start it.",
  noDrive:"No backup drive found",noDriveHint:"Connect the backup drive (NVMe or USB) first.",
@@ -8,7 +11,7 @@ en: {
  client:"Client",event:"Event",crew:"Crew",cardName:"Card name",newName:"New name…",
  pickCard:"Which card?",pickClient:"Who is it for?",pickEvent:"Which event?",pickCrew:"Which crew?",pickCardName:"Name this card",
  knownCard:"This card was backed up before",
- summary:"Ready to copy",willCopy:"new files to copy",alreadyDone:"already backed up",counting:"Counting…",
+ summary:"Check and start",willCopy:"new files to copy",alreadyDone:"already backed up",counting:"Counting…",
  startBackup:"Start backup",confirmStop:"Stop the backup?",confirmStopText:"Files already copied stay safe. You can continue later.",keepGoing:"Keep going",
  copying:"Copying",verifying:"Checking copies",planning:"Looking at the card",finished:"Backup complete",failedBackup:"Backup did not finish",stopped:"Backup stopped",
  verifiedAll:"Every file is on the drive and verified.",missingFiles:"files are missing",errorsCount:"errors",
@@ -34,7 +37,7 @@ en: {
  update:"Update",checkUpdate:"Check for update",installed:"Installed",latest:"Latest",upToDate:"Up to date",install:"Install update",whatsNew:"What's new",updAvail:"Update available",
  access:"Access",showPw:"Show login",loginTitle:"Login for phone and computer",
  powerOff:"Power off",restart:"Restart",powerOffQ:"Power off the box?",restartQ:"Restart the box?",poweringOff:"Powering off…",restarting:"Restarting…",powerOffIn:"Powering off in",
- battery:"Battery",charging:"Charging",temp:"Temperature",uptime:"Up",memory:"Memory",version:"Version",host:"Host",
+ battery:"Battery",charging:"Charging",temp:"Temperature",uptime:"Running for",memory:"Memory",version:"Software version",host:"Name on the network",
  newFolder:"New folder",rename:"Rename",delete_:"Delete",copyTo:"Copy to…",selectMode:"Select",sort:"Sort",name:"Name",date:"Date",size:"Size",search:"Search",info:"Folder size",
  deleteQ:"Delete these items?",deleteText:"This cannot be undone.",copyHere:"Copy here",chooseFolder:"Choose a folder",
  noFiles:"Nothing here",folderSize:"Size",filesCount:"files",newTag:"NEW",busy:"The box is busy",
@@ -44,6 +47,9 @@ en: {
  sleeping:"Sleeping"
 },
 de:{
+ freeSpace:"Freier Platz",lastShort:"Zuletzt",transferShort:"Übertragung",noCable:"Kein Kabel",secondShort:"Zweite Kopie",newShort:"neu",
+ look:"Darstellung",dark:"Dunkel",light:"Hell",cards_:"Karten",newFiles:"neue Dateien",ready_:"Bereit",knownShort:"Schon gesichert",cardHintShort:"Kopiert wird erst, wenn du startest.",
+ readyTo:"Bereit zum Sichern",allSafe:"Diese Karte ist schon gesichert",nothingNew:"Nichts Neues zu kopieren",memCard:"Speicherkarte",extDrive:"Anderes Laufwerk",readOnly:"nur lesen",stopBackup:"Sicherung stoppen",noConn:"Keine Verbindung",checkClock:"Uhr prüfen",step:"Schritt",copiedN:"Dateien kopiert",folders_:"Ordner",selected:"Ausgewählt",missN:"Fehlende Dateien",errN:"Fehler",selAll:"Alle",selNone:"Keine",clearLog:"Protokoll leeren",clearLogQ:"Systemprotokoll leeren?",clearLogText:"Die Liste der Sicherungen bleibt.",ejectText:"Erst entfernen, wenn die Box es meldet.",cableSpeed:"Kabelgeschwindigkeit, höchstens",underVoltageText:"Das Netzteil ist zu schwach. Bitte das offizielle 27-W-Netzteil verwenden.",batteryNow:"Akkuleistung",powerHint:"Immer hier ausschalten, bevor du den Stecker ziehst.",powerOffText:"Eine laufende Sicherung wird gestoppt. Kopierte Dateien bleiben sicher.",restartText:"Das dauert etwa eine Minute.",secured:"Passwort nötig",badDate:"Datum bitte so schreiben: 2026-12-31 18:30",
  home:"Start",backup:"Sicherung",log:"Protokoll",files:"Dateien",system:"System",
  noCard:"Speicherkarte einlegen",noCardHint:"Karte in den Leser stecken. Es wird erst kopiert, wenn du startest.",
  noDrive:"Kein Sicherungslaufwerk gefunden",noDriveHint:"Zuerst das Sicherungslaufwerk (NVMe oder USB) anschließen.",
@@ -77,8 +83,8 @@ de:{
  update:"Update",checkUpdate:"Nach Update suchen",installed:"Installiert",latest:"Neueste",upToDate:"Aktuell",install:"Update installieren",whatsNew:"Neuigkeiten",updAvail:"Update verfügbar",
  access:"Zugang",showPw:"Login anzeigen",loginTitle:"Login für Handy und Computer",
  powerOff:"Ausschalten",restart:"Neu starten",powerOffQ:"Box ausschalten?",restartQ:"Box neu starten?",poweringOff:"Fahre herunter…",restarting:"Starte neu…",powerOffIn:"Ausschalten in",
- battery:"Akku",charging:"Lädt",temp:"Temperatur",uptime:"Laufzeit",memory:"Speicher",version:"Version",host:"Gerät",
- newFolder:"Neuer Ordner",rename:"Umbenennen",delete_:"Löschen",copyTo:"Kopieren nach…",selectMode:"Auswählen",sort:"Sortieren",name:"Name",date:"Datum",size:"Größe",search:"Suchen",info:"Ordnergröße",
+ battery:"Akku",charging:"Lädt",temp:"Temperatur",uptime:"Läuft seit",memory:"Speicher",version:"Softwareversion",host:"Name im Netzwerk",
+ newFolder:"Neuer Ordner",rename:"Umbenennen",delete_:"Löschen",copyTo:"Kopieren…",selectMode:"Auswählen",sort:"Sortieren",name:"Name",date:"Datum",size:"Größe",search:"Suchen",info:"Ordnergröße",
  deleteQ:"Diese Elemente löschen?",deleteText:"Das kann nicht rückgängig gemacht werden.",copyHere:"Hierher kopieren",chooseFolder:"Ordner wählen",
  noFiles:"Hier ist nichts",folderSize:"Größe",filesCount:"Dateien",newTag:"NEU",busy:"Die Box ist beschäftigt",
  setClock:"Zeit einstellen",dateTimeSuspect:"Die Uhr geht eventuell falsch. Mit einem Netz verbinden oder Zeit einstellen.",
@@ -86,6 +92,9 @@ de:{
  underVoltage:"Netzteil zu schwach",sleeping:"Schläft"
 },
 es:{
+ freeSpace:"Libre",lastShort:"Última copia",transferShort:"Transferencia",noCable:"Sin cable",secondShort:"2.ª copia",newShort:"nuevos",
+ look:"Apariencia",dark:"Oscuro",light:"Claro",cards_:"tarjetas",newFiles:"archivos nuevos",ready_:"Lista",knownShort:"Ya copiada antes",cardHintShort:"Nada se copia hasta que lo inicies.",
+ readyTo:"Listo para copiar",allSafe:"Esta tarjeta ya está copiada",nothingNew:"Nada nuevo que copiar",memCard:"Tarjeta de memoria",extDrive:"Otra unidad",readOnly:"solo lectura",stopBackup:"Detener copia",noConn:"Sin conexión",checkClock:"Revisar hora",step:"Paso",copiedN:"archivos copiados",folders_:"carpetas",selected:"Seleccionados",missN:"Archivos que faltan",errN:"Errores",selAll:"Todos",selNone:"Ninguno",clearLog:"Vaciar registro",clearLogQ:"¿Vaciar el registro del sistema?",clearLogText:"La lista de copias se conserva.",ejectText:"Espera el aviso antes de retirarla.",cableSpeed:"Velocidad del cable, máximo",underVoltageText:"La fuente de alimentación es demasiado débil. Usa la oficial de 27 W.",batteryNow:"Potencia de la batería",powerHint:"Apaga siempre aquí antes de desenchufar la caja.",powerOffText:"Una copia en curso se detendría. Los archivos copiados están a salvo.",restartText:"Tarda alrededor de un minuto.",secured:"requiere contraseña",badDate:"Escribe la fecha así: 2026-12-31 18:30",
  home:"Inicio",backup:"Copia",log:"Registro",files:"Archivos",system:"Sistema",
  noCard:"Inserta una tarjeta",noCardHint:"Pon una tarjeta en el lector. No se copia nada hasta que lo inicies.",
  noDrive:"No hay disco de copia",noDriveHint:"Conecta primero el disco de copia (NVMe o USB).",
@@ -119,7 +128,7 @@ es:{
  update:"Actualización",checkUpdate:"Buscar actualización",installed:"Instalada",latest:"Última",upToDate:"Al día",install:"Instalar actualización",whatsNew:"Novedades",updAvail:"Actualización disponible",
  access:"Acceso",showPw:"Mostrar acceso",loginTitle:"Acceso para móvil y ordenador",
  powerOff:"Apagar",restart:"Reiniciar",powerOffQ:"¿Apagar la caja?",restartQ:"¿Reiniciar la caja?",poweringOff:"Apagando…",restarting:"Reiniciando…",powerOffIn:"Apagado en",
- battery:"Batería",charging:"Cargando",temp:"Temperatura",uptime:"Activa",memory:"Memoria",version:"Versión",host:"Equipo",
+ battery:"Batería",charging:"Cargando",temp:"Temperatura",uptime:"Encendida desde hace",memory:"Memoria",version:"Versión del software",host:"Nombre en la red",
  newFolder:"Carpeta nueva",rename:"Renombrar",delete_:"Borrar",copyTo:"Copiar a…",selectMode:"Seleccionar",sort:"Ordenar",name:"Nombre",date:"Fecha",size:"Tamaño",search:"Buscar",info:"Tamaño de carpeta",
  deleteQ:"¿Borrar estos elementos?",deleteText:"No se puede deshacer.",copyHere:"Copiar aquí",chooseFolder:"Elige una carpeta",
  noFiles:"No hay nada aquí",folderSize:"Tamaño",filesCount:"archivos",newTag:"NUEVO",busy:"La caja está ocupada",
@@ -128,6 +137,9 @@ es:{
  underVoltage:"Fuente débil",sleeping:"En reposo"
 },
 fr:{
+ freeSpace:"Espace libre",lastShort:"Dernière copie",transferShort:"Transfert",noCable:"Pas de câble",secondShort:"2e copie",newShort:"nouveaux",
+ look:"Apparence",dark:"Sombre",light:"Clair",cards_:"cartes",newFiles:"nouveaux fichiers",ready_:"Prête",knownShort:"Déjà copiée",cardHintShort:"Rien n'est copié avant votre accord.",
+ readyTo:"Prêt à sauvegarder",allSafe:"Cette carte est déjà sauvegardée",nothingNew:"Rien de nouveau à copier",memCard:"Carte mémoire",extDrive:"Autre disque",readOnly:"lecture seule",stopBackup:"Arrêter la sauvegarde",noConn:"Pas de connexion",checkClock:"Vérifier l'heure",step:"Étape",copiedN:"fichiers copiés",folders_:"dossiers",selected:"Sélection",missN:"Fichiers manquants",errN:"Erreurs",selAll:"Tout",selNone:"Aucun",clearLog:"Vider le journal",clearLogQ:"Vider le journal système ?",clearLogText:"La liste des sauvegardes est conservée.",ejectText:"Attendez le message avant de retirer.",cableSpeed:"Vitesse du câble, au plus",underVoltageText:"L'alimentation est trop faible. Utilisez l'alimentation officielle de 27 W.",batteryNow:"Puissance de la batterie",powerHint:"Éteignez toujours ici avant de débrancher la box.",powerOffText:"Une sauvegarde en cours serait arrêtée. Les fichiers copiés restent en sécurité.",restartText:"Cela prend environ une minute.",secured:"mot de passe requis",badDate:"Écrivez la date ainsi : 2026-12-31 18:30",
  home:"Accueil",backup:"Copie",log:"Journal",files:"Fichiers",system:"Système",
  noCard:"Insérez une carte",noCardHint:"Mettez une carte dans le lecteur. Rien n'est copié avant que vous lanciez.",
  noDrive:"Aucun disque de sauvegarde",noDriveHint:"Branchez d'abord le disque de sauvegarde (NVMe ou USB).",
@@ -161,8 +173,8 @@ fr:{
  update:"Mise à jour",checkUpdate:"Chercher une mise à jour",installed:"Installée",latest:"Dernière",upToDate:"À jour",install:"Installer la mise à jour",whatsNew:"Nouveautés",updAvail:"Mise à jour disponible",
  access:"Accès",showPw:"Afficher l'accès",loginTitle:"Accès pour téléphone et ordinateur",
  powerOff:"Éteindre",restart:"Redémarrer",powerOffQ:"Éteindre le boîtier ?",restartQ:"Redémarrer le boîtier ?",poweringOff:"Extinction…",restarting:"Redémarrage…",powerOffIn:"Extinction dans",
- battery:"Batterie",charging:"En charge",temp:"Température",uptime:"Actif",memory:"Mémoire",version:"Version",host:"Appareil",
- newFolder:"Nouveau dossier",rename:"Renommer",delete_:"Supprimer",copyTo:"Copier vers…",selectMode:"Sélectionner",sort:"Trier",name:"Nom",date:"Date",size:"Taille",search:"Chercher",info:"Taille du dossier",
+ battery:"Batterie",charging:"En charge",temp:"Température",uptime:"En marche depuis",memory:"Mémoire",version:"Version du logiciel",host:"Nom sur le réseau",
+ newFolder:"Nouveau dossier",rename:"Renommer",delete_:"Supprimer",copyTo:"Copier…",selectMode:"Sélectionner",sort:"Trier",name:"Nom",date:"Date",size:"Taille",search:"Chercher",info:"Taille du dossier",
  deleteQ:"Supprimer ces éléments ?",deleteText:"Impossible d'annuler.",copyHere:"Copier ici",chooseFolder:"Choisissez un dossier",
  noFiles:"Rien ici",folderSize:"Taille",filesCount:"fichiers",newTag:"NOUVEAU",busy:"Le boîtier est occupé",
  setClock:"Régler l'heure",dateTimeSuspect:"L'horloge peut être fausse. Connectez un réseau ou réglez l'heure.",

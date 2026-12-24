@@ -103,6 +103,7 @@ def die(msg):
     sys.exit(1)
 
 
+conf = os.path.join(a.work, "bbx.conf"); open(conf, "w").write("KIOSK_LOG=/dev/ttyAMA0\n")
 if a.bundle:
     data = open(a.bundle, "rb").read()
     man = json.dumps({"version": a.version, "bundle_url": f"http://10.0.2.2:{WEB}/b.raucb", "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}).encode()
@@ -114,9 +115,9 @@ if a.bundle:
         def log_message(self, *x): print("   web:", self.path, flush=True)
     s = http.server.ThreadingHTTPServer(("127.0.0.1", WEB), H)
     threading.Thread(target=s.serve_forever, daemon=True).start()
-    conf = os.path.join(a.work, "bbx.conf"); open(conf, "w").write(f'BBX_UPDATE_URL="http://10.0.2.2:{WEB}/stable.json"\n')
-    ext(f"write {conf} bbx.conf", True)
+    open(conf, "a").write(f'BBX_UPDATE_URL="http://10.0.2.2:{WEB}/stable.json"\n')
 
+ext(f"write {conf} bbx.conf", True)
 import atexit
 q = boot(False)
 atexit.register(lambda: q.poll() is None and q.kill())

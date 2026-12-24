@@ -23,3 +23,13 @@ The development sandbox cannot boot a Raspberry Pi 5. Everything below marked
 - systemd units and the grow script on a real partition.
 - Update (A/B) switching: not implemented.
 - Verification of the Buildroot PGP signature (only the SHA256 matches the published value).
+
+## The whole image in an emulator
+`tests/boot-qemu.py SDCARD.IMG WORKDIR` starts the real image (its kernel, its system) on an emulated board with an
+imitated Pi bootloader. `--screen 150` also starts the 800x480 screen and saves `WORKDIR/screen.png`;
+`--bundle B --version V` installs an update and checks that it stays; add `--expect-rollback` for a broken bundle.
+It is slow (an update takes about 25 minutes) and says nothing about the Pi's own hardware.
+
+## Home
+`tests/home.e2e.js`: every state of Home, four languages, both themes, box and phone size: nothing scrolls, nothing is
+cut off, "Eject" is never the highlighted button after a failed backup, and no page of a brand-new box shows an error.

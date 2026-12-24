@@ -17,4 +17,4 @@ installer) is untouched and keeps working; nothing here uses its code.
 | `tests/` | `ui.e2e.js` (Playwright), `make-fixture.sh`, `check-defconfig.sh` |
 
 Honesty note: everything that needs a Raspberry Pi is marked `done, needs hardware test` in the checklist. The image has
-never been built or booted.
+started only in an emulator so far, never on a real Pi.

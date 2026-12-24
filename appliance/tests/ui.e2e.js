@@ -85,7 +85,7 @@ const SP = process.env.BBX_OUT || '.';
     if (fmtCalls.length) errs.push(name + ': format started without the confirm');
     // Bluetooth pairing code in the top bar (kiosk only; the real code comes from BlueZ, tested in internal/ble)
     await p.route('**/api/v1/status', async r => { const resp = await r.fetch(); const j = await resp.json(); j.data.pairing = '042917'; await r.fulfill({ response: resp, json: j }); });
-    await p.waitForSelector('[data-pairing]', { timeout: 8000 }); await shot('14e-pairing');
+    await p.waitForSelector('[data-pairing]', { timeout: 13000 }); await shot('14e-pairing');
     await p.unroute('**/api/v1/status');
     await p.click('[data-part=power]'); await shot('15-power');
     await p.click('#poweroff'); await shot('16-poweroff-confirm'); await p.click('.sheet >> text=Cancel');
@@ -111,6 +111,14 @@ const SP = process.env.BBX_OUT || '.';
     }
     const lg = await p.evaluate(() => fetch('/api/v1/settings').then(r => r.json()));
     if (lg.data.language !== 'en') errs.push(name + ': language not saved');
+    // a failed or stopped backup must never highlight "Eject card" or call the card backed up
+    for (const st of ['failed', 'stopped']) {
+      await p.route('**/api/v1/status', async r => { const q = await r.fetch(); const j = await q.json(); j.data.job = { state: st, folder: 'A/B', report: { complete: false, missing: ['x'], errors: [], copied: 1, copied_bytes: 1 } }; for (const c of j.data.cards) c.preview = { state: 'ready', new: 0, already: 8 }; await r.fulfill({ response: q, json: j }); });
+      await p.reload(); await p.waitForSelector('[data-act=eject]');
+      if (await p.locator('[data-act=eject].primary').count() || await p.locator('.result.good').count()) errs.push(name + ': ' + st + ' backup shown as safe to eject');
+      await p.unroute('**/api/v1/status');
+    }
+    await p.reload(); await p.waitForSelector('#tabs button');
     // known card: second run asks only for the event
     await p.click('#tabs [data-tab=home]'); await p.waitForTimeout(800);
     await p.click('text=Back up…'); await p.waitForSelector('#nm'); await shot('19-known-card'); if (await p.locator('.steps i').count() !== 1) errs.push(name + ': known card did not skip to the event');

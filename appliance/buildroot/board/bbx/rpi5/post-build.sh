@@ -44,5 +44,11 @@ fi
 cp "$B/rauc/system.conf" "$T/etc/rauc/system.conf"
 install -m 0755 "$B/rauc/bbx-rauc-bootloader" "$T/usr/libexec/bbx-rauc-bootloader"
 
+# Wi-Fi, the screen and the fan are modules: stop when the loader cannot unpack them
+if [ -n "$(find "$T/lib/modules" -name '*.ko.xz' | head -n 1)" ] && ! grep -q liblzma "$T"/usr/lib/libkmod.so.2.*; then
+	echo "post-build: libkmod cannot read .ko.xz modules" >&2
+	exit 1
+fi
+
 # what version is this
 echo "${BBX_VERSION:-dev}" > "$T/etc/bbx-version"

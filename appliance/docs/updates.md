@@ -8,7 +8,9 @@
 * After a successful install the UI offers a restart; the restart uses `reboot "0 tryboot"` so the Pi 5 bootloader
   starts the new slot once. The daemon calls `rauc status mark-good` after 90 s. If the new slot never does, the
   next restart returns to the old one.
-* The update server URL is `BBX_UPDATE_URL` in `/data/bbx.conf` (no server exists yet; see remaining-work.md).
+* The addresses are in `BBX_UPDATE_URL` (`/etc/default/bbx`, can be overridden in `/data/bbx.conf`). There are two, the
+  one with the newest version wins: GitHub Releases, and `appliance/dist/updates/` on the development branch.
+  **Do not delete or rename that branch while boxes still read it**, unless the Releases address is in use.
 
 Slot layout: p1 `bootsel` (autoboot.txt) - p2/p3 boot A/B - p5/p6 root A/B (ext4, read-only) - p7 `/data`.
 The boot slots carry their own `cmdline.txt` (root=p5 / root=p6); the bundle's install hook rewrites it for slot B.
@@ -29,6 +31,8 @@ box's name, passwords and known cards. Only the Pi's own EEPROM bootloader and t
 * **Channel** stable/beta: sent to the server as `?channel=beta` on the manifest URL.
 Tested: `TestAutoUpdateChecksTwiceADayInstallsOnlyWhenAskedAndNeverRestarts` (fake server and installer).
 
+**Tested in the emulator** (`tests/boot-qemu.py`, real kernel and system, imitated Pi bootloader): a good update is
+installed, tried and kept; a broken one is undone without help.
 **Unverified on hardware:** `tryboot` selection, the custom RAUC backend, the hook, rollback after a bad update.
 
 ## Channels, signing and publishing (developer setup)
@@ -39,7 +43,10 @@ Tested: `TestAutoUpdateChecksTwiceADayInstallsOnlyWhenAskedAndNeverRestarts` (fa
 * **Channels:** `stable.json` for everyone, `beta.json` for test users. A box reads the beta manifest when its Update
   channel is Beta (Settings > Update). A developer image starts on beta (`BBX_DEFAULT_CHANNEL` in `/etc/default/bbx`).
   The box writes its channel down at its first start, so a later bundle never moves it to another channel.
-* **Hosting:** GitHub Releases, no server. Bundles are assets of release `v<version>` (beta: `v<version>-beta`,
+* **Hosting on the branch (in use now):** `tools/publish-branch.sh <beta|stable> <bundle.raucb> <version>`, then commit
+  and push `dist/updates`. Bundles are cut into 80 MB parts (GitHub takes no file over 100 MB); the box joins them, and
+  checks the SHA-256 and the signature of the whole.
+* **Hosting on GitHub Releases:** no server. Bundles are assets of release `v<version>` (beta: `v<version>-beta`,
   pre-release); both manifests are assets of the fixed release `updates`
   (`https://github.com/keeratsawhney/backupbox/releases/download/updates/stable.json`).
 * **Publishing:** `tools/release.sh <beta|stable> <bundle.raucb> <version>` on a machine with the `gh` CLI. A beta
