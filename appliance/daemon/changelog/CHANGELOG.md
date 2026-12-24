@@ -5,11 +5,12 @@ Format: `## <version> (<date>)`, then one line per change: `- **Title**: what it
 ## 2026.12.6 (2026-12-24)
 - **Start**: the screen's drivers are loaded before everything else, the logo is ready as a picture and stays until the app opens; System > Log says how long the start took, counted from power on
 - **Home** laid out like the first Backup Box page: backup drive and card as steps 1 and 2, the last backup and the cable below, big buttons along the bottom, large progress while copying; nothing scrolls
-- **File transfer over the cable** works: its user was missing in the system, so no computer could log in
+- **File transfer over the cable** works: its user was missing in the system, so no computer could log in; the box now shows up under Network on a Mac, and the Mac keeps its internet over Wi-Fi
 - **New event**: pick the date and time with buttons; events and crews show how many cards they have; "Same card again" offers the cards of the crew
 - **A card that was stopped or pulled out halfway** is recognised: it asks only for the event and copies the files that are missing
 - **Access**: change the app password, the file transfer user and password, and the name and password of the box's own Wi-Fi
 - **This box**: a device ID that stays the same after updates and a new installation, with serial number, warranty and subscription
+- **Power off and restart** eject every drive first: running work is stopped, the drives are unmounted, then the power goes
 - **Updates** are taken back by themselves when nothing appears on the box's screen afterwards
 
 ## 2026.12.5 (2026-12-24)

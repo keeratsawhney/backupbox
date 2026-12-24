@@ -2,11 +2,13 @@ package media
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func write(t *testing.T, p, s string) {
@@ -76,6 +78,7 @@ func TestSysfsDiscovery(t *testing.T) {
 type fakeMounter struct {
 	mounted map[string]bool
 	ro      map[string]bool
+	busy    map[string]int // how many times Unmount fails
 }
 
 func (f *fakeMounter) Mount(dev, fs, target string, ro bool) error {
@@ -83,16 +86,23 @@ func (f *fakeMounter) Mount(dev, fs, target string, ro bool) error {
 	f.ro[target] = ro
 	return nil
 }
-func (f *fakeMounter) Remount(string, bool) error { return nil }
-func (f *fakeMounter) Unmount(t string) error     { delete(f.mounted, t); return nil }
-func (f *fakeMounter) Detach(t string) error      { delete(f.mounted, t); return nil }
+func (f *fakeMounter) Remount(t string, ro bool) error { f.ro[t] = ro; return nil }
+func (f *fakeMounter) Unmount(t string) error {
+	if f.busy[t] > 0 {
+		f.busy[t]--
+		return errors.New("busy")
+	}
+	delete(f.mounted, t)
+	return nil
+}
+func (f *fakeMounter) Detach(t string) error { delete(f.mounted, t); return nil }
 
 type listProv struct{ devs []Device }
 
 func (l *listProv) List() ([]Device, error) { return l.devs, nil }
 
 func TestManagerMountsCardsReadOnlyAndReportsEvents(t *testing.T) {
-	fm := &fakeMounter{map[string]bool{}, map[string]bool{}}
+	fm := &fakeMounter{map[string]bool{}, map[string]bool{}, map[string]int{}}
 	lp := &listProv{[]Device{{ID: "NV", Dev: "/dev/nvme0n1p1", UUID: "NV", FSType: "exfat", Kind: KindBackup}}}
 	m := NewManager(lp, fm, "/run/media")
 	var ev []Event
@@ -121,7 +131,7 @@ func TestManagerMountsCardsReadOnlyAndReportsEvents(t *testing.T) {
 }
 
 func TestEjectedCardIsNotMountedAgainUntilUnplugged(t *testing.T) {
-	fm := &fakeMounter{map[string]bool{}, map[string]bool{}}
+	fm := &fakeMounter{map[string]bool{}, map[string]bool{}, map[string]int{}}
 	lp := &listProv{[]Device{{ID: "C1", Dev: "/dev/sda1", UUID: "C1", FSType: "exfat", Kind: KindCard}}}
 	m := NewManager(lp, fm, "/run/media")
 	m.Poll()
@@ -136,7 +146,7 @@ func TestEjectedCardIsNotMountedAgainUntilUnplugged(t *testing.T) {
 
 // Cards are pulled without "Eject", swapped and put back, faster than the box looks.
 func TestCardsPulledAndSwapped(t *testing.T) {
-	fm := &fakeMounter{map[string]bool{}, map[string]bool{}}
+	fm := &fakeMounter{map[string]bool{}, map[string]bool{}, map[string]int{}}
 	a := Device{ID: "C1", Dev: "/dev/sda1", UUID: "C1", Label: "EOS_DIGITAL", FSType: "exfat", Kind: KindCard, Seq: "5"}
 	b := a
 	b.ID, b.UUID, b.Seq = "C2", "C2", "6"
@@ -189,7 +199,7 @@ func TestFolderProvider(t *testing.T) {
 
 func maintSetup(fs string) (*Maintenance, *[]string, *fakeMounter) {
 	prov := &listProv{[]Device{{ID: "U1", Dev: "/dev/sda1", FSType: fs, Label: "OLD", Kind: KindDrive}}}
-	fm := &fakeMounter{map[string]bool{}, map[string]bool{}}
+	fm := &fakeMounter{map[string]bool{}, map[string]bool{}, map[string]int{}}
 	m := NewManager(prov, fm, "/run/media")
 	m.Poll()
 	var calls []string
@@ -258,5 +268,20 @@ func TestMaintenanceRefusesSystemDiskUnknownAndBadInput(t *testing.T) {
 	}
 	if CleanLabel("vfat", "My Card: 1.5") != "MY CARD 15" || len(CleanLabel("exfat", "0123456789abcdefghij")) != 15 {
 		t.Fatal("label cleaning")
+	}
+}
+
+func TestCloseEjectsEveryDriveForGood(t *testing.T) {
+	fm := &fakeMounter{map[string]bool{}, map[string]bool{}, map[string]int{"/run/media/NV": 2, "/run/media/SSD": 1000}}
+	m := NewManager(&listProv{[]Device{{ID: "NV", Dev: "/dev/a", UUID: "NV", FSType: "exfat", Kind: KindBackup}, {ID: "C", Dev: "/dev/b", UUID: "C", FSType: "exfat", Kind: KindCard},
+		{ID: "SSD", Dev: "/dev/c", UUID: "SSD", FSType: "ext4", Kind: KindDrive}}}, fm, "/run/media")
+	m.Poll()
+	n, stuck := m.Close(500 * time.Millisecond)
+	if n != 2 || len(stuck) != 1 || stuck[0] != "SSD" || !fm.ro["/run/media/SSD"] || len(fm.mounted) != 1 {
+		t.Fatal(n, stuck, fm)
+	}
+	m.Poll()
+	if len(fm.mounted) != 1 {
+		t.Fatal("mounted again while powering off")
 	}
 }

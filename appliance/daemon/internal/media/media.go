@@ -66,6 +66,7 @@ type Manager struct {
 	devs    map[string]Device
 	subs    []func(Event)
 	failed  map[string]time.Time
+	closed  bool   // powering off
 	Backup  string // ID of the chosen backup drive ("" = first backup kind)
 }
 
@@ -93,6 +94,10 @@ func (m *Manager) Poll() error {
 	}
 	var events []Event
 	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return nil
+	}
 	// First what is gone, then what is new: two cards often have the same name and so the same folder. A card that was
 	// pulled and put back between two looks has another device or number: its old mount is dead.
 	for id, old := range m.devs {
@@ -271,4 +276,36 @@ func safeName(d Device) string {
 		}
 	}
 	return string(b)
+}
+
+// Close unmounts every device for good: nothing is mounted again. A device that stays in use for longer than wait is
+// made read-only, which completes it as well. It returns how many were unmounted, and the names of the others.
+func (m *Manager) Close(wait time.Duration) (int, []string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.closed = true
+	if m.mounter == nil {
+		return 0, nil
+	}
+	n, end := 0, time.Now().Add(wait)
+	var stuck []string
+	for id, d := range m.devs {
+		if d.Mount == "" {
+			continue
+		}
+		err := m.mounter.Unmount(d.Mount)
+		for err != nil && time.Now().Before(end) {
+			time.Sleep(100 * time.Millisecond)
+			err = m.mounter.Unmount(d.Mount)
+		}
+		if err != nil {
+			_ = m.mounter.Remount(d.Mount, true)
+			stuck = append(stuck, id)
+			continue
+		}
+		d.Mount = ""
+		m.devs[id] = d
+		n++
+	}
+	return n, stuck
 }

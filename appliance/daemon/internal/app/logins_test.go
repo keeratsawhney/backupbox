@@ -29,3 +29,25 @@ func TestNewLoginsReachTheFileTransfer(t *testing.T) {
 		t.Fatal("no device ID")
 	}
 }
+
+func TestPowerOffStopsWorkBeforeTheDrivesAreClosed(t *testing.T) {
+	e := newEnv(t)
+	f := &fakeXfer{}
+	e.a.Xfer = f
+	e.a.xferTick(true)
+	stop := make(chan struct{})
+	e.a.Tasks.Start("copy", "copy", true, func(*Task, func(int64, int64)) (any, error) { <-stop; return nil, nil })
+	if e.a.PowerAction("off") != ErrBusy || e.a.PowerAction("reboot") != ErrBusy {
+		t.Fatal("powered off in the middle of a task")
+	}
+	close(stop)
+	done := make(chan struct{})
+	e.a.leave(func() { close(done) })
+	<-done
+	if f.downs != 1 {
+		t.Fatal("the file transfer was not stopped")
+	}
+	if e.a.xferTick(true); f.ups != 1 {
+		t.Fatal("the file transfer came back")
+	}
+}

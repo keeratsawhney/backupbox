@@ -237,3 +237,13 @@ func (i *Info) SetShare(host, addr, user string) {
 	i.Share = `\\` + addr + `\media`
 	i.SMBURL = "smb://" + addr + "/media"
 }
+
+// SmbService announces the share to computers on the cable (Bonjour): the Finder lists the box under Network.
+const SmbService = `<?xml version="1.0" standalone='no'?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<service-group>
+  <name replace-wildcards="yes">Backup Box %h</name>
+  <service><type>_smb._tcp</type><port>445</port></service>
+  <service><type>_device-info._tcp</type><port>0</port><txt-record>model=MacSamba</txt-record></service>
+</service-group>
+`

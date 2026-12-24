@@ -89,6 +89,7 @@ type App struct {
 	clockManual bool
 	health      map[string]sysinfo.DriveHealth
 	bootLook    splash.Look
+	leaving     atomic.Bool
 	screenUp    atomic.Bool
 	lastPower   power.State
 	updStart    sync.Mutex
@@ -191,7 +192,7 @@ func (a *App) powerOff() {
 	a.Log.Printf("powering off")
 	a.Hub.Publish("power", map[string]any{"state": "off"})
 	if a.Cfg.RealPower {
-		doPowerOff()
+		a.leave(doPowerOff)
 		return
 	}
 	a.Log.Printf("(development: not really powering off)")
@@ -203,18 +204,19 @@ func (a *App) PowerAction(action string) error {
 	case "cancel":
 		a.Power.CancelCountdown()
 	case "off":
-		if a.job != nil && a.job.running() {
+		if a.BackupRunning() || a.Tasks.Busy() {
 			return ErrBusy
 		}
 		a.Power.Shutdown()
 	case "reboot":
-		if a.job != nil && a.job.running() {
+		if a.BackupRunning() || a.Tasks.Busy() {
 			return ErrBusy
 		}
 		a.Log.Printf("restarting")
 		a.Hub.Publish("power", map[string]any{"state": "reboot"})
 		if a.Cfg.RealPower {
-			doReboot(a.UpdatePending())
+			tryboot := a.UpdatePending()
+			a.leave(func() { doReboot(tryboot) })
 		}
 	case "sleep":
 		a.Power.Wake(a.Now())
@@ -310,7 +312,7 @@ func (a *App) tick(now time.Time, n int) {
 	in := power.Inputs{BackupRunning: running, TaskRunning: a.Tasks.Busy(), TransferActive: a.Meter.Active()}
 	a.Power.Update(now, in)
 	a.tellPower(now)
-	if b := a.batteryStatus(); b != nil && battery.ShouldShutdown(*b, a.Settings.Get().Battery.ShutdownPercent) {
+	if b := a.batteryStatus(); b != nil && !a.leaving.Load() && battery.ShouldShutdown(*b, a.Settings.Get().Battery.ShutdownPercent) {
 		a.Log.Printf("battery at %d %%: safe shutdown", b.Percent)
 		a.Power.Shutdown()
 	}

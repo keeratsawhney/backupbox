@@ -22,7 +22,7 @@ type XferHelper interface {
 
 // xferTick is called every second with the cable state; it starts and stops the helper on changes.
 func (a *App) xferTick(link bool) {
-	if a.Xfer == nil {
+	if a.Xfer == nil || a.leaving.Load() {
 		return
 	}
 	a.mu.Lock()
@@ -100,7 +100,8 @@ func (e *ExecXfer) Up(user, password, host string) (string, error) {
 		}
 		addr = DirectAddr
 		dm := exec.Command("dnsmasq", "-k", "--port=0", "--conf-file=/dev/null", "--interface="+e.Iface, "--bind-interfaces",
-			"--dhcp-range=192.168.7.10,192.168.7.50,255.255.255.0,12h")
+			"--dhcp-range=192.168.7.10,192.168.7.50,255.255.255.0,12h",
+			"--dhcp-option=3", "--dhcp-option=6") // no router, no DNS: the computer keeps its internet over Wi-Fi
 		if err := dm.Start(); err != nil {
 			return "", fmt.Errorf("dhcp: %w", err)
 		}
@@ -127,13 +128,28 @@ func (e *ExecXfer) Up(user, password, host string) (string, error) {
 		return "", fmt.Errorf("smbd: %w", err)
 	}
 	e.add(sm)
+	e.announce(true)
 	return addr, nil
+}
+
+// smbService is what avahi reads through the link /etc/avahi/services/smb.service.
+const smbService = "/run/bbx/smb.service"
+
+// announce shows the box under Network in the Finder while the share is there.
+func (e *ExecXfer) announce(on bool) {
+	if on {
+		_ = os.WriteFile(smbService, []byte(transfer.SmbService), 0o644)
+	} else if os.Remove(smbService) != nil {
+		return
+	}
+	_ = e.run("avahi-daemon", "-r")
 }
 
 func (e *ExecXfer) add(c *exec.Cmd) { e.mu.Lock(); e.procs = append(e.procs, c); e.mu.Unlock() }
 
 // Down stops what Up started and takes the address off the cable.
 func (e *ExecXfer) Down() {
+	e.announce(false)
 	e.mu.Lock()
 	ps := e.procs
 	e.procs = nil
