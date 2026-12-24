@@ -177,6 +177,26 @@ func ReadFormat(dir string) (Format, error) {
 	return f, nil
 }
 
+// Save draws the splash into a file instead: for the next start, and for the compositor (which wants rows without gaps).
+// The file is only written when the picture is another one; it reports whether it was.
+func Save(file, sysDir string, look Look, msg string, pct int) (bool, error) {
+	f, err := ReadFormat(sysDir)
+	if err != nil {
+		return false, err
+	}
+	b, err := Render(f, look, msg, pct)
+	if err != nil {
+		return false, err
+	}
+	if old, err := os.ReadFile(file); err == nil && bytes.Equal(old, b) {
+		return false, nil
+	}
+	if err := os.WriteFile(file+".new", b, 0o644); err != nil {
+		return false, err
+	}
+	return true, os.Rename(file+".new", file)
+}
+
 // Paint draws the splash on the framebuffer device.
 func Paint(dev, sysDir string, look Look, msg string, pct int) error {
 	f, err := ReadFormat(sysDir)

@@ -1,0 +1,101 @@
+Show a picture (the boot logo) until the application has drawn its first frame, so that
+the screen does not go black in between.
+
+--- a/cage.c
++++ b/cage.c
+@@ -32,6 +32,7 @@
+ #include <wlr/types/wlr_presentation_time.h>
+ #include <wlr/types/wlr_primary_selection_v1.h>
+ #include <wlr/types/wlr_relative_pointer_v1.h>
++#include <wlr/interfaces/wlr_buffer.h>
+ #include <wlr/types/wlr_scene.h>
+ #include <wlr/types/wlr_screencopy_v1.h>
+ #include <wlr/types/wlr_server_decoration.h>
+@@ -72,6 +73,78 @@
+ 	wl_display_terminate(server->wl_display);
+ }
+ 
++/* The boot logo behind the application until its first picture is there: $CAGE_BACKGROUND is a file with raw XRGB8888
++ * pixels, $CAGE_BACKGROUND_SIZE its size as "width,height". */
++struct cg_background {
++	struct wlr_buffer base;
++	void *data;
++	size_t stride;
++};
++
++static void
++background_destroy(struct wlr_buffer *buffer)
++{
++	struct cg_background *bg = wl_container_of(buffer, bg, base);
++	free(bg->data);
++	free(bg);
++}
++
++static bool
++background_begin_access(struct wlr_buffer *buffer, uint32_t flags, void **data, uint32_t *format, size_t *stride)
++{
++	struct cg_background *bg = wl_container_of(buffer, bg, base);
++	if (flags & WLR_BUFFER_DATA_PTR_ACCESS_WRITE) {
++		return false;
++	}
++	*data = bg->data;
++	*format = 0x34325258; /* DRM_FORMAT_XRGB8888 */
++	*stride = bg->stride;
++	return true;
++}
++
++static void
++background_end_access(struct wlr_buffer *buffer)
++{
++}
++
++static const struct wlr_buffer_impl background_impl = {
++	.destroy = background_destroy,
++	.begin_data_ptr_access = background_begin_access,
++	.end_data_ptr_access = background_end_access,
++};
++
++static void
++background_create(struct wlr_scene *scene)
++{
++	const char *file = getenv("CAGE_BACKGROUND"), *size = getenv("CAGE_BACKGROUND_SIZE");
++	int width = 0, height = 0;
++	if (!file || !size || sscanf(size, "%d,%d", &width, &height) != 2 || width < 1 || height < 1 || width > 8192 ||
++	    height > 8192) {
++		return;
++	}
++	struct cg_background *bg = calloc(1, sizeof(*bg));
++	if (!bg) {
++		return;
++	}
++	bg->stride = (size_t) width * 4;
++	size_t length = bg->stride * height;
++	bg->data = malloc(length);
++	FILE *f = fopen(file, "rb");
++	bool ok = bg->data && f && fread(bg->data, 1, length, f) == length && fgetc(f) == EOF;
++	if (f) {
++		fclose(f);
++	}
++	if (!ok) {
++		wlr_log(WLR_ERROR, "Cannot use the background %s", file);
++		free(bg->data);
++		free(bg);
++		return;
++	}
++	wlr_buffer_init(&bg->base, &background_impl, width, height);
++	wlr_scene_buffer_create(&scene->tree, &bg->base);
++	wlr_buffer_drop(&bg->base);
++}
++
+ static void
+ handle_display_destroy(struct wl_listener *listener, void *data)
+ {
+@@ -360,6 +433,8 @@
+ 		goto end;
+ 	}
+ 
++	background_create(server.scene);
++
+ 	server.scene_output_layout = wlr_scene_attach_output_layout(server.scene, server.output_layout);
+ 
+ 	struct wlr_compositor *compositor = wlr_compositor_create(server.wl_display, 6, server.renderer);

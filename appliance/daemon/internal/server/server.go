@@ -23,6 +23,7 @@ import (
 	"bbxd/changelog"
 	"bbxd/internal/app"
 	"bbxd/internal/files"
+	"bbxd/internal/identity"
 	"bbxd/internal/settings"
 	"bbxd/internal/thumbs"
 	"bbxd/internal/update"
@@ -68,7 +69,7 @@ func (s *Server) auth(next http.Handler) http.Handler {
 			return
 		}
 		_, pw, ok := r.BasicAuth()
-		if !ok || subtle.ConstantTimeCompare([]byte(pw), []byte(s.A.Identity.Password)) != 1 {
+		if !ok || subtle.ConstantTimeCompare([]byte(pw), []byte(s.A.Logins().Password)) != 1 {
 			w.Header().Set("WWW-Authenticate", `Basic realm="Backup Box"`)
 			http.Error(w, "password needed", http.StatusUnauthorized)
 			return
@@ -134,6 +135,9 @@ func (s *Server) routes() {
 	})
 	m.HandleFunc("/api/v1/status", func(w http.ResponseWriter, r *http.Request) { ok(w, a.Status()) })
 	m.HandleFunc("/api/v1/ws", func(w http.ResponseWriter, r *http.Request) {
+		if isLocal(r) {
+			a.ScreenOpened()
+		}
 		ch, cancel := a.Hub.Subscribe()
 		defer cancel()
 		serveWS(w, r, ch)
@@ -194,7 +198,9 @@ func (s *Server) routes() {
 				return
 			}
 		}
-		out := map[string]any{"lists": a.Projects.Lists(q.Get("client"), root)}
+		lists := a.Projects.Lists(q.Get("client"), root)
+		lists.Count(root, q.Get("client"), q.Get("event"), q.Get("crew"))
+		out := map[string]any{"lists": lists}
 		if c, e, cr := q.Get("client"), q.Get("event"), q.Get("crew"); c != "" && e != "" && cr != "" {
 			out["next_card"] = nextCard(root, c, e, cr)
 		}
@@ -337,6 +343,29 @@ func (s *Server) routes() {
 		ok(w, a.Settings.Get())
 	})
 	m.HandleFunc("/api/v1/credentials", s.credentials)
+	// the record of this box: ID, serial number, warranty; changed on its own screen only
+	m.HandleFunc("/api/v1/device", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			var b struct {
+				Serial       string `json:"serial"`
+				Warranty     string `json:"warranty_until"`
+				Subscription string `json:"subscription"`
+			}
+			if !isLocal(r) {
+				fail(w, 403, "only on the box's own screen")
+				return
+			}
+			if decode(r, &b) != nil {
+				fail(w, 400, "bad request")
+				return
+			}
+			if err := a.SetDevice(b.Serial, b.Warranty, b.Subscription); err != nil {
+				fail(w, 400, err.Error())
+				return
+			}
+		}
+		ok(w, map[string]any{"device": a.Device(), "version": a.Cfg.Version})
+	})
 	m.HandleFunc("/api/v1/system", func(w http.ResponseWriter, r *http.Request) { ok(w, s.system()) })
 	m.HandleFunc("/api/v1/log", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
@@ -601,6 +630,17 @@ func (s *Server) credentials(w http.ResponseWriter, r *http.Request) {
 		fail(w, 403, "only on the box's own screen")
 		return
 	}
-	id := s.A.Identity
+	if r.Method == http.MethodPost {
+		var l identity.Logins
+		if decode(r, &l) != nil {
+			fail(w, 400, "bad request")
+			return
+		}
+		if err := s.A.SetLogins(l); err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+	}
+	id := s.A.Logins()
 	ok(w, map[string]any{"password": id.Password, "smb_user": id.SMBUser, "smb_password": id.SMBPassword, "hotspot_ssid": id.HotspotSSID, "hotspot_psk": id.HotspotPSK})
 }

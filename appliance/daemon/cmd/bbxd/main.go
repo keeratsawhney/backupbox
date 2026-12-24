@@ -161,10 +161,19 @@ func splashMain(args []string) int {
 	sys := fs.String("sys", "/sys/class/graphics/fb0", "framebuffer sysfs directory")
 	msg := fs.String("msg", "", "progress line")
 	pct := fs.Int("pct", -1, "progress 0-100, -1 hides the bar")
+	save := fs.String("save", "", "write the picture to this file instead")
 	if fs.Parse(args) != nil {
 		return 2
 	}
-	if err := splash.Paint(*dev, *sys, splash.ReadLook("/data/settings.json", "/run/bbx/look.json"), *msg, *pct); err != nil {
+	look := splash.ReadLook("/data/settings.json", "/run/bbx/look.json")
+	if *save != "" {
+		if _, err := splash.Save(*save, *sys, look, *msg, *pct); err != nil {
+			fmt.Fprintln(os.Stderr, "splash:", err)
+			return 1
+		}
+		return 0
+	}
+	if err := splash.Paint(*dev, *sys, look, *msg, *pct); err != nil {
 		fmt.Fprintln(os.Stderr, "splash:", err)
 		return 1
 	}

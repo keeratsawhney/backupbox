@@ -23,10 +23,16 @@ export COG_PLATFORM_FDO_VIEW_FULLSCREEN=1
 mkdir -p /run/bbx
 exec > "${KIOSK_LOG:-/run/bbx/kiosk.log}" 2>&1
 /usr/libexec/bbx-splash "Starting the app" 80
+# the logo stays behind the browser until the page is there (cage, patched, shows this picture)
+if [ -e /dev/fb0 ] && /usr/bin/bbxd splash -msg "Starting the app" -pct 80 -save /run/bbx/background.raw; then
+	export CAGE_BACKGROUND=/run/bbx/background.raw
+	CAGE_BACKGROUND_SIZE=$(cat /sys/class/graphics/fb0/virtual_size)
+	export CAGE_BACKGROUND_SIZE
+fi
 # wait until the daemon answers (it is started by init in parallel)
 i=0
 while ! wget -q -O /dev/null http://127.0.0.1:8080/api/v1/ping 2>/dev/null; do
 	i=$((i + 1)); [ "$i" -gt 100 ] && break
 	sleep 0.2
 done
-exec cage -s -- cog --platform=wl --scale=1.5 --webprocess-failure=restart http://127.0.0.1:8080/
+exec cage -s -- cog --bg-color="#0f1114" --platform=wl --scale=1.5 --webprocess-failure=restart http://127.0.0.1:8080/

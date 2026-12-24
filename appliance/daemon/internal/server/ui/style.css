@@ -332,3 +332,16 @@ body.osk input{scroll-margin:6px}
 .storage [data-health]{margin-top:6px}
 .jumps .files{padding-right:52px;grid-template-columns:repeat(auto-fill,minmax(84px,1fr))}body.osk .fhead .crumbs{display:none}
 .result .btn.small{min-height:40px;flex:none;padding:0 12px}
+.newrow{gap:8px;align-items:center}.newrow .btn{flex:none}.newrow .field{min-width:0}body.osk .newrow .btn{display:none}
+.chip small{margin-left:5px}
+.loghead{font-weight:700;margin:12px 0 2px}.loghead:first-child{margin-top:0}.logline{display:flex;align-items:center;gap:10px;min-height:40px;border-bottom:1px solid var(--line,#2a2e35)}.logline>.muted{flex:0 0 104px;font-size:13px}.logline .pw{margin:0;overflow-wrap:anywhere}
+/* Home like the first Backup Box page: one card with the steps below each other, the big buttons along the bottom edge */
+.home>.card{flex:1 1 auto;display:flex;flex-direction:column;gap:6px}.home>.bigbtns{margin-top:auto}
+.home .heroT{margin:0;flex:none}.home .check{display:flex;align-items:center;gap:12px;min-height:46px}.home .check .tick{flex:none;width:36px;height:36px}.home .check .btn{flex:none}
+.nmrow{display:flex;align-items:baseline;gap:8px;min-width:0}.nmrow .nm{font-size:17px;font-weight:700;min-width:0}.nmrow .num{flex:none;font-size:14px;color:var(--text)}
+.home .tiles{margin-top:auto;border-top:1px solid var(--line);padding-top:6px;gap:0}.home .tile{min-height:42px;padding:2px 10px;background:none;border:0;border-radius:10px}.home .tile+.tile{border-left:1px solid var(--line);border-radius:0}.home .tile:first-child{padding-left:0}
+.home .btn.xl>span{min-width:0}.home .btn.xl small{display:block}
+.home .job .bar.thick{flex:none}.job .names{flex:1 1 0;min-height:0;overflow:hidden;font-size:13px;color:var(--muted);line-height:1.45}.job .names>:first-child{color:var(--text);font-weight:600}
+.result .tile{color:var(--text)}
+.home .bigbtns{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}.home .bigbtns.one{grid-template-columns:1fr}.home>.job{gap:4px}.home .job .facts{margin:2px 0}.job .names{flex:1 1 20px;min-height:20px}.job .names>div{line-height:20px}
+@media (max-width:420px){.home .btn.xl{padding:0 10px;font-size:16px;gap:8px}}

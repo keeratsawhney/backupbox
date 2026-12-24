@@ -166,6 +166,9 @@ func Link(sysNet, iface string) (up bool, mbps int) {
 	return true, mbps
 }
 
+// UserMap turns the user name the owner chose into the system user.
+const UserMap = "/run/samba/users.map"
+
 // SambaConf writes the configuration of the share. The password is NOT in this file: Samba keeps it
 // in its own database (set with SetPasswordInput).
 //
@@ -187,6 +190,7 @@ func SambaConf(user, shareRoot, host, iface string) string {
 	w("   server multi channel support = no")
 	w("   security = user")
 	w("   map to guest = Never")
+	w("   username map = %s", UserMap)
 	w("   passdb backend = tdbsam:/data/samba/passdb.tdb")
 	w("   state directory = /data/samba")
 	w("   cache directory = /run/samba")

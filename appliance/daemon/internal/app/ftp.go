@@ -74,8 +74,9 @@ func (f *ftpState) apply(s settings.Settings) {
 
 // ftpAuth: the same user and password as the file transfer share (shown on the box's own screen).
 func (a *App) ftpAuth(user, pass string) bool {
-	u := subtle.ConstantTimeCompare([]byte(user), []byte(a.Identity.SMBUser))
-	p := subtle.ConstantTimeCompare([]byte(pass), []byte(a.Identity.SMBPassword))
+	id := a.Logins()
+	u := subtle.ConstantTimeCompare([]byte(user), []byte(id.SMBUser))
+	p := subtle.ConstantTimeCompare([]byte(pass), []byte(id.SMBPassword))
 	return u&p == 1
 }
 

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"bbxd/internal/backup"
@@ -24,6 +25,7 @@ import (
 	"bbxd/internal/power"
 	"bbxd/internal/projects"
 	"bbxd/internal/settings"
+	"bbxd/internal/splash"
 	"bbxd/internal/sysinfo"
 	"bbxd/internal/thumbs"
 	"bbxd/internal/transfer"
@@ -50,28 +52,31 @@ type Config struct {
 
 // App is the whole box.
 type App struct {
-	Cfg        Config
-	Settings   *settings.Store
-	Cards      *cards.Registry
-	History    *backup.History
-	Projects   *projects.Store
-	Media      *media.Manager
-	FTP        *ftpState
-	updNote    UpdateNote
-	updChecked time.Time
-	MaintRun   media.Runner // overrides the program runner for drive maintenance (tests)
-	Power      *power.Controller
-	PowerSys   *power.Sys
-	Meter      *transfer.Meter
-	Thumbs     *thumbs.Service
-	Sizer      *files.Sizer
-	Sys        *sysinfo.Reader
-	Identity   *identity.Identity
-	Updater    *update.Updater
-	Wifi       *wifi.WPA
-	Hub        *Hub
-	Log        *Logger
-	Tasks      *Tasks
+	Cfg                   Config
+	Settings              *settings.Store
+	Cards                 *cards.Registry
+	History               *backup.History
+	Projects              *projects.Store
+	Media                 *media.Manager
+	FTP                   *ftpState
+	updNote               UpdateNote
+	updChecked            time.Time
+	MaintRun              media.Runner // overrides the program runner for drive maintenance (tests)
+	Power                 *power.Controller
+	PowerSys              *power.Sys
+	Meter                 *transfer.Meter
+	Thumbs                *thumbs.Service
+	Sizer                 *files.Sizer
+	Sys                   *sysinfo.Reader
+	Identity              *identity.Identity // read it with Logins(): the owner can change it
+	identMu               sync.RWMutex
+	device                identity.Device
+	xferRedo, hotspotRedo bool // under mu: the logins changed
+	Updater               *update.Updater
+	Wifi                  *wifi.WPA
+	Hub                   *Hub
+	Log                   *Logger
+	Tasks                 *Tasks
 
 	mu          sync.Mutex
 	job         *Job
@@ -83,6 +88,8 @@ type App struct {
 	cdPoweroff  func()
 	clockManual bool
 	health      map[string]sysinfo.DriveHealth
+	bootLook    splash.Look
+	screenUp    atomic.Bool
 	lastPower   power.State
 	updStart    sync.Mutex
 	pairing     string
@@ -128,7 +135,12 @@ func New(cfg Config) (*App, error) {
 		return nil, fmt.Errorf("identity: %w", err)
 	}
 	a := &App{Cfg: cfg, Identity: id, previews: map[string]*Preview{}, Now: time.Now}
+	dev, derr := identity.OpenDevice(filepath.Join(cfg.DataDir, "identity"), filepath.Join(cfg.ProcRoot, "device-tree"), id.Hostname)
+	a.device = dev
 	a.Log = NewLogger(filepath.Join(cfg.DataDir, "log", "bbx.log"))
+	if derr != nil {
+		a.Log.Printf("could not keep the device record: %v", derr)
+	}
 	a.Hub = NewHub()
 	a.Tasks = NewTasks(a.Hub)
 	a.Settings = settings.Open(filepath.Join(cfg.DataDir, "settings.json"))
@@ -291,6 +303,9 @@ func (a *App) tick(now time.Time, n int) {
 	if n%2 == 0 {
 		a.readBattery()
 	}
+	if n%5 == 3 && a.Cfg.RealPower {
+		a.keepBootLogo()
+	}
 	running := a.job != nil && a.job.running()
 	in := power.Inputs{BackupRunning: running, TaskRunning: a.Tasks.Busy(), TransferActive: a.Meter.Active()}
 	a.Power.Update(now, in)
@@ -416,7 +431,7 @@ func (a *App) markGoodLater(ctx context.Context, after time.Duration) {
 	case <-time.After(after):
 	}
 	if !a.trialPassed(ctx) {
-		a.Log.Printf("this version cannot reach the update server: leaving it unmarked, the old one comes back")
+		a.Log.Printf("this version cannot reach the update server or shows nothing on the screen: leaving it unmarked, the old one comes back")
 		return
 	}
 	if out, err := exec.Command("rauc", "status", "mark-good").CombinedOutput(); err != nil {

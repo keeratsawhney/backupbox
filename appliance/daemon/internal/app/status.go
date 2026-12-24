@@ -129,7 +129,7 @@ func (a *App) Status() StatusDoc {
 	ti := a.transferNow
 	b := a.batStatus
 	a.mu.Unlock()
-	ti.SetShare(a.Identity.Hostname+".local", a.cableAddr(), a.Identity.SMBUser)
+	ti.SetShare(a.Identity.Hostname+".local", a.cableAddr(), a.Logins().SMBUser)
 	if ti.Link {
 		doc.Transfer = &ti
 	}

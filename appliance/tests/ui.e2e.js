@@ -19,7 +19,7 @@ const SP = process.env.BBX_OUT || '.';
     await p.waitForTimeout(600);
     await shot('01-home');
     // wizard
-    await p.click('text=Back up…');
+    await p.click('[data-act=start]');
     await p.waitForSelector('#nm');
     await shot('02-wizard-client');
     const nsteps = await p.locator('.steps i').count();
@@ -121,7 +121,7 @@ const SP = process.env.BBX_OUT || '.';
     await p.reload(); await p.waitForSelector('#tabs button');
     // known card: second run asks only for the event
     await p.click('#tabs [data-tab=home]'); await p.waitForTimeout(800);
-    await p.click('text=Back up…'); await p.waitForSelector('#nm'); await shot('19-known-card'); if (await p.locator('.steps i').count() !== 1) errs.push(name + ': known card did not skip to the event');
+    await p.click('[data-act=start]'); await p.waitForSelector('#nm'); await shot('19-known-card'); if (await p.locator('.steps i').count() !== 1) errs.push(name + ': known card did not skip to the event');
     await ctx.close();
   }
   await run('kiosk', { width: 533, height: 320 }, 2);

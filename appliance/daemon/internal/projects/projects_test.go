@@ -3,6 +3,7 @@ package projects
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -56,5 +57,25 @@ func TestNextCardAndEventName(t *testing.T) {
 	tm := time.Date(2026, 12, 5, 18, 30, 0, 0, time.UTC)
 	if EventName(tm, false, "") != "2026-12-05" || EventName(tm, true, "") != "2026-12-05 1830" || EventName(tm, true, "Sangeet") != "2026-12-05 1830 Sangeet" {
 		t.Fatal("event name")
+	}
+}
+
+func TestCardsAreCounted(t *testing.T) {
+	d := t.TempDir()
+	for _, f := range []string{"Smith/2026-12-05 1830 Wedding/Crew A/Card 1", "Smith/2026-12-05 1830 Wedding/Crew A/Card 10", "Smith/2026-12-05 1830 Wedding/Crew A/Card 2",
+		"Smith/2026-12-05 1830 Wedding/Crew B/Card 1", "2026-01-02_old/x", "card_ABCD", "tims"} {
+		if err := os.MkdirAll(filepath.Join(d, f), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := Open(filepath.Join(t.TempDir(), "p.json"))
+	_ = s.Remember("Jones", "x", "Crew Z")
+	l := s.Lists("Smith", d)
+	l.Count(d, "Smith", "2026-12-05 1830 Wedding", "Crew A")
+	if strings.Join(l.Clients, ",") != "Jones,Smith" {
+		t.Fatal("clients", l.Clients)
+	}
+	if l.EventCards["2026-12-05 1830 Wedding"] != 4 || l.CrewCards["Crew A"] != 3 || strings.Join(l.Crews, ",") != "Crew A,Crew B,Crew Z" || strings.Join(l.Cards, ",") != "Card 1,Card 2,Card 10" {
+		t.Fatalf("%+v", l)
 	}
 }

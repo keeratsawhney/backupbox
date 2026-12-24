@@ -218,6 +218,16 @@ func TestStopKeepsCopiedFilesAndNextRunContinues(t *testing.T) {
 	if err := a.StopBackup(); err == nil {
 		t.Fatal("nothing to stop")
 	}
+	// the same card again: the box knows it and asks only for the event, the copy goes on in the same folder
+	if kc, _, _ := a.Known(card); !kc.Known || kc.Event != "E" || kc.Card != "Card 1" {
+		t.Fatalf("a stopped card is not remembered: %+v", kc)
+	}
+	if _, err := a.StartBackup(StartRequest{CardID: card.ID, Event: "E"}); err != nil {
+		t.Fatal(err)
+	}
+	if j = e.wait(t); j.State != "done" || j.Folder != "A/E/C/Card 1" || !j.Report.Complete {
+		t.Fatalf("%+v", j)
+	}
 }
 
 func TestNoBackupWithoutDriveOrCard(t *testing.T) {
@@ -261,10 +271,16 @@ func TestFileOpsAreTasksAndRefusedDuringBackup(t *testing.T) {
 	}
 }
 
-type fakeXfer struct{ ups, downs int }
+type fakeXfer struct {
+	ups, downs int
+	user, pw   string
+}
 
-func (f *fakeXfer) Up(user, pw, host string) (string, error) { f.ups++; return "192.168.7.1", nil }
-func (f *fakeXfer) Down()                                    { f.downs++ }
+func (f *fakeXfer) Up(user, pw, host string) (string, error) {
+	f.ups, f.user, f.pw = f.ups+1, user, pw
+	return "192.168.7.1", nil
+}
+func (f *fakeXfer) Down() { f.downs++ }
 
 func TestTransferModeFollowsTheCable(t *testing.T) {
 	a := newEnv(t).a

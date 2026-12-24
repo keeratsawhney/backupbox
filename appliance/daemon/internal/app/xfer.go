@@ -27,10 +27,18 @@ func (a *App) xferTick(link bool) {
 	}
 	a.mu.Lock()
 	was := a.xferUp
+	redo := a.xferRedo && was && link
+	a.xferRedo = false
+	if redo {
+		a.xferUp, was = false, false
+	}
 	a.mu.Unlock()
+	if redo {
+		a.Xfer.Down()
+	}
 	switch {
 	case link && !was:
-		id := a.Identity
+		id := a.Logins()
 		addr, err := a.Xfer.Up(id.SMBUser, id.SMBPassword, id.Hostname)
 		if err != nil {
 			a.Log.Printf("file transfer mode could not start: %v", err)
@@ -56,6 +64,9 @@ type ExecXfer struct {
 	mu                             sync.Mutex
 	procs                          []*exec.Cmd
 }
+
+// SystemUser is the user of the system that Samba logs in as (board/bbx/users.table).
+const SystemUser = "bbx"
 
 // DirectAddr is the box's address when the computer is plugged straight in and nothing hands out addresses.
 const DirectAddr = "192.168.7.1"
@@ -95,12 +106,16 @@ func (e *ExecXfer) Up(user, password, host string) (string, error) {
 		}
 		e.add(dm)
 	}
+	// the owner's user name stands for the one system user (made in the image, /etc is read-only)
+	if err := os.WriteFile(transfer.UserMap, []byte("!"+SystemUser+" = "+user+"\n"), 0o600); err != nil {
+		return "", err
+	}
 	conf := filepath.Join(e.Dir, "smb.conf")
-	if err := os.WriteFile(conf, []byte(transfer.SambaConf(user, e.MediaBase, host, e.Iface)), 0o600); err != nil {
+	if err := os.WriteFile(conf, []byte(transfer.SambaConf(SystemUser, e.MediaBase, host, e.Iface)), 0o600); err != nil {
 		return "", err
 	}
 	// the password goes in over stdin, never on a command line
-	pw := exec.Command("smbpasswd", "-c", conf, "-a", "-s", user)
+	pw := exec.Command("smbpasswd", "-c", conf, "-a", "-s", SystemUser)
 	pw.Stdin = strings.NewReader(password + "\n" + password + "\n")
 	if err := pw.Run(); err != nil {
 		e.Down()

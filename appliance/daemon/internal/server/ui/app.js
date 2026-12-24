@@ -497,7 +497,7 @@ function go(id) {
 // ---------- HOME ----------
 VIEWS.home = function (root) {
   const sc = h('div', { class: 'home' }); root.append(sc);
-  let key = '';
+  let key = '', names = [];
   function status() {
     const sig = JSON.stringify([S.job, S.cards, S.backup_drive, S.transfer, S.last_backup, S.mirror_drive, S.tasks.length, lang]);
     if (S.job && S.job.state && ['copying', 'verifying', 'planning', 'mirror'].includes(S.job.state)) { drawJob(); return; }
@@ -514,9 +514,9 @@ VIEWS.home = function (root) {
         h('div', { class: 'row between' }, el('label', 'heroT'), el('pct', 'pct num')),
         h('div', { class: 'bar thick' }, h('i', { 'data-j': 'bar' })),
         h('div', { class: 'facts' }, el('speed', 'num'), el('files', 'num'), el('eta', 'num')),
-        el('folder', 'trunc'), el('current', 'small muted trunc'),
-        h('button', { class: 'btn danger wide', onclick: () => confirmDlg(t('confirmStop'), t('confirmStopText'), t('stopBackup'), true, () => api('backup/stop', {}).then(refresh).catch(fail)) }, ico('close'), t('stopBackup')));
-      sc.append(card);
+        el('folder', 'trunc'), h('div', { class: 'names', 'data-j': 'names' }), el('drive', 'small muted trunc'));
+      names = [];
+      sc.append(card, h('div', { class: 'bigbtns one' }, h('button', { class: 'btn xl danger', 'data-act': 'stop', onclick: () => confirmDlg(t('confirmStop'), t('confirmStopText'), t('stopBackup'), true, () => api('backup/stop', {}).then(refresh).catch(fail)) }, ico('close', 1.4), h('span', null, t('stopBackup')))));
     }
     const set = (k, v) => { const e = card.querySelector('[data-j=' + k + ']'); if (e.textContent !== v) e.textContent = v; };
     const pc = Math.min(100, p.percent || 0);
@@ -526,7 +526,9 @@ VIEWS.home = function (root) {
     set('speed', mbps(p.speed || 0) + ' ' + t('speed'));
     set('files', (p.done_files || 0) + ' ' + t('of') + ' ' + (p.total_files || 0) + ' ' + t('files_'));
     set('eta', p.eta >= 0 ? dur(p.eta) + ' ' + t('eta') : '');
-    set('folder', folderName(j.folder)); set('current', p.current || '');
+    set('folder', folderName(j.folder)); set('drive', S.backup_drive ? S.backup_drive.name + ' · ' + bytes(S.backup_drive.free) + ' ' + t('free') : '');
+    // the files, the one that is copied now first
+    if (p.current && p.current !== names[0]) { names = [p.current].concat(names).slice(0, 3); card.querySelector('[data-j=names]').replaceChildren(...names.map(x => h('div', { class: 'trunc' }, x.split('/').pop()))); }
   }
   const tile = (icon, cls, key, val, fn, id) => h('button', { class: 'tile ' + cls, 'data-tile': id, onclick: fn }, h('span', { class: 'k' }, ico(icon), h('span', { class: 'trunc' }, key)), h('span', { class: 'v trunc' }, val));
   function draw() {
@@ -539,15 +541,17 @@ VIEWS.home = function (root) {
     const broken = over && !(j.state === 'done' && j.report && j.report.complete);
     const nothingNew = can && !many && !broken && pv0 && pv0.new === 0 && pv0.already > 0;
     const title = nothingNew ? t('allSafe') : can ? t('readyTo') : !bd ? t('noDrive') : t('noCard');
-    const check = (ok, label, name, ...rest) => h('div', { class: 'check' }, h('i', { class: 'tick ' + (ok ? 'ok' : 'no') }, ico(ok ? 'check' : 'warn', 1.2)),
-      h('div', { style: 'min-width:0' }, h('div', { class: 'small muted trunc' }, label), ok ? h('div', { class: 'nm trunc' }, name) : h('div', { class: 'hint' }, name), rest));
-    const cardText = !c0 ? null : many ? S.cards.length + ' ' + t('cards_') : pv0 ? (pv0.new ? pv0.new + ' ' + t('newShort') + ' · ' + bytes(pv0.new_bytes) : t('nothingNew')) : bytes(c0.used) + ' ' + t('used');
-    const hero = () => h('div', { class: 'card hero ' + (can ? 'ready' : 'wait'), 'data-hero': can ? 'ready' : 'wait' }, h('div', { class: 'heroT trunc' }, title), h('div', { class: 'checks' },
-      check(!!bd, t('backupDrive'), bd ? bd.name : t('noDriveHint'), bd ? h('div', { class: 'small num trunc' }, bytes(bd.free) + ' ' + t('free') + (bd.cards_left != null ? ' · ' + cardsLeft(bd) : '')) : null, bd && bd.total ? h('div', { class: 'bar' + (bd.used / bd.total > 0.92 ? ' bad' : '') }, h('i', { style: 'width:' + Math.round(bd.used / bd.total * 100) + '%' })) : null),
-      check(!!c0, t('memCard'), c0 ? S.cards.map(c => c.name).join(', ') : t('cardHintShort'), c0 ? h('div', { class: 'small num trunc' }, cardText) : null, c0 && pv0 && pv0.already && pv0.new ? h('div', { class: 'small muted trunc' }, pv0.already + ' ' + t('alreadyDone')) : null)));
+    // the steps, one below the other: 1 where to, 2 what from
+    const step = (ok, label, name, small, btn) => h('div', { class: 'check' }, h('i', { class: 'tick ' + (ok ? 'ok' : 'no') }, ico(ok ? 'check' : 'warn', 1.3)),
+      h('div', { class: 'grow' }, h('div', { class: 'small muted trunc' }, label), h('div', { class: 'nmrow' }, h('span', { class: ok ? 'nm trunc' : 'hint' }, name), small ? h('span', { class: 'num' }, small) : null)), btn || null);
+    const cardText = !c0 ? null : many ? null : pv0 ? (pv0.new ? pv0.new + ' ' + t('newShort') + ' · ' + bytes(pv0.new_bytes) : t('nothingNew')) : bytes(c0.used) + ' ' + t('used');
+    const drives = () => { SYS.part = 'drives'; go('system'); };
+    const hero = () => [h('div', { class: 'heroT trunc' }, title),
+      step(!!bd, '1 · ' + t('backupDrive') + (bd && bd.cards_left != null ? ' · ' + cardsLeft(bd) : ''), bd ? bd.name : t('noDriveHint'), bd ? bytes(bd.free) + ' ' + t('free') : null, bd ? h('button', { class: 'btn small', 'data-act': 'drive', onclick: drives }, t('change')) : null),
+      step(!!c0, '2 · ' + t('memCard') + (many ? ' · ' + S.cards.length + ' ' + t('cards_') : pv0 && pv0.already && pv0.new ? ' · ' + pv0.already + ' ' + t('alreadyDone') : ''), c0 ? S.cards.map(c => c.name).join(', ') : t('cardHintShort'), cardText)];
     const again = c0 && !many && c0.known && c0.known.known;
     const btns = h('div', { class: 'bigbtns' + (c0 ? '' : ' one') },
-      h('button', { class: 'btn xl' + (nothingNew ? '' : ' primary'), 'data-act': 'start', disabled: !can, onclick: () => many ? go('backup') : startWizard(c0.id) }, ico('play', 1.6), h('span', null, t('backUp'), again ? h('small', null, t('knownShort')) : null)),
+      h('button', { class: 'btn xl' + (nothingNew ? '' : ' primary'), 'data-act': 'start', disabled: c0 && !can, onclick: () => many || !c0 ? go('backup') : startWizard(c0.id) }, ico(c0 ? 'play' : 'plus', 1.6), h('span', { class: 'trunc' }, t(c0 ? 'startBackup' : 'newBackup'), again ? h('small', { class: 'trunc' }, [c0.known.client, c0.known.crew, c0.known.card].filter(Boolean).join(' / ') || t('knownShort')) : can && !many ? h('small', { class: 'trunc' }, '→ ' + bd.name) : null)),
       c0 ? h('button', { class: 'btn xl' + (nothingNew ? ' primary' : ''), 'data-act': 'eject', onclick: () => many ? ejectDlg() : confirmEject(c0) }, ico('eject', 1.4), h('span', null, t('ejectCard'))) : null);
     const lb = S.last_backup, tr = S.transfer || {}, tiles = h('div', { class: 'tiles' });
     if (over && bd) tiles.append(tile('drive', '', t('freeSpace'), bytes(bd.free), () => { SYS.part = 'drives'; go('system'); }, 'drive'));
@@ -555,7 +559,8 @@ VIEWS.home = function (root) {
     tiles.append(tile('copy', tr.active ? 'act' : tr.link ? 'good' : '', t('transferShort'), tr.active ? mbps(tr.mbps * 1e6) + ' MB/s' : tr.link ? t('connected') : t('noCable'), transferDlg, 'transfer'));
     if (S.mirror_ready && bd && !S.running) { const m = S.job && S.job.mirror;
       tiles.append(tile('drive', m ? (m.state === 'ok' ? 'good' : m.state === 'failed' ? 'bad' : '') : '', t('secondShort'), m && m.state === 'ok' ? t('complete') : m && m.state === 'failed' ? t('incomplete') : t('ready_'), () => confirmDlg(t('startMirror') + '?', m && m.error ? m.error : S.mirror_drive ? S.mirror_drive.name + ' · ' + bytes(S.mirror_drive.free) + ' ' + t('free') : '', t('startMirror'), false, () => api('backup/mirror', {}).then(refresh).catch(fail)), 'mirror')); }
-    sc.replaceChildren(over ? resultCard(j) : hero(), btns, tiles);
+    const main = over ? resultCard(j) : h('div', { class: 'card hero ' + (can ? 'ready' : 'wait'), 'data-hero': can ? 'ready' : 'wait' }, hero());
+    main.append(tiles); sc.replaceChildren(main, btns);
   }
   const closeBtn = c => [h('button', { class: 'btn', onclick: c }, t('close'))];
   function lastDlg() {
@@ -609,31 +614,33 @@ function wizard(root, cardId) {
   if (!card) { go('home'); return {}; }
   const known = card.known && card.known.known ? card.known : null;
   const v = { card_id: cardId, client: known ? known.client : '', event: '', crew: known ? known.crew : '', card: known ? known.card : '' };
-  const steps = known ? ['event'] : ['client', 'event', 'crew', 'card'];
+  let steps = known ? ['event'] : ['client', 'event', 'crew', 'card'];
   let i = 0, lists = { clients: [], events: [], crews: [] };
   const sc = scroller(); root.append(sc);
   const back = () => { if (i === 0) go('home'); else { i--; draw(); } };
   let sug0 = null;
-  async function load() { try { lists = (await api('projects?client=' + encodeURIComponent(v.client || ''))).lists; } catch (e) {} }
+  async function load() { try { lists = (await api('projects?client=' + encodeURIComponent(v.client || '') + '&event=' + encodeURIComponent(v.event || '') + '&crew=' + encodeURIComponent(v.crew || ''))).lists; } catch (e) {} }
   async function draw() {
     sc.replaceChildren();
     if (i >= steps.length) return confirmStep();
     const st = steps[i];
     await load();
-    const items = (st === 'client' ? lists.clients : st === 'event' ? lists.events : st === 'crew' ? lists.crews : []) || [];
+    const items = (st === 'client' ? lists.clients : st === 'event' ? lists.events : st === 'crew' ? lists.crews : lists.cards) || [];
+    const counts = (st === 'event' ? lists.event_cards : st === 'crew' ? lists.crew_cards : null) || {}, cardsOf = x => counts[x] ? ' · ' + (counts[x] === 1 ? t('card1') : counts[x] + ' ' + t('cards_')) : '';
     const titles = { client: t('pickClient'), event: t('pickEvent'), crew: t('pickCrew'), card: t('pickCardName') };
     sc.replaceChildren(...[
       h('div', { class: 'steps' }, steps.map((_, k) => h('i', { class: k <= i ? 'on' : '' }))),
-      known ? note('info', h('div', null, h('b', null, t('knownCard')), h('div', { class: 'small' }, [known.client, known.crew, known.card].filter(Boolean).join(' › ')))) : null,
+      known ? note('info', h('div', null, h('b', null, t('knownCard')), h('div', { class: 'small' }, [known.client, known.crew, known.card].filter(Boolean).join(' › '))), steps.length > 1 ? null : h('button', { class: 'btn small', 'data-act': 'change', onclick: () => { steps = ['client', 'event', 'crew', 'card']; i = 0; draw(); } }, t('change'))) : null,
       h('div', { class: 'row between askrow' }, h('button', { class: 'btn small oskback', onclick: back }, '‹ ' + t('back')), h('h2', { class: 'ask grow' }, titles[st]), h('div', { class: 'muted small trunc' }, (steps.length > 1 ? t('step') + ' ' + (i + 1) + ' ' + t('of') + ' ' + steps.length : card.name))),
       i > 0 ? h('div', { class: 'trail' }, steps.slice(0, i).map((k, n) => h('button', { onclick: () => { i = n; draw(); } }, v[k]))) : null].filter(Boolean));
-    const inp = h('input', { type: 'text', placeholder: t('newName'), autocomplete: 'off', value: v[st] || '', id: 'nm' });
+    const inp = h('input', { type: 'text', placeholder: st === 'event' ? t('newEvent') : t('newName'), autocomplete: 'off', value: v[st] || '', id: 'nm' });
     const chips = h('div', { class: 'chips' });
     const pick = val => { if (steps[i] !== st || !inp.isConnected) return; v[st] = val; i++; draw(); }; // a double tap must not skip a step
     const lp = S.last_project;
     if (i === 0 && !known && lp && lp.client && lp.event && lp.crew) sc.append(h('button', { class: 'btn wide same', 'data-same': 1, onclick: () => { v.client = lp.client; v.event = lp.event; v.crew = lp.crew; i = 3; draw(); } }, h('span', { class: 'trunc' }, t('sameAs') + ': ' + [lp.client, lp.event, lp.crew].join(' › '))));
+    if (known && steps.length === 1 && known.event) sc.append(h('button', { class: 'btn same', 'data-same': 1, onclick: () => pick(known.event) }, h('span', { class: 'trunc' }, t('sameEvent') + ': ' + known.event)));
     const useTyped = () => { const x = inp.value.trim(); if (x) pick(x); };
-    for (const x of items.slice(0, 24)) chips.append(h('button', { class: 'chip' + (v[st] === x ? ' on' : ''), onclick: () => pick(x) }, x));
+    for (const x of items.slice(0, 24)) chips.append(h('button', { class: 'chip' + (v[st] === x ? ' on' : ''), onclick: () => pick(x) }, st === 'card' ? t('again') + ': ' + x : x, cardsOf(x) ? h('small', { class: 'muted' }, cardsOf(x)) : null));
     if (st === 'card') {
       let sug = 'Card 1';
       if (v.client && v.event && v.crew) { try { const r = await api('projects?client=' + encodeURIComponent(v.client) + '&event=' + encodeURIComponent(v.event) + '&crew=' + encodeURIComponent(v.crew)); sug = r.next_card || sug; } catch (e) {} }
@@ -643,7 +650,9 @@ function wizard(root, cardId) {
     // what is typed stays when one goes back; Enter of a real keyboard goes on, "Done" on the screen only closes the keyboard
     inp.addEventListener('input', () => { v[st] = inp.value.trim(); });
     inp.addEventListener('keydown', e => { if (e.key === 'Enter' && e.isTrusted) useTyped(); });
-    sc.append(chips, h('label', { class: 'field' }, inp),
+    // a new event: its date is picked with buttons, the name typed behind it (or left out)
+    const when = st !== 'event' ? null : h('button', { class: 'btn', 'data-act': 'date', onclick: () => eventDateDlg(inp.value, x => { inp.value = x + ' ' + inp.value.replace(STAMP, '').trim(); v.event = inp.value.trim(); }) }, ico('clock'), t('date'));
+    sc.append(chips, h('div', { class: 'row newrow' }, h('label', { class: 'field grow' }, inp), when),
       h('div', { class: 'navbtns' },
         h('button', { class: 'btn', onclick: back }, '‹ ' + t('back')),
         h('button', { class: 'btn primary', onclick: useTyped }, t('next'))));
@@ -1085,6 +1094,7 @@ const PARTS = {
         bx.append(row(t('ftpOn'), ftpSw), ftpErr, ftpLine);
       })),
     ];
+    buttons.push(h('button', { class: 'btn', 'data-open': 'device', onclick: deviceDlg }, ico('info', 1.2), h('span', null, t('thisBox'))));
     if (KIOSK) buttons.push(h('button', { class: 'btn', id: 'showpw', 'data-open': 'access', onclick: credDlg }, ico('lock', 1.2), h('span', null, t('access'))));
     const br = h('input', { type: 'range', min: 5, max: 100, step: 5, value: CFG.brightness, 'aria-label': t('brightness') });
     const brv = h('b', { class: 'num' }, CFG.brightness + '%');
@@ -1109,34 +1119,73 @@ const PARTS = {
   }
 };
 // Date and time with + and -, in the time zone of the box; no typing.
-function clockDlg() {
-  const off = S.clock.offset, base = clockBase ? clockBase.unix + Math.floor((Date.now() - clockBase.at) / 1000) : S.clock.unix;
-  const d = new Date((base + off) * 1000); d.setUTCSeconds(0);
-  if (d.getUTCFullYear() < 2026) d.setUTCFullYear(2026);
-  const h24 = CFG.clock_24h, pad = n => String(n).padStart(2, '0');
-  const cols = [['day', () => d.getUTCDate(), n => d.setUTCDate(d.getUTCDate() + n)],
+// The box's time now, as a date whose UTC fields are the local ones.
+function boxNow() {
+  const base = clockBase ? clockBase.unix + Math.floor((Date.now() - clockBase.at) / 1000) : S.clock.unix, d = new Date((base + S.clock.offset) * 1000);
+  d.setUTCSeconds(0); if (d.getUTCFullYear() < 2026) d.setUTCFullYear(2026); return d;
+}
+// Day, month, year (and time) with + and - above and below each value; changes d.
+function datePicker(d, h24, time) {
+  const pad = n => String(n).padStart(2, '0');
+  let cols = [['day', () => d.getUTCDate(), n => d.setUTCDate(d.getUTCDate() + n)],
     ['month', () => d.toLocaleDateString(lang, { month: 'short', timeZone: 'UTC' }), n => { const x = d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + n); d.setUTCDate(Math.min(x, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate())); }],
-    ['year', () => d.getUTCFullYear(), n => { const x = d.getUTCDate(), m = d.getUTCMonth(); d.setUTCDate(1); d.setUTCFullYear(Math.max(2026, d.getUTCFullYear() + n)); d.setUTCDate(Math.min(x, new Date(Date.UTC(d.getUTCFullYear(), m + 1, 0)).getUTCDate())); }],
-    ['hour', () => h24 ? pad(d.getUTCHours()) : d.getUTCHours() % 12 || 12, n => d.setUTCHours(d.getUTCHours() + n)],
-    ['minute', () => pad(d.getUTCMinutes()), n => d.setUTCMinutes(d.getUTCMinutes() + n)]];
-  if (!h24) cols.push(['ampm', () => d.getUTCHours() < 12 ? 'AM' : 'PM', () => d.setUTCHours((d.getUTCHours() + 12) % 24)]);
-  const vals = cols.map(() => h('b'));
-  const show = () => cols.forEach((c, k) => { vals[k].textContent = c[1](); });
+    ['year', () => d.getUTCFullYear(), n => { const x = d.getUTCDate(), m = d.getUTCMonth(); d.setUTCDate(1); d.setUTCFullYear(Math.max(2020, d.getUTCFullYear() + n)); d.setUTCDate(Math.min(x, new Date(Date.UTC(d.getUTCFullYear(), m + 1, 0)).getUTCDate())); }]];
+  if (time) cols = cols.concat([['hour', () => h24 ? pad(d.getUTCHours()) : d.getUTCHours() % 12 || 12, n => d.setUTCHours(d.getUTCHours() + n)],
+    ['minute', () => pad(d.getUTCMinutes()), n => d.setUTCMinutes(d.getUTCMinutes() + n)]]);
+  if (time && !h24) cols.push(['ampm', () => d.getUTCHours() < 12 ? 'AM' : 'PM', () => d.setUTCHours((d.getUTCHours() + 12) % 24)]);
+  const vals = cols.map(() => h('b')), show = () => cols.forEach((c, k) => { vals[k].textContent = c[1](); });
   const body = h('div', { class: 'picker' }, cols.map((c, k) => h('div', { 'data-pick': c[0] },
     h('button', { class: 'btn', 'aria-label': '+', onclick: () => { c[2](1); show(); } }, '+'), vals[k], h('button', { class: 'btn', 'aria-label': '-', onclick: () => { c[2](-1); show(); } }, '−'))));
-  show();
-  sheet(t('setClock'), body, c => [h('button', { class: 'btn', onclick: c }, t('cancel')), h('button', { class: 'btn primary', 'data-act': 'setclock', onclick: async () => {
+  show(); return body;
+}
+function clockDlg() {
+  const d = boxNow(), off = S.clock.offset;
+  sheet(t('setClock'), datePicker(d, CFG.clock_24h, true), c => [h('button', { class: 'btn', onclick: c }, t('cancel')), h('button', { class: 'btn primary', 'data-act': 'setclock', onclick: async () => {
     try { await api('clock', { unix: Math.floor(d.getTime() / 1000) - off }); c(); refresh(); } catch (e) { fail(e); } } }, t('ok'))], { center: true });
 }
+// The date (and time) of an event. cb gets "2026-12-24 1830" or "2026-12-24": folders sort by it.
+const STAMP = /^(\d{4})-(\d\d)-(\d\d)(?: (\d\d)(\d\d))?/;
+function eventDateDlg(old, cb) {
+  const d = boxNow(), m = STAMP.exec(old || ''), pad = n => String(n).padStart(2, '0'); let time = !m || !!m[4];
+  if (m) d.setTime(Date.UTC(+m[1], m[2] - 1, +m[3], +(m[4] || 12), +(m[5] || 0))); else d.setUTCMinutes(0);
+  const box = h('div'), draw = () => box.replaceChildren(h('div', { class: 'chips' }, h('button', { class: 'chip' + (time ? ' on' : ''), 'data-time': 1, onclick: () => { time = true; draw(); } }, t('withTime')), h('button', { class: 'chip' + (time ? '' : ' on'), 'data-time': 0, onclick: () => { time = false; draw(); } }, t('noTime'))), datePicker(d, (CFG || {}).clock_24h, time));
+  draw();
+  sheet(t('whenEvent'), box, c => [h('button', { class: 'btn', onclick: c }, t('cancel')), h('button', { class: 'btn primary', 'data-act': 'setdate', onclick: () => { c(); cb(d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) + (time ? ' ' + pad(d.getUTCHours()) + pad(d.getUTCMinutes()) : '')); } }, t('ok'))], { center: true });
+}
+// Names and passwords: shown, and changed with the pencil, on the box's own screen only.
 async function credDlg() {
-  try {
-    const c = await api('credentials');
-    sheet(t('loginTitle'), h('div', null,
-      h('div', { class: 'muted small' }, t('password')), h('div', { class: 'pw' }, c.password),
-      h('div', { class: 'muted small', style: 'margin-top:8px' }, t('transfer') + ' · ' + t('user')), h('div', { class: 'pw' }, c.smb_user),
-      h('div', { class: 'muted small', style: 'margin-top:8px' }, t('transfer') + ' · ' + t('password')), h('div', { class: 'pw' }, c.smb_password),
-      c.hotspot_ssid ? h('div', { class: 'muted small', style: 'margin-top:8px' }, 'Wi-Fi: ' + c.hotspot_ssid + ' / ' + c.hotspot_psk) : null), c2 => [h('button', { class: 'btn', onclick: c2 }, t('close'))]);
-  } catch (e) { fail(e); }
+  let c; try { c = await api('credentials'); } catch (e) { fail(e); return; }
+  const body = h('div'), app = t('appLogin'), tr = t('fileTransfer'), wf = t('ownWifi');
+  const LINES = [[app, null], [t('user'), t('anyUser')], [t('password'), 'password'], [tr, null], [t('user'), 'smb_user'], [t('password'), 'smb_password']].concat(c.hotspot_ssid ? [[wf, null], [t('name'), 'hotspot_ssid'], [t('password'), 'hotspot_psk']] : []);
+  const draw = () => { let head = ''; body.replaceChildren(...LINES.map(([label, key]) => {
+    if (key === null) { head = label; return h('div', { class: 'loghead' }, label); }
+    if (!(key in c)) return h('div', { class: 'logline' }, h('span', { class: 'muted' }, label), h('div', { class: 'grow' }, key));
+    const title = head + ' · ' + label;
+    return h('div', { class: 'logline' }, h('span', { class: 'muted' }, label), h('div', { class: 'grow pw' }, c[key]), h('button', { class: 'btn small', 'data-edit': key, onclick: () => editDlg(title, c[key], { hint: /user|ssid/.test(key) ? '' : t('pwRule') + (key === 'password' ? ' ' + t('pwApp') : ''), max: key === 'hotspot_ssid' ? 32 : key === 'smb_user' ? 31 : 63 }, async v => { c = await api('credentials', { [key]: v }); draw(); toast(t('saved')); }) }, t('change')));
+  })); };
+  draw(); sheet(t('loginTitle'), body, x => [h('button', { class: 'btn', onclick: x }, t('close'))]);
+}
+// One value with a field and Save; the window stays open and says why when the box does not take it.
+function editDlg(title, val, o, save) {
+  const inp = h('input', { type: 'text', value: val || '', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: title, maxlength: o.max || 60, id: 'editval' }), msg = h('div', { class: 'small muted' }, o.hint || '');
+  let close; const go_ = async () => { const v = inp.value.trim(); if (!v && !o.empty) return; try { await save(v); close(); } catch (e) { msg.className = 'small err'; const k = 'e_' + e.message; msg.textContent = t(k) === k ? e.message : t(k); } };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') go_(); });
+  sheet(title, h('div', null, h('label', { class: 'field' }, inp), msg), c => { close = c; return [h('button', { class: 'btn', onclick: c }, t('cancel')), h('button', { class: 'btn primary', 'data-act': 'saveval', onclick: go_ }, t('save'))]; }, { center: true });
+  setTimeout(() => { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); if (KIOSK) oskShow(); }, 50);
+}
+// This box: its ID for service, and what is filled in when it is sold.
+async function deviceDlg() {
+  let r; try { r = await api('device'); } catch (e) { fail(e); return; }
+  let d = r.device; const body = h('div');
+  const date = v => v ? new Date(v + 'T00:00:00Z').toLocaleDateString(lang, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '';
+  const put = async x => { d = (await api('device', Object.assign({ serial: d.serial, warranty_until: d.warranty_until, subscription: d.subscription }, x))).device; draw(); };
+  const line = (label, v, key, edit) => h('div', { class: 'logline' }, h('span', { class: 'muted' }, label), h('div', { class: 'grow ' + (key ? '' : 'pw') }, v || h('span', { class: 'muted' }, t('notSet'))), key && KIOSK ? h('button', { class: 'btn small', 'data-edit': key, onclick: edit }, t('change')) : null);
+  const draw = () => body.replaceChildren(line(t('deviceId'), d.id), line(t('model'), d.model || '–'),
+    line(t('serialNo'), d.serial, 'serial', () => editDlg(t('serialNo'), d.serial, { empty: true }, v => put({ serial: v }))),
+    line(t('warranty'), date(d.warranty_until), 'warranty', () => { const x = d.warranty_until ? new Date(d.warranty_until + 'T00:00:00Z') : boxNow(); sheet(t('warranty'), datePicker(x, false, false), c => [h('button', { class: 'btn', onclick: () => { c(); put({ warranty_until: '' }).catch(fail); } }, t('notSet')), h('button', { class: 'btn primary', 'data-act': 'savedate', onclick: () => { c(); put({ warranty_until: x.toISOString().slice(0, 10) }).catch(fail); } }, t('ok'))], { center: true }); }),
+    line(t('subscription'), d.subscription, 'subscription', () => editDlg(t('subscription'), d.subscription, { empty: true }, v => put({ subscription: v }))),
+    line(t('version'), r.version));
+  draw(); sheet(t('thisBox'), body, x => [h('button', { class: 'btn', onclick: x }, t('close'))]);
 }
 async function wifiCard(box, set, row, sw) {
   box.append(h('div', { class: 'card' }, h('div', { class: 'muted' }, '…')));

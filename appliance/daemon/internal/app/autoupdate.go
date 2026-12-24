@@ -165,7 +165,7 @@ func (a *App) autoRestart(now time.Time, s settings.Settings) {
 
 // trialPassed tells whether a freshly started update may stay. The box restarted into it by itself while
 // it was online, so the new version has to get online as well: a version that breaks the network could
-// never be repaired from afar. Everything else (a manual restart, later starts) passes.
+// never be repaired from afar. The page must also have opened on the box's own screen, when there is one. Everything else (a manual restart, later starts) passes.
 func (a *App) trialPassed(ctx context.Context) bool {
 	if a.Cfg.ManifestURL == "" || a.triedVersion() != a.Cfg.Version || !a.onTrial() {
 		return true
@@ -174,7 +174,7 @@ func (a *App) trialPassed(ctx context.Context) bool {
 		cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		st := a.Updater.Check(cctx)
 		cancel()
-		if st.Online {
+		if st.Online && (a.screenUp.Load() || !a.hasScreen()) {
 			return true
 		}
 		select {

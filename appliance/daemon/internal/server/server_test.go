@@ -288,3 +288,25 @@ func TestUIServesAndHasNoQRCodes(t *testing.T) {
 	}
 	_ = http.StatusOK
 }
+
+func TestLoginsAndDeviceChangeOnlyOnTheBox(t *testing.T) {
+	f := newFixture(t)
+	old := map[string]string{"Authorization": basic(f.a.Identity.Password)}
+	for _, p := range []string{"/api/v1/credentials", "/api/v1/device"} {
+		if w := f.req("POST", p, lan, `{"password":"hacked 1234","serial":"x"}`, old); w.Code != 403 {
+			t.Fatalf("%s from the network: %d", p, w.Code)
+		}
+	}
+	if w := f.req("POST", "/api/v1/credentials", local, `{"password":"studio 12345"}`, nil); w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if w := f.req("GET", "/api/v1/status", lan, "", old); w.Code != 401 {
+		t.Fatal("the old password still works")
+	}
+	if w := f.req("GET", "/api/v1/status", lan, "", map[string]string{"Authorization": basic("studio 12345")}); w.Code != 200 {
+		t.Fatal("the new password does not work")
+	}
+	if w := f.req("POST", "/api/v1/device", local, `{"serial":"YWS-1","warranty_until":"2028-12-24"}`, nil); w.Code != 200 || !strings.Contains(w.Body.String(), "YWS-1") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+}

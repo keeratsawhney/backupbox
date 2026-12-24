@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -132,7 +133,46 @@ type Lists struct {
 	Clients []string `json:"clients"`
 	Events  []string `json:"events"`
 	Crews   []string `json:"crews"`
+	// how many cards an event or a crew has on the drive, and the cards of the chosen crew
+	EventCards map[string]int `json:"event_cards,omitempty"`
+	CrewCards  map[string]int `json:"crew_cards,omitempty"`
+	Cards      []string       `json:"cards,omitempty"`
 }
+
+// Count adds what is on the drive for a client, its event and the crew; crews that work on this event come first.
+func (l *Lists) Count(drive, client, event, crew string) {
+	if drive == "" || Clean(client) == "" {
+		return
+	}
+	root := filepath.Join(drive, Clean(client))
+	l.EventCards = map[string]int{}
+	for _, e := range l.Events {
+		for _, c := range mergeDirs(nil, filepath.Join(root, Clean(e))) {
+			l.EventCards[e] += len(mergeDirs(nil, filepath.Join(root, Clean(e), c)))
+		}
+	}
+	if Clean(event) == "" {
+		return
+	}
+	here := mergeDirs(nil, filepath.Join(root, Clean(event)))
+	l.CrewCards = map[string]int{}
+	for i := len(here) - 1; i >= 0; i-- {
+		l.Crews = front(l.Crews, here[i])
+		l.CrewCards[here[i]] = len(mergeDirs(nil, filepath.Join(root, Clean(event), here[i])))
+	}
+	if Clean(crew) != "" {
+		l.Cards = mergeDirs(nil, filepath.Join(root, Clean(event), Clean(crew)))
+		sort.Slice(l.Cards, func(i, j int) bool {
+			if len(l.Cards[i]) != len(l.Cards[j]) { // Card 2 before Card 10
+				return len(l.Cards[i]) < len(l.Cards[j])
+			}
+			return l.Cards[i] < l.Cards[j]
+		})
+	}
+}
+
+// folders that are no client: made by a system, or named after a card by an older backup program
+var notAName = regexp.MustCompile(`(?i)^(tims|internal|lost\+found|system volume information|\$recycle\.bin|recycler|\d{4}-\d\d-\d\d_.*|card_.*|\d{14}-\d{5}.*)$`)
 
 // Lists returns the names; drive is the backup drive root whose folders are offered as well, and
 // each event/crew carries the number of cards it has on the drive.
@@ -140,11 +180,24 @@ func (s *Store) Lists(client, drive string) Lists {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	l := Lists{Clients: append([]string{}, s.data.Clients...), Events: append([]string{}, s.data.Events[strings.ToLower(Clean(client))]...), Crews: append([]string{}, s.data.Crews...)}
-	l.Clients = mergeDirs(l.Clients, drive)
+	for _, c := range mergeDirs(nil, drive) {
+		if !notAName.MatchString(c) {
+			l.Clients = appendNew(l.Clients, c)
+		}
+	}
 	if client != "" {
 		l.Events = mergeDirs(l.Events, filepath.Join(drive, Clean(client)))
 	}
 	return l
+}
+
+func appendNew(list []string, v string) []string {
+	for _, x := range list {
+		if strings.EqualFold(x, v) {
+			return list
+		}
+	}
+	return append(list, v)
 }
 
 func mergeDirs(list []string, dir string) []string {

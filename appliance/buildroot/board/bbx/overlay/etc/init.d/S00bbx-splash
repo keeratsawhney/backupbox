@@ -1,28 +1,52 @@
 #!/bin/sh
 # First thing at boot: the logo on the screen. Later init scripts move the progress line with bbx-splash.
-# The screen's drivers are modules that would only be loaded with everything else, seconds later, so the ones for the
-# buses a screen can be on are loaded here: controllers first, then what shows up behind them (the panel).
+# The screen's drivers are modules that would only be loaded with everything else, seconds later. The whole chain of the
+# official touch screen is named here, one missing link and there is no picture: the DSI output, the I2C bus, the
+# screen's power and light, the panel and its bridge chip.
+SCREEN="drm-rp1-dsi i2c-designware-platform i2c-mux-pinctrl rpi-panel-attiny-regulator panel-simple tc358762"
+FB=/sys/class/graphics/fb0
+
+# any other screen (HDMI, the emulator): what shows up on the buses; a DSI device says its name only in uevent
 coldplug() {
-	cat /sys/bus/platform/devices/*/modalias /sys/bus/i2c/devices/*/modalias /sys/bus/mipi-dsi/devices/*/modalias \
-		/sys/bus/pci/devices/*/modalias 2>/dev/null | grep -iE 'dsi|gpu|vc4|v3d|hdmi|hvs|pixelvalve|pv|mop|moplet|txp|i2c|panel|regulator|touch|raspberrypi|edt|ilitek|waveshare|1af4' |
+	{
+		cat /sys/bus/platform/devices/*/modalias /sys/bus/i2c/devices/*/modalias /sys/bus/pci/devices/*/modalias /sys/bus/virtio/devices/*/modalias
+		sed -n 's/^MODALIAS=//p' /sys/bus/mipi-dsi/devices/*/uevent
+	} 2>/dev/null | grep -iE 'dsi|gpu|vc4|v3d|hdmi|hvs|pixelvalve|pv|mop|moplet|txp|i2c|panel|bridge|regulator|touch|raspberrypi|edt|ilitek|waveshare|1af4' |
 		sort -u | xargs -r modprobe -abq 2>/dev/null
+}
+
+# the picture the daemon drew ahead of time: no program has to be started for it
+quick() {
+	[ -s /run/bbx/boot-logo.raw ] && IFS=, read -r _ h < $FB/virtual_size && read -r stride < $FB/stride || return 1
+	[ "$(stat -c %s /run/bbx/boot-logo.raw)" = $((stride * h)) ] && cat /run/bbx/boot-logo.raw > /dev/fb0
 }
 case "$1" in
 start)
-	mkdir -p /run/bbx
+	# shellcheck disable=SC2086
+	modprobe -abq $SCREEN 2>/dev/null
 	# what the owner chose (name, logo); read-only, the disk is checked and opened for real in the next script
 	mkdir -p /run/bbx/peek
 	if mount -t ext4 -o ro,noload /dev/mmcblk0p7 /run/bbx/peek 2>/dev/null; then
 		cp /run/bbx/peek/settings.json /run/bbx/look.json 2>/dev/null
+		cp /run/bbx/peek/boot-logo.raw /run/bbx/boot-logo.raw 2>/dev/null
 		umount /run/bbx/peek
 	fi
 	i=0
-	while [ ! -e /dev/fb0 ] && [ "$i" -lt 25 ]; do
-		[ "$i" -lt 4 ] && coldplug
+	while [ ! -e /dev/fb0 ] && [ "$i" -lt 40 ]; do
+		[ $((i % 8)) = 3 ] && coldplug
 		[ -e /dev/fb0 ] && break
-		i=$((i + 1)); sleep 0.1
+		i=$((i + 1)); sleep 0.05
 	done
-	/usr/libexec/bbx-splash "Starting" 5
+	quick 2>/dev/null || /usr/libexec/bbx-splash "Starting" 5
+	# the kernel's text console clears the screen when it takes it over, which can be just after fb0 appears: paint again
+	i=0
+	while [ -e /dev/fb0 ] && [ "$i" -lt 10 ] && [ "$(cat /sys/class/vtconsole/vtcon1/bind 2>/dev/null)" != 1 ]; do
+		i=$((i + 1)); sleep 0.05
+	done
+	[ "$i" -eq 0 ] || quick 2>/dev/null || /usr/libexec/bbx-splash "Starting" 5
+	[ -e /dev/fb0 ] && cut -d' ' -f1 /proc/uptime > /run/bbx/logo-at
+	# the 3D chip and HDMI, for the app
+	modprobe -abq vc4 v3d 2>/dev/null &
 	;;
 esac
 exit 0

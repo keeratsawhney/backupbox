@@ -278,6 +278,18 @@ func (a *App) setProgress(job *Job, state string, p backup.Progress) {
 	a.Hub.Publish("progress", map[string]any{"state": state, "progress": p})
 }
 
+// rememberCard: the box knows the card and offers the names again.
+func (a *App) rememberCard(id cards.Identity, card, drv media.Device, folder string, req StartRequest) {
+	proj := cards.Project{Client: req.Client, Event: req.Event, Crew: req.Crew, Card: req.Card}
+	if err := a.Cards.Record(id, card.Label, drv.ID, folder, proj); err != nil {
+		a.Log.Printf("could not remember the card: %v", err)
+	}
+	_ = a.Projects.Remember(req.Client, req.Event, req.Crew)
+	_ = a.Settings.Update(func(s *settings.Settings) {
+		s.LastProject.Client, s.LastProject.Event, s.LastProject.Crew, s.LastProject.Card = req.Client, req.Event, req.Crew, req.Card
+	})
+}
+
 func (a *App) runBackup(ctx context.Context, job *Job, card, drv media.Device, id cards.Identity, dst, folder string, earlier []string, known bool, req StartRequest) {
 	defer job.cancel()
 	set := a.Settings.Get()
@@ -295,6 +307,8 @@ func (a *App) runBackup(ctx context.Context, job *Job, card, drv media.Device, i
 	job.State = "copying"
 	job.mu.Unlock()
 	a.Log.Printf("plan: %d new, %d already backed up, %d MB to copy", plan.NewFiles(), len(plan.Already), plan.TotalBytes>>20)
+	// from now on: a card that is stopped or pulled out halfway goes on where it was when it comes back
+	a.rememberCard(id, card, drv, folder, req)
 	rep, err := backup.Run(ctx, plan, func(p backup.Progress) { a.setProgress(job, p.Phase, p) })
 	if err != nil {
 		switch {
@@ -314,15 +328,7 @@ func (a *App) runBackup(ctx context.Context, job *Job, card, drv media.Device, i
 			return
 		}
 	}
-	// remember the card and the backup
-	proj := cards.Project{Client: req.Client, Event: req.Event, Crew: req.Crew, Card: req.Card}
-	if err := a.Cards.Record(id, card.Label, drv.ID, folder, proj); err != nil {
-		a.Log.Printf("could not remember the card: %v", err)
-	}
-	_ = a.Projects.Remember(req.Client, req.Event, req.Crew)
-	_ = a.Settings.Update(func(s *settings.Settings) {
-		s.LastProject.Client, s.LastProject.Event, s.LastProject.Crew, s.LastProject.Card = req.Client, req.Event, req.Crew, req.Card
-	})
+	a.rememberCard(id, card, drv, folder, req)
 	_ = a.History.Append(backup.Record{Time: a.Now().Unix(), Client: req.Client, Event: req.Event, Crew: req.Crew, Card: req.Card, Folder: folder, Medium: drv.ID,
 		Files: rep.SourceFiles, Bytes: rep.SourceBytes, New: rep.Copied, Already: rep.Already, Missing: len(rep.Missing), Complete: rep.Complete, Full: rep.Full, Seconds: int(rep.Finished.Sub(rep.Started).Seconds())})
 	lb := &LastBackup{Folder: folder, Time: a.Now().Unix(), Complete: rep.Complete, Files: rep.SourceFiles, Bytes: rep.SourceBytes, New: rep.Copied, Already: rep.Already,

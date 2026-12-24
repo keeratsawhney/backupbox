@@ -53,7 +53,15 @@ func (a *App) WifiTick(now time.Time, r Radio) wifi.Action {
 		CableUp: a.transferNow.Link, WifiForced: now.Before(a.wifiForced), HotspotEnabled: a.Settings.Get().HotspotFallback, LastStationTry: a.lastStation}
 	a.mu.Unlock()
 	act := wifi.Decide(in)
-	id := a.Identity
+	id := a.Logins()
+	a.mu.Lock()
+	redo := a.hotspotRedo && a.hotspot && act == wifi.Nothing
+	a.hotspotRedo = false
+	a.mu.Unlock()
+	if redo { // a new name or password: the network starts again with it
+		_ = r.StopHotspot()
+		act = wifi.StartHotspot
+	}
 	switch act {
 	case wifi.RadioOff:
 		r.RadioOff()

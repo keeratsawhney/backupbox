@@ -50,7 +50,7 @@ func (s bleSource) Drive() string {
 func (s bleSource) Addresses() []string { return Addresses() }
 
 func (s bleSource) Hotspot() (string, string, bool) {
-	id := s.a.Identity
+	id := s.a.Logins()
 	return id.HotspotSSID, id.HotspotPSK, id.HotspotSSID != ""
 }
 
