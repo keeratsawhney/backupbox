@@ -180,7 +180,7 @@ func (a *App) WifiTick(now time.Time, r Radio) wifi.Action {
 		}
 		r.RadioOff()
 		a.mu.Lock()
-		a.radioOff, a.hotspot, a.wifiSSID = true, false, ""
+		a.radioOff, a.hotspot, a.wifiSSID, a.wifiSignal = true, false, "", 0
 		a.mu.Unlock()
 		why := "while the cable is connected"
 		if in.UserOff {

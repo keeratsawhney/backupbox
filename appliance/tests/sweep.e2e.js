@@ -30,7 +30,7 @@ const errs = new Set();
         const x = q.left + q.width / 2, y = q.top + q.height / 2, sc = box(e);
         if (!sc && (q.top < -1 || q.bottom > innerHeight + 1)) out.push('outside the screen: ' + name(e));
         const r = sc ? sc.getBoundingClientRect() : { top: 0, bottom: innerHeight };
-        if (y > Math.max(0, r.top) + 1 && y < Math.min(H, r.bottom) - 1 && x > 0 && x < W) { const hit = document.elementFromPoint(x, y); if (hit && hit !== e && !e.contains(hit) && !hit.contains(e) && !(hit.closest('label') && hit.closest('label').contains(e))) out.push('covered: ' + name(e) + ' by ' + name(hit)); }
+        if (y > Math.max(0, r.top) + 1 && y < Math.min(H, r.bottom) - 1 && x > 0 && x < W) { const hit = document.elementFromPoint(x, y); const bar = hit && hit.closest('.sysnav'), under = bar && !bar.contains(e) && bar.parentElement.contains(e) && bar.parentElement.scrollTop > 0; /* scrolled under the tabs that stay */ if (!under && hit && hit !== e && !e.contains(hit) && !hit.contains(e) && !(hit.closest('label') && hit.closest('label').contains(e))) out.push('covered: ' + name(e) + ' by ' + name(hit)); }
       }
       if (document.documentElement.scrollWidth > W + 1 || document.documentElement.scrollHeight > innerHeight + 1) out.push('the whole page scrolls');
       return out;
