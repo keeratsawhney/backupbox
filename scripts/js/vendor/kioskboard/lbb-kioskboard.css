@@ -255,3 +255,12 @@
 	align-items: flex-start !important;
 	justify-content: flex-start !important;
 }
+
+/* the box's own small screen: the keyboard is only as high as its keys, flush with the bottom edge
+   (the library keeps a minimum height of 210 px, which left a band of 37 px under the keys) */
+@media (max-height: 520px) {
+	#KioskBoard-VirtualKeyboard {
+		min-height: 0 !important;
+		padding: 6px 6px 4px !important;
+	}
+}
