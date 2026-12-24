@@ -24,6 +24,7 @@ type Network struct {
 	Secure    bool   `json:"secure"`
 	Connected bool   `json:"connected"`
 	Saved     bool   `json:"saved"`
+	WPA3      bool   `json:"wpa3,omitempty"` // only WPA3, which this box cannot join
 	SeenAt    int64  `json:"seen_at,omitempty"`
 }
 
@@ -50,7 +51,7 @@ func ParseScan(out string) []Network {
 			continue // hidden network
 		}
 		sig, _ := strconv.Atoi(f[2])
-		n := Network{SSID: ssid, Signal: sig, Secure: strings.Contains(f[3], "WPA") || strings.Contains(f[3], "WEP") || strings.Contains(f[3], "SAE")}
+		n := Network{SSID: ssid, Signal: sig, Secure: strings.Contains(f[3], "WPA") || strings.Contains(f[3], "WEP") || strings.Contains(f[3], "SAE"), WPA3: strings.Contains(f[3], "SAE") && !strings.Contains(f[3], "PSK")}
 		if old, ok := best[ssid]; !ok || sig > old.Signal {
 			best[ssid] = n
 		}
@@ -144,7 +145,8 @@ type Runner func(args ...string) (string, error)
 // WPA is the wpa_supplicant backend.
 type WPA struct {
 	Run   Runner
-	Cache string // file where the last scan is kept
+	Pause time.Duration // between two looks while joining
+	Cache string        // file where the last scan is kept
 }
 
 func (w *WPA) cli(args ...string) (string, error) {
@@ -207,7 +209,20 @@ func (w *WPA) Seen() []Network {
 }
 
 // Merge marks saved and connected networks and adds saved ones that were not seen.
-func Merge(seen []Network, saved []Saved, connected string) []Network {
+func Merge(seen []Network, saved []Saved, connected string) (res []Network) {
+	// the connected one first, then the saved ones, then by signal
+	defer func() {
+		rank := func(n Network) int {
+			switch {
+			case n.Connected:
+				return 0
+			case n.Saved && n.Signal > -100:
+				return 1
+			}
+			return 2
+		}
+		sort.SliceStable(res, func(i, j int) bool { return rank(res[i]) < rank(res[j]) })
+	}()
 	byName := map[string]*Network{}
 	out := make([]Network, 0, len(seen)+len(saved))
 	for _, n := range seen {
@@ -227,52 +242,158 @@ func Merge(seen []Network, saved []Saved, connected string) []Network {
 	return out
 }
 
-// Connect saves (or updates) a network and switches to it.
-func (w *WPA) Connect(ssid, psk string) error {
+// What can go wrong when joining; the screen has its own words for them.
+var (
+	ErrPassword = errors.New("wrong wifi password")
+	ErrNoAnswer = errors.New("wifi does not answer")
+	ErrWPA3     = errors.New("wifi needs wpa3")
+)
+
+// Join switches to a network and returns once the box is connected or it is clear that it does not work. A password
+// makes a new entry, so that a wrong one never replaces one that worked; afterwards every saved network may be used
+// again, also the one from before.
+func (w *WPA) Join(ssid, psk string, wait time.Duration) error {
 	if err := ValidSSID(ssid); err != nil {
 		return err
 	}
 	if err := ValidPSK(psk); err != nil {
 		return err
 	}
+	secure := psk != ""
+	for _, n := range w.Seen() {
+		if n.SSID == ssid {
+			if n.WPA3 {
+				return ErrWPA3
+			}
+			secure = n.Secure
+		}
+	}
 	saved, err := w.Saved()
 	if err != nil {
 		return err
 	}
-	id := -1
+	var old []string
 	for _, s := range saved {
 		if s.SSID == ssid {
-			id = s.ID
+			old = append(old, strconv.Itoa(s.ID))
 		}
 	}
-	if id < 0 {
+	id, fresh := "", psk != "" || len(old) == 0
+	if fresh {
+		if psk == "" && secure {
+			return ErrPassword // the screen asks for it
+		}
 		out, err := w.cli("add_network")
 		if err != nil {
 			return err
 		}
-		id, err = strconv.Atoi(strings.TrimSpace(out))
-		if err != nil {
+		id = strings.TrimSpace(out)
+		if _, err := strconv.Atoi(id); err != nil {
 			return fmt.Errorf("unexpected answer %q", out)
 		}
-		if _, err := w.cli("set_network", strconv.Itoa(id), "ssid", `"`+ssid+`"`); err != nil {
-			return err
+		set := [][]string{{"set_network", id, "ssid", `"` + ssid + `"`}, {"set_network", id, "key_mgmt", "NONE"}}
+		if psk != "" {
+			set[1] = []string{"set_network", id, "psk", `"` + psk + `"`}
+		}
+		for _, c := range set {
+			if _, err := w.cli(c...); err != nil {
+				_, _ = w.cli("remove_network", id)
+				return err
+			}
+		}
+	} else {
+		id, old = old[0], nil
+		if secure {
+			w.repairKey(id)
 		}
 	}
-	n := strconv.Itoa(id)
-	if psk == "" {
-		if _, err := w.cli("set_network", n, "key_mgmt", "NONE"); err != nil {
-			return err
+	done := func() {
+		_, _ = w.cli("enable_network", "all")
+		_, _ = w.cli("save_config")
+	}
+	// drops the network of now and looks for this one only
+	if _, err := w.cli("select_network", id); err != nil {
+		if fresh {
+			_, _ = w.cli("remove_network", id)
 		}
-	} else if _, err := w.cli("set_network", n, "psk", `"`+psk+`"`); err != nil {
+		done()
 		return err
 	}
-	if _, err := w.cli("select_network", n); err != nil {
-		return err
+	err = ErrNoAnswer
+	for end := time.Now().Add(wait); time.Now().Before(end); time.Sleep(w.pause()) {
+		out, _ := w.cli("status")
+		if m := ParseStatus(out); m["wpa_state"] == "COMPLETED" && m["id"] == id {
+			err = nil
+			break
+		}
+		if out, _ = w.cli("list_networks"); secure && tempDisabled(out, id) {
+			err = ErrPassword
+			break
+		}
 	}
-	if _, err := w.cli("save_config"); err != nil {
-		return err
+	if err == nil {
+		for _, o := range old {
+			_, _ = w.cli("remove_network", o)
+		}
+	} else if fresh {
+		_, _ = w.cli("remove_network", id)
 	}
-	return nil
+	done()
+	return err
+}
+
+func (w *WPA) pause() time.Duration {
+	if w.Pause > 0 {
+		return w.Pause
+	}
+	return 250 * time.Millisecond
+}
+
+// tempDisabled: wpa_supplicant puts a network aside for a while when its password was refused.
+func tempDisabled(list, id string) bool {
+	for _, l := range strings.Split(list, "\n") {
+		if f := strings.Split(l, "\t"); len(f) >= 4 && f[0] == id {
+			return strings.Contains(f[3], "TEMP-DISABLED")
+		}
+	}
+	return false
+}
+
+// repairKey: up to 2026.12.7 a tap on "Connect" marked a saved network as one without a password. The password is
+// still there.
+func (w *WPA) repairKey(id string) {
+	if out, _ := w.cli("get_network", id, "key_mgmt"); strings.TrimSpace(out) == "NONE" {
+		_, _ = w.cli("set_network", id, "key_mgmt", "WPA-PSK")
+	}
+}
+
+// Signal is the strength of the connection in dBm, 0 when it is not known.
+func (w *WPA) Signal() int {
+	out, _ := w.cli("signal_poll")
+	n, _ := strconv.Atoi(ParseStatus(out)["RSSI"])
+	if n >= 0 || n < -120 {
+		return 0
+	}
+	return n
+}
+
+// Repair makes networks usable again that older versions switched off or marked as open.
+func (w *WPA) Repair() {
+	saved, err := w.Saved()
+	if err != nil || len(saved) == 0 {
+		return
+	}
+	secure := map[string]bool{}
+	for _, n := range w.Seen() {
+		secure[n.SSID] = n.Secure
+	}
+	for _, s := range saved {
+		if secure[s.SSID] {
+			w.repairKey(strconv.Itoa(s.ID))
+		}
+	}
+	_, _ = w.cli("enable_network", "all")
+	_, _ = w.cli("save_config")
 }
 
 // Forget removes a saved network.
@@ -341,6 +462,8 @@ type PolicyInput struct {
 	Connected        bool // joined to a network
 	InHotspot        bool
 	SavedInRange     bool // a saved network was seen in the last scan
+	UserOff          bool // switched off by hand
+	RadioIsOff       bool // the box switched the radio off
 	CableUp          bool // Ethernet connected: Wi-Fi is off (file transfer mode)
 	WifiForced       bool // "Turn on Wi-Fi" for 30 minutes while a cable is connected
 	HotspotEnabled   bool // setting: hotspot fallback allowed
@@ -365,12 +488,19 @@ const (
 
 // Decide returns the next action. Rules:
 //   - with a cable connected the Wi-Fi radio is off (unless forced on, for 30 minutes);
-//   - without a connection 45 s after boot the hotspot opens (if the setting allows it);
+//   - when the cable is pulled out the radio comes back and joins a saved network;
+//   - without a connection 45 s after boot (or after the radio came back) the hotspot opens (if the setting allows it);
 //   - the hotspot never closes while a phone is connected to it;
 //   - an idle hotspot looks for a saved network again every 5 minutes.
 func Decide(in PolicyInput) Action {
-	if in.CableUp && !in.WifiForced {
+	if in.UserOff || in.CableUp && !in.WifiForced {
+		if in.RadioIsOff {
+			return Nothing
+		}
 		return RadioOff
+	}
+	if in.RadioIsOff {
+		return RadioOn // the cable is gone, or Wi-Fi is wanted beside it
 	}
 	if in.Connected && in.InHotspot {
 		return StopHotspot

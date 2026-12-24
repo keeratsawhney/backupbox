@@ -1,7 +1,9 @@
 package wifi
 
 import (
+	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -78,33 +80,111 @@ func (s *script) run(args ...string) (string, error) {
 	return "OK\n", nil
 }
 
-func TestConnectNewAndExistingNetwork(t *testing.T) {
-	s := &script{out: map[string]string{"list_networks": "network id / ssid / bssid / flags\n3\tHome\tany\t\n", "add_network": "7\n"}}
-	w := &WPA{Run: s.run}
-	if err := w.Connect("Cafe", "secretpass1"); err != nil {
+// fakeWPA behaves like wpa_supplicant as far as joining needs it: the right password for each network is known.
+type fakeWPA struct {
+	nets  map[int]map[string]string // id → ssid, psk, key_mgmt, flags
+	air   map[string]string         // ssid → password
+	next  int
+	cur   int
+	saves int
+}
+
+func (f *fakeWPA) run(a ...string) (string, error) {
+	id := 0
+	if len(a) > 1 {
+		id, _ = strconv.Atoi(a[1])
+	}
+	switch a[0] {
+	case "list_networks":
+		out := "network id / ssid / bssid / flags\n"
+		for i := 0; i < f.next; i++ {
+			if n := f.nets[i]; n != nil {
+				out += fmt.Sprintf("%d\t%s\tany\t%s\n", i, strings.Trim(n["ssid"], `"`), n["flags"])
+			}
+		}
+		return out, nil
+	case "add_network":
+		f.nets[f.next] = map[string]string{"key_mgmt": "WPA-PSK"}
+		f.next++
+		return fmt.Sprintln(f.next - 1), nil
+	case "set_network":
+		f.nets[id][a[2]] = a[3]
+	case "get_network":
+		return f.nets[id][a[2]], nil
+	case "remove_network":
+		delete(f.nets, id)
+	case "enable_network":
+		for _, n := range f.nets {
+			n["flags"] = ""
+		}
+	case "select_network":
+		for _, n := range f.nets {
+			n["flags"] = "[DISABLED]"
+		}
+		n := f.nets[id]
+		n["flags"], f.cur = "", -1
+		want, there := f.air[strings.Trim(n["ssid"], `"`)]
+		switch {
+		case !there:
+		case want == "" && n["key_mgmt"] == "NONE", want != "" && n["key_mgmt"] != "NONE" && n["psk"] == `"`+want+`"`:
+			f.cur = id
+		case n["key_mgmt"] != "NONE":
+			n["flags"] = "[TEMP-DISABLED]"
+		}
+	case "save_config":
+		f.saves++
+	case "status":
+		if n := f.nets[f.cur]; n != nil {
+			return fmt.Sprintf("id=%d\nssid=%s\nwpa_state=COMPLETED\n", f.cur, strings.Trim(n["ssid"], `"`)), nil
+		}
+		return "wpa_state=SCANNING\n", nil
+	}
+	return "OK\n", nil
+}
+
+func TestJoinTellsTheTruth(t *testing.T) {
+	f := &fakeWPA{nets: map[int]map[string]string{0: {"ssid": `"Home"`, "psk": `"homepass1"`, "key_mgmt": "NONE"}, 1: {"ssid": `"Studio"`, "psk": `"studio123"`, "key_mgmt": "WPA-PSK"}},
+		air: map[string]string{"Home": "homepass1", "Studio": "studio123", "Cafe": "", "Phone": "phonepass"}, next: 2, cur: 1}
+	w := &WPA{Run: f.run, Cache: filepath.Join(t.TempDir(), "seen"), Pause: time.Millisecond}
+	w.remember([]Network{{SSID: "Home", Secure: true}, {SSID: "Studio", Secure: true}, {SSID: "Cafe"}, {SSID: "Phone", Secure: true}, {SSID: "New", Secure: true, WPA3: true}})
+	join := func(ssid, psk string) error { return w.Join(ssid, psk, 30*time.Millisecond) }
+	on := func() string { s, _ := w.Status(); return s }
+
+	// a saved network that an older version had marked as open works again without typing the password
+	if err := join("Home", ""); err != nil || on() != "Home" {
+		t.Fatal(err, on())
+	}
+	// a wrong password is said, is not kept, and the other networks stay usable
+	if err := join("Phone", "wrongpass"); err != ErrPassword {
 		t.Fatal(err)
 	}
-	var cmds []string
-	for _, c := range s.calls {
-		cmds = append(cmds, strings.Join(c, " "))
+	l, _ := w.Saved()
+	if len(l) != 2 || f.nets[0]["flags"] != "" || f.nets[1]["flags"] != "" {
+		t.Fatalf("%+v %v", l, f.nets)
 	}
-	got := strings.Join(cmds, "|")
-	for _, want := range []string{"add_network", `set_network 7 ssid "Cafe"`, `set_network 7 psk "secretpass1"`, "select_network 7", "save_config"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("missing %q in %s", want, got)
-		}
-	}
-	s.calls = nil
-	if err := w.Connect("Home", "newpassword"); err != nil {
+	if err := join("Phone", "phonepass"); err != nil || on() != "Phone" {
 		t.Fatal(err)
 	}
-	for _, c := range s.calls {
-		if c[0] == "add_network" {
-			t.Fatal("must update the saved network, not add a second one")
+	// a wrong new password for a saved network does not destroy the good one; a good one replaces it
+	if join("Studio", "studio999") != ErrPassword || join("Studio", "") != nil {
+		t.Fatal("the old password is gone")
+	}
+	f.air["Studio"] = "changed12"
+	if join("Studio", "changed12") != nil {
+		t.Fatal("the new password")
+	}
+	n := 0
+	l, _ = w.Saved()
+	for _, s := range l {
+		if s.SSID == "Studio" {
+			n++
 		}
 	}
-	if w.Connect("Bad\"name", "") == nil {
-		t.Fatal("injection")
+	if n != 1 {
+		t.Fatalf("Studio is saved %d times", n)
+	}
+	if join("Cafe", "") != nil || join("Gone", "whatever1") != ErrNoAnswer || join("New", "whatever1") != ErrWPA3 || join("Bad\"name", "") == nil {
+		t.Fatal("open, away, WPA3 or injection")
 	}
 }
 
@@ -149,6 +229,14 @@ func TestPolicy(t *testing.T) {
 	cable.WifiForced = true
 	if Decide(cable) == RadioOff {
 		t.Fatal("forced on")
+	}
+	cable = PolicyInput{Now: boot, Boot: boot, RadioIsOff: true}
+	if Decide(cable) != RadioOn {
+		t.Fatal("cable pulled out: Wi-Fi comes back")
+	}
+	cable.UserOff = true
+	if Decide(cable) != Nothing {
+		t.Fatal("switched off by hand: stays off")
 	}
 	// joined while hotspot is up: leave the hotspot
 	if Decide(PolicyInput{Connected: true, InHotspot: true}) != StopHotspot {

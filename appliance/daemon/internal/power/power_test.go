@@ -265,3 +265,22 @@ func TestBrightness(t *testing.T) {
 		t.Fatal("an HDMI monitor has no backlight")
 	}
 }
+
+func TestSleepByHand(t *testing.T) {
+	t0 := time.Now()
+	f := &fake{}
+	c := New(f, t0)
+	c.Update(t0, Inputs{BackupRunning: true})
+	c.SleepNow() // only the screen while files are copied
+	if !f.has("screen_off") || f.has("sleep") {
+		t.Fatal(f.calls)
+	}
+	if !c.Touch(t0) {
+		t.Fatal("the first touch only wakes")
+	}
+	c.Update(t0, Inputs{})
+	c.SleepNow()
+	if st := c.State(t0); !st.Sleeping || st.Screen != "off" {
+		t.Fatalf("%+v", st)
+	}
+}

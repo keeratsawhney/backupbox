@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"bbxd/internal/settings"
+	"bbxd/internal/update"
 )
 
 // UpdateNote is what the top bar and the Update card show without asking the server again.
@@ -17,7 +18,9 @@ type UpdateNote struct {
 	Pending   bool   `json:"pending"` // installed in the other slot, waits for a restart
 	Checked   int64  `json:"checked,omitempty"`
 	Error     string `json:"error,omitempty"`   // why the last try to install failed
-	Updated   bool   `json:"updated,omitempty"` // this version runs for the first time
+	Updated   bool   `json:"updated,omitempty"` // this version is new here, until somebody has read it
+	Back      bool   `json:"back,omitempty"`    // the new version did not stay, the old one runs again
+	Other     string `json:"other,omitempty"`   // the version before, or the one that did not stay
 }
 
 const (
@@ -111,17 +114,47 @@ func (a *App) StartUpdate(ctx context.Context) *Task {
 	return task
 }
 
-// noteVersion remembers the version that ran last, to say once that the box was updated.
+// noteVersion compares with the version that ran last, for the message after a restart: updated, or the new version did
+// not start and the old one is back. The message stays until somebody has read it.
 func (a *App) noteVersion() {
-	p := filepath.Join(a.Cfg.DataDir, "last-version")
-	b, err := os.ReadFile(p)
-	if old := strings.TrimSpace(string(b)); err == nil && old != a.Cfg.Version {
-		a.updNote.Updated = true
-		a.Log.Printf("updated from %s to %s", old, a.Cfg.Version)
+	read := func(n string) string {
+		b, _ := os.ReadFile(filepath.Join(a.Cfg.DataDir, n))
+		return strings.TrimSpace(string(b))
 	}
-	if err != nil || strings.TrimSpace(string(b)) != a.Cfg.Version {
-		_ = os.WriteFile(p, []byte(a.Cfg.Version), 0o600)
+	now, old, want := a.Cfg.Version, read("last-version"), read("update-started")
+	msg := read("update-message")
+	switch {
+	case old == "" && want == "":
+	case want != "" && want != now, old != "" && update.CompareVersions(now, old) < 0:
+		if want == "" || want == now {
+			want = old
+		}
+		msg = "back " + want
+		a.Log.Printf("version %s did not stay, %s runs again", want, now)
+	case old != now && old != "":
+		msg = "from " + old
+		a.Log.Printf("updated from %s to %s", old, now)
 	}
+	if kind, v, ok := strings.Cut(msg, " "); ok {
+		a.mu.Lock()
+		a.updNote.Updated, a.updNote.Back = kind == "from", kind == "back"
+		a.updNote.Other = v
+		a.mu.Unlock()
+		_ = os.WriteFile(filepath.Join(a.Cfg.DataDir, "update-message"), []byte(msg), 0o600)
+	}
+	_ = os.Remove(filepath.Join(a.Cfg.DataDir, "update-started"))
+	if old != now {
+		_ = os.WriteFile(filepath.Join(a.Cfg.DataDir, "last-version"), []byte(now), 0o600)
+	}
+}
+
+// UpdateSeen: the message about the update was read.
+func (a *App) UpdateSeen() {
+	_ = os.Remove(filepath.Join(a.Cfg.DataDir, "update-message"))
+	a.mu.Lock()
+	a.updNote.Updated, a.updNote.Back, a.updNote.Other = false, false, ""
+	a.mu.Unlock()
+	a.Hub.Publish("status", nil)
 }
 
 // restartWait is how long an installed update waits before the box restarts by itself.

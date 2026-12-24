@@ -113,6 +113,18 @@ func (c *Controller) wakeLocked() {
 	}
 }
 
+// SleepNow turns the screen off by hand; the box itself sleeps too when nothing is running.
+func (c *Controller) SleepNow() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.busy() {
+		c.sleepLocked()
+	} else if !c.screenOff {
+		c.act.ScreenOff()
+		c.screenOff = true
+	}
+}
+
 // Wake wakes everything (a message the user has to see, a started backup).
 func (c *Controller) Wake(now time.Time) {
 	c.mu.Lock()

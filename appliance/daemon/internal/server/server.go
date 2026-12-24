@@ -429,11 +429,20 @@ func (s *Server) routes() {
 			fail(w, 400, "Wi-Fi is not available")
 			return
 		}
-		if err := a.Wifi.Connect(b.SSID, b.PSK); err != nil {
+		if err := a.JoinWifi(b.SSID, b.PSK); err != nil {
 			fail(w, 400, err.Error())
 			return
 		}
 		ok(w, nil)
+	}))
+	m.HandleFunc("/api/v1/wifi/on", s.post(func(w http.ResponseWriter, r *http.Request) {
+		var b struct{ On bool }
+		if decode(r, &b) != nil || a.Wifi == nil {
+			fail(w, 400, "Wi-Fi is not available")
+			return
+		}
+		a.SetWifi(b.On)
+		ok(w, a.WifiNow())
 	}))
 	m.HandleFunc("/api/v1/wifi/forget", s.post(func(w http.ResponseWriter, r *http.Request) {
 		var b struct{ ID int }
@@ -458,6 +467,14 @@ func (s *Server) routes() {
 		}
 		ok(w, a.Updater.Check(ctx))
 	})
+	// the message after the restart: what is new since the version before
+	m.HandleFunc("/api/v1/update/news", func(w http.ResponseWriter, r *http.Request) {
+		ok(w, update.WhatsNew(update.ParseChangelog(strings.NewReader(changelog.Text)), a.Status().Update.Other, 8))
+	})
+	m.HandleFunc("/api/v1/update/seen", s.post(func(w http.ResponseWriter, r *http.Request) {
+		a.UpdateSeen()
+		ok(w, nil)
+	}))
 	m.HandleFunc("/api/v1/update/install", s.post(func(w http.ResponseWriter, r *http.Request) {
 		if a.BackupRunning() {
 			fail(w, 409, "a backup is running")
@@ -613,12 +630,12 @@ func (s *Server) wifiList(w http.ResponseWriter, r *http.Request) {
 	saved, _ := a.Wifi.Saved()
 	cur, ip := a.Wifi.Status()
 	seen := a.Wifi.Seen()
-	if r.URL.Query().Get("scan") == "1" && !s.inHotspot() {
+	if r.URL.Query().Get("scan") == "1" && !s.inHotspot() && !a.WifiNow().Off && a.WifiNow().Joining == "" {
 		if ns, err := a.Wifi.Scan(); err == nil {
 			seen = ns
 		}
 	}
-	ok(w, map[string]any{"available": true, "connected": cur, "ip": ip, "hotspot": s.inHotspot(), "hotspot_enabled": a.Settings.Get().HotspotFallback,
+	ok(w, map[string]any{"available": true, "connected": cur, "ip": ip, "off": a.WifiNow().Off, "cable": a.WifiNow().Cable, "hotspot": s.inHotspot(), "hotspot_enabled": a.Settings.Get().HotspotFallback,
 		"networks": wifi.Merge(seen, saved, cur), "saved": saved})
 }
 

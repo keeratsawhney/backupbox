@@ -275,5 +275,12 @@ Items marked `deferred` are not started and are **not** claimed as removed. They
 | R29 | Folder info in Files (name, location, date, size, counts) | **done+tested** - `files.e2e.js` |
 | R31 | Cable speed: full clock while copying, read-ahead, RPS, ring size, report in the log | **done, needs hardware** - TestFullSpeedOnlyWhileFilesMove; the gain itself can only be measured on the box |
 | R32 | Mac mode of the share (vfs_fruit), off by default | **done, needs a real Mac** |
+| R33 | Wi-Fi joins at once and says the result; saved networks repaired and kept | tested (`TestJoinTellsTheTruth`, `control.e2e.js`); **needs the real radio** |
+| R34 | Wi-Fi returns after file transfer, can be switched on beside the cable or off by hand | tested (`TestWifiComesBackAfterFileTransfer`); **needs the real radio** |
+| R35 | Control center pulled down on every page | tested (`control.e2e.js`); **feel on the real touch screen** |
+| R36 | Wi-Fi strength and Bluetooth in the top bar | tested (`control.e2e.js`); **needs the real radios** |
+| R37 | Scroll bar on long pages; Files buttons and System tabs stay in place | tested (`control.e2e.js`) |
+| R38 | Message after an update, also when the new version did not stay | tested (`TestMessageAfterTheUpdate`, `control.e2e.js`) |
+| R39 | Clock trusted when the box's own clock kept the time through a restart | tested (`TestClockKeptThroughARestart`); **needs the real clock** |
 | R30 | NEW badge also after "Copy to", names kept as soon as typed, crews read from the drive | **done+tested** - TestCopyReportsOneProgressAndCanBeStopped, `wizard.e2e.js` |
 | R26 | System user `bbx` for Samba (missing up to 2026.12.5: cable transfer could not work) | **done, needs hardware confirmation** - user in the image, login with a renamed user tried against a real smbd |

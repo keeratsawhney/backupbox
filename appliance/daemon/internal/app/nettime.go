@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"bbxd/internal/clock"
@@ -65,3 +66,29 @@ func (a *App) netTime(ctx context.Context) {
 }
 
 func (a *App) clockSet() bool { a.mu.Lock(); defer a.mu.Unlock(); return a.clockManual }
+
+// The box's own clock keeps the time through a restart, and without power too when it has a battery. What it shows can be
+// trusted when it was right before and has not lost the time since: without power and battery it starts in 1970.
+func (a *App) trustClock() {
+	rtc, err := strconv.ParseInt(read1(filepath.Join(a.Cfg.SysRoot, "class/rtc/rtc0/since_epoch")), 10, 64)
+	if err != nil {
+		return
+	}
+	good, err := strconv.ParseInt(read1(a.clockFile()), 10, 64)
+	if err != nil {
+		return // it never was right
+	}
+	if d := a.Now().Unix() - rtc; rtc >= good && d > -120 && d < 120 {
+		a.clockKept.Store(true)
+		a.Log.Printf("clock: kept through the restart")
+	}
+}
+
+func (a *App) clockFile() string { return filepath.Join(a.Cfg.DataDir, "clock-good") }
+
+// rememberClock notes every minute that the time was right.
+func (a *App) rememberClock() {
+	if !a.ClockStatus().Suspect {
+		_ = os.WriteFile(a.clockFile(), []byte(strconv.FormatInt(a.Now().Unix(), 10)), 0o600)
+	}
+}

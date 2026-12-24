@@ -49,6 +49,8 @@ type StatusDoc struct {
 	LastBackup *LastBackup     `json:"last_backup"`
 	LastProj   any             `json:"last_project"`
 	Transfer   *transfer.Info  `json:"transfer"`
+	Wifi       WifiNote        `json:"wifi"`
+	Bluetooth  *BTNote         `json:"bluetooth,omitempty"`
 	FTP        FTPStatus       `json:"ftp"`
 	Update     UpdateNote      `json:"update"`
 	Battery    *battery.Status `json:"battery"`
@@ -142,6 +144,11 @@ func (a *App) Status() StatusDoc {
 	}
 	doc.Fan = a.Sys.Fan()
 	doc.UnderVolt, _ = a.Sys.UnderVoltage()
+	doc.Wifi = a.WifiNow()
+	if a.Bluetooth != nil {
+		on, n := a.Bluetooth()
+		doc.Bluetooth = &BTNote{On: on, Phones: n}
+	}
 	doc.Tasks = a.Tasks.Running()
 	doc.FTP = a.FTP.status()
 	doc.Update = a.updateNote()
@@ -168,6 +175,12 @@ func (a *App) pairingCode() (string, time.Time) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.pairing, a.pairingEnd
+}
+
+// BTNote is the Bluetooth in the top bar.
+type BTNote struct {
+	On     bool `json:"on"`
+	Phones int  `json:"phones"`
 }
 
 // ShowPairing shows the Bluetooth pairing code in the top bar for one minute.

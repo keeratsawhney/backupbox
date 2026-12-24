@@ -75,37 +75,46 @@ type App struct {
 	xferRedo, hotspotRedo bool // under mu: the logins changed
 	Updater               *update.Updater
 	Wifi                  *wifi.WPA
+	Radio                 Radio
+	Bluetooth             func() (on bool, phones int) // nil without Bluetooth
 	Hub                   *Hub
 	Log                   *Logger
 	Tasks                 *Tasks
 	speed                 *speed
 
-	mu          sync.Mutex
-	job         *Job
-	previews    map[string]*Preview
-	lastBackup  *LastBackup
-	battery     *battery.Chip
-	smooth      battery.Smoother
-	batStatus   *battery.Status
-	cdPoweroff  func()
-	clockManual bool
-	health      map[string]sysinfo.DriveHealth
-	bootLook    splash.Look
-	leaving     atomic.Bool
-	screenUp    atomic.Bool
-	lastPower   power.State
-	updStart    sync.Mutex
-	pairing     string
-	pairingEnd  time.Time
-	wifiForced  time.Time
-	hotspot     bool
-	lastStation time.Time
-	transferNow transfer.Info
-	Xfer        XferHelper // file transfer mode (nil in development)
-	xferUp      bool
-	updReadyAt  time.Time // when autoUpdateTick first saw the installed update waiting
-	updPending  bool      // an update is installed in the other slot: the next restart tries it
-	xferAddr    string
+	mu                sync.Mutex
+	job               *Job
+	previews          map[string]*Preview
+	lastBackup        *LastBackup
+	battery           *battery.Chip
+	smooth            battery.Smoother
+	batStatus         *battery.Status
+	cdPoweroff        func()
+	clockManual       bool
+	clockKept         atomic.Bool // the box's own clock kept the time through the restart
+	health            map[string]sysinfo.DriveHealth
+	bootLook          splash.Look
+	leaving           atomic.Bool
+	screenUp          atomic.Bool
+	lastPower         power.State
+	updStart          sync.Mutex
+	pairing           string
+	pairingEnd        time.Time
+	wifiForced        bool // on beside a cable
+	radioOff          bool
+	radioSince        time.Time // the radio came back
+	wifiSignal        int       // dBm, 0 = not known
+	wifiSSID, joining string
+	wifiMu            sync.Mutex // one at a time: the policy or joining
+	wifiOnce          sync.Once
+	hotspot           bool
+	lastStation       time.Time
+	transferNow       transfer.Info
+	Xfer              XferHelper // file transfer mode (nil in development)
+	xferUp            bool
+	updReadyAt        time.Time // when autoUpdateTick first saw the installed update waiting
+	updPending        bool      // an update is installed in the other slot: the next restart tries it
+	xferAddr          string
 	// test hooks
 	Now func() time.Time
 }
@@ -217,12 +226,16 @@ func (a *App) PowerAction(action string) error {
 		}
 		a.Log.Printf("restarting")
 		a.Hub.Publish("power", map[string]any{"state": "reboot"})
+		tryboot := a.UpdatePending()
+		if v := a.updateNote().Latest; tryboot && v != "" {
+			_ = os.WriteFile(filepath.Join(a.Cfg.DataDir, "update-started"), []byte(v), 0o600)
+		}
 		if a.Cfg.RealPower {
-			tryboot := a.UpdatePending()
 			a.leave(func() { doReboot(tryboot) })
 		}
 	case "sleep":
-		a.Power.Wake(a.Now())
+		a.Power.SleepNow()
+		a.tellPower(a.Now())
 	default:
 		return errors.New("unknown power action")
 	}
@@ -241,6 +254,7 @@ func (a *App) Run(ctx context.Context) {
 	go func() { <-ctx.Done(); a.FTP.stop() }()
 	a.mu.Lock()
 	a.noteVersion()
+	a.trustClock()
 	a.mu.Unlock()
 	go a.markGoodLater(ctx, 90*time.Second)
 	if a.Cfg.RealPower {
@@ -262,6 +276,7 @@ func (a *App) Run(ctx context.Context) {
 			a.tick(now, n)
 			if n%60 == 30 {
 				a.autoUpdateTick(ctx, now)
+				a.rememberClock()
 			}
 		}
 	}
@@ -398,7 +413,7 @@ func (a *App) onMedia(e media.Event) {
 
 // ClockStatus returns the clock state.
 func (a *App) ClockStatus() clock.Status {
-	return clock.Get(a.Now(), a.Settings.Get().Timezone, clock.KernelSynced(), a.clockSet())
+	return clock.Get(a.Now(), a.Settings.Get().Timezone, clock.KernelSynced(), a.clockSet() || a.clockKept.Load())
 }
 
 // SetClock sets the time (from the UI or from a phone) and the time zone.

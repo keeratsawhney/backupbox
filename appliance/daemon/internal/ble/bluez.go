@@ -52,6 +52,7 @@ type Server struct {
 	last    []byte
 	adapter dbus.ObjectPath
 	running bool
+	phones  int
 }
 
 type chrc struct {
@@ -325,6 +326,41 @@ func (s *Server) Poll() {
 	c.props.SetMust(ifChrc, "Value", cur) // emits PropertiesChanged, BlueZ forwards it as a notification
 }
 
+// look counts the phones that are connected now, for the icon in the top bar. Without an answer the radio or BlueZ is
+// gone: the service then starts again as soon as they are back.
+func (s *Server) look() {
+	var objs map[dbus.ObjectPath]map[string]map[string]dbus.Variant
+	if err := s.Conn.Object(bluez, "/").Call(ifObjMgr+".GetManagedObjects", 0).Store(&objs); err != nil {
+		s.logf("BlueZ is gone: %v", err)
+		s.Close()
+		return
+	}
+	if _, ok := objs[s.adapter]; !ok {
+		s.logf("the adapter is gone")
+		s.Close()
+		return
+	}
+	n := 0
+	for _, ifs := range objs {
+		if on, _ := ifs["org.bluez.Device1"]["Connected"].Value().(bool); on {
+			n++
+		}
+	}
+	s.mu.Lock()
+	s.phones = n
+	s.mu.Unlock()
+}
+
+// State tells whether phones can find the box, and how many are connected.
+func (s *Server) State() (on bool, phones int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.running {
+		return false, 0
+	}
+	return true, s.phones
+}
+
 // Run keeps the service up: starts it when BlueZ and an adapter are there (they can come late, or
 // after Bluetooth is switched on), tries again every 10 s, and sends changes every 2 s.
 func (s *Server) Run(ctx context.Context) {
@@ -342,6 +378,7 @@ func (s *Server) Run(ctx context.Context) {
 			s.mu.Unlock()
 			if up {
 				s.Poll()
+				s.look()
 			} else if now.After(retry) {
 				if err := s.Start(); err != nil {
 					s.logf("not started: %v", err)

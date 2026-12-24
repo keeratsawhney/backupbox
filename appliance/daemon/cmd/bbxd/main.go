@@ -137,16 +137,20 @@ func wpaCli(iface string) wifi.Runner {
 
 func wifiLoop(ctx context.Context, a *app.App) {
 	radio := &app.ExecRadio{Iface: a.Cfg.WifiIface, Dir: "/run/bbx"}
-	t := time.NewTicker(5 * time.Second)
+	a.Radio = radio
+	t := time.NewTicker(time.Second)
 	defer t.Stop()
-	for {
+	for n := 0; ; n++ {
 		select {
 		case <-ctx.Done():
 			return
 		case now := <-t.C:
+			if n%5 != 0 && !a.WifiSoon(now) {
+				continue
+			}
 			a.WifiTick(now, radio)
 			// refresh the list of networks while the radio is free: it is shown in hotspot mode too
-			if !a.Hotspot() && strings.TrimSpace(os.Getenv("BBX_NOSCAN")) == "" && now.Second() < 5 && now.Minute()%5 == 0 {
+			if w := a.WifiNow(); n%5 == 0 && !w.Hotspot && !w.Off && w.Joining == "" && strings.TrimSpace(os.Getenv("BBX_NOSCAN")) == "" && now.Second() < 5 && now.Minute()%5 == 0 {
 				_, _ = a.Wifi.Scan()
 			}
 		}
@@ -190,5 +194,6 @@ func startBluetooth(ctx context.Context, a *app.App) {
 	}
 	src, act := a.BLE()
 	s := &ble.Server{Conn: conn, Src: src, Act: act, ShowPasskey: a.ShowPairing, Log: a.Log}
+	a.Bluetooth = s.State
 	go s.Run(ctx)
 }
