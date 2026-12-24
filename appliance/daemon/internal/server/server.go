@@ -243,6 +243,8 @@ func (s *Server) routes() {
 		if err != nil {
 			if errors.Is(err, files.ErrOutside) {
 				fail(w, 403, err.Error())
+			} else if errors.Is(err, os.ErrNotExist) {
+				fail(w, 404, "This folder is no longer there")
 			} else {
 				fail(w, 404, err.Error())
 			}

@@ -316,3 +316,18 @@ body.osk input{scroll-margin:6px}
 .oskback{display:none}body.osk .oskback{display:inline-flex;min-height:30px;height:30px;padding:0 10px}body.osk .askrow{gap:10px}body.osk .askrow .ask{margin:0;font-size:16px}
 @media (max-height:520px){body.osk .trail{display:none}}
 #osk button.hide{display:grid;place-items:center}
+
+/* files: the tools stay at the top, two round buttons lead to the first and the last file */
+.fhead{position:sticky;top:-10px;z-index:3;background:var(--bg);margin:0 -10px 4px;padding:6px 10px 0}
+.fhead .tools{margin-bottom:6px}.fbtns{gap:6px}.fcount{font-weight:600;white-space:nowrap;padding:0 4px}
+.crumbs .btn.small{flex:none;border:1px solid var(--line);background:var(--panel2);min-height:38px;padding:0 12px;color:var(--text)}.crumbs .cnt{margin-left:auto;padding-left:8px}
+.edge{text-align:center;color:var(--muted);min-height:1px}
+.f.hit{outline:3px solid var(--accent);outline-offset:-3px}
+.jump{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:8px;z-index:5}.jump[hidden]{display:none}
+.jump button{width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:var(--panel2);color:var(--text);display:grid;place-items:center;box-shadow:0 3px 12px #0007;opacity:.94}
+.jump button:is(:active,.press){background:var(--tint)}
+.picking .jump{bottom:74px}body.osk .jump{display:none}
+.two.three{grid-template-columns:1fr 1fr 1fr}.three .btn{padding:0 6px}
+.btn.same{width:100%;margin-bottom:8px;justify-content:flex-start}body.osk .same{display:none}
+.storage [data-health]{margin-top:6px}
+.jumps .files{padding-right:52px;grid-template-columns:repeat(auto-fill,minmax(84px,1fr))}body.osk .fhead .crumbs{display:none}

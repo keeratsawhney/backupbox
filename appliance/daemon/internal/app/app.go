@@ -82,6 +82,7 @@ type App struct {
 	batStatus   *battery.Status
 	cdPoweroff  func()
 	clockManual bool
+	health      map[string]sysinfo.DriveHealth
 	lastPower   power.State
 	updStart    sync.Mutex
 	pairing     string
@@ -228,6 +229,7 @@ func (a *App) Run(ctx context.Context) {
 	if a.Cfg.RealPower {
 		go a.netTime(ctx)
 		go a.watchFan(ctx)
+		go a.watchHealth(ctx, smartctl)
 		go power.WatchTouch(a.Cfg.SysRoot, "/dev/input", func(n string) { a.Log.Printf("touch panel: %s", n) }, func() { a.Touched() })
 	}
 	t := time.NewTicker(time.Second)

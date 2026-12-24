@@ -71,8 +71,8 @@ Statuses below are final for this delivery; the "Phase log" at the bottom says w
 | F14 | Hidden files, `tims`, `_replaced` hidden/handled | #42 | listing rules | **done+tested** — TestListSortHideAndPaging | |
 | F15 | Path jail (only below mounted media, no `..`) | #87 | `pkg/files` | **done+tested** — TestJailRefusesEscapes, TestFilesAPIJailAndServing (symlink and dot-dot escapes) | |
 | F16 | Range requests so videos seek | #87 | `http.ServeContent` | **done+tested** — TestFilesAPIJailAndServing (206 Range) | |
-| F17 | Back-gesture history per folder | #44 | ui history API | **not started** — back-gesture history per folder not built; breadcrumbs navigate instead | |
-| F18 | Files "check files" after backup opens the Files tab | #105 | ui | **not started** — not wired: the result card has no 'check files' shortcut yet | |
+| F17 | Back-gesture history per folder | #44 | ui history API | **done+tested** — a button one folder up and the path (tap any part); `files.e2e.js` | |
+| F18 | Files "check files" after backup opens the Files tab | #105 | ui | **done+tested** — on the result card and in "Last backup"; `files.e2e.js` | |
 
 ## 3. File transfer mode and network
 
@@ -153,7 +153,7 @@ Statuses below are final for this delivery; the "Phase log" at the bottom says w
 | P05 | CPU temperature | status | `pkg/sysinfo` | **done+tested** — TestReader (fake sysfs) | |
 | P06 | Under-voltage warning pill | #13 | `pkg/sysinfo` (`hwmon` / `get_throttled`) | **done+tested** — TestUnderVoltage | |
 | P07 | Fan at full speed from 60 C | `install-fan.sh` #29 | `br` config.txt `dtparam=fan_temp*` | **done, needs hardware test** — same four steps as `install-fan.sh` (45/50/55/60 C); untested | |
-| P08 | Drive health (SMART), 80 % wear, 70 C | #125 | `pkg/sysinfo` via `smartctl -j` | **done, needs hardware test** — TestSmart (parser); smartctl on a real NVMe untested; 80 % wear / 70 C warnings not shown in the UI yet | |
+| P08 | Drive health (SMART), 80 % wear, 70 C | #125 | `pkg/sysinfo` via `smartctl -j` | **done, needs hardware test** — TestSmart (parser); smartctl on a real NVMe untested; shown under each drive since 2026.12.6 (`files.e2e.js`), read when connected and every 10 minutes | |
 | P09 | Power-save: unused services off | #133 | minimal image has none of them | **done, needs hardware test** — only udev, dbus, wpa_supplicant, udhcpc, avahi, chrony, bluetoothd, seatd and bbxd start at boot (Samba, hostapd, dnsmasq only on demand); power draw unmeasured | |
 | P10 | RTC support | #123 | `br` dtoverlay | **done, needs hardware test** — dtoverlay i2c-rtc in config.txt; untested | |
 | P11 | System info page (version, uptime, IP, drives, kernel) | `sysinfo` | `/api/v1/sysinfo` | **done+tested** — Playwright system > status; /api/v1/system | |
@@ -263,3 +263,4 @@ Items marked `deferred` are not started and are **not** claimed as removed. They
 | R16 | Changes of config.txt / cmdline.txt reach the image (Buildroot had kept the first copy, so fan, Bluetooth and USB power were missing up to 2026.12.3) | **done** - `post-image.sh` copies them every time and stops when the image differs |
 | R17 | Cards pulled without Eject: clean detach, swaps of cards with the same name, stop at once during a backup | **done, needs hardware confirmation** - TestCardsPulledAndSwapped, TestCardPulledWhileCopying, `view.e2e.js` |
 | R18 | A tap wakes the sleeping box: panel read by the daemon, page told at once, cores stay on, backlight at its lowest step instead of 0; the power button and a new card wake it too. The cause on the real box is not proven: the emulator woke with the old version | **done, needs hardware confirmation** - TestWatchTouch, TestWakingByTouchIsTold, `wake.e2e.js` |
+| R19 | Compared control by control with the old touch UI: jump to first/last file, folders over 400 files, live search with next/previous, long press, size of a selection, open a drive in Files, cards left, battery time, IP address, same as last time, safe to format, jump buttons in the log | **done+tested** - `files.e2e.js`; drive health on a real NVMe **needs hardware confirmation** |

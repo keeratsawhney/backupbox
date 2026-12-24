@@ -19,16 +19,17 @@ import (
 
 // Storage describes a drive for the strip on the home screen.
 type Storage struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Kind      string `json:"kind"`
-	FSType    string `json:"fstype"`
-	Total     int64  `json:"total"`
-	Free      int64  `json:"free"`
-	Used      int64  `json:"used"`
-	Mounted   bool   `json:"mounted"`
-	ReadOnly  bool   `json:"read_only"`
-	CardsLeft *int   `json:"cards_left,omitempty"`
+	ID        string               `json:"id"`
+	Name      string               `json:"name"`
+	Kind      string               `json:"kind"`
+	FSType    string               `json:"fstype"`
+	Total     int64                `json:"total"`
+	Free      int64                `json:"free"`
+	Used      int64                `json:"used"`
+	Mounted   bool                 `json:"mounted"`
+	ReadOnly  bool                 `json:"read_only"`
+	CardsLeft *int                 `json:"cards_left,omitempty"`
+	Health    *sysinfo.DriveHealth `json:"health,omitempty"`
 
 	Known   *KnownCard `json:"known,omitempty"`
 	Preview *Preview   `json:"preview,omitempty"`
@@ -56,6 +57,7 @@ type StatusDoc struct {
 	Tasks      []Task          `json:"tasks"`
 	Version    string          `json:"version"`
 	Hostname   string          `json:"hostname"`
+	IPs        []string        `json:"ips"`
 	Uptime     int             `json:"uptime"`
 	Pairing    string          `json:"pairing,omitempty"`
 	Mirrorable bool            `json:"mirror_ready"`
@@ -71,6 +73,11 @@ func (a *App) storage(d media.Device) Storage {
 	if s.Name == "" {
 		s.Name = d.Dev
 	}
+	a.mu.Lock()
+	if h, ok := a.health[d.ID]; ok {
+		s.Health = &h
+	}
+	a.mu.Unlock()
 	if d.Mount != "" {
 		if tot, free, err := backup.DiskUsage(d.Mount); err == nil {
 			s.Total, s.Free, s.Used = tot, free, tot-free
@@ -84,6 +91,7 @@ func (a *App) Status() StatusDoc {
 	now := a.Now()
 	doc := StatusDoc{Running: a.BackupRunning(), Job: a.Job(), LastBackup: a.recentBackup(now), Power: a.Power.State(now), Version: a.Cfg.Version, Hostname: a.Identity.Hostname, Time: now.Unix(), Cards: []Storage{}, Drives: []Storage{}}
 	doc.Clock = a.ClockStatus()
+	doc.IPs = Addresses()
 	doc.Uptime = int(a.Sys.Uptime().Seconds())
 	if doc.Uptime == 0 {
 		doc.Uptime = int(now.Sub(a.Cfg.BootTime).Seconds())

@@ -109,6 +109,9 @@ func ParseSmart(b []byte) (DriveHealth, error) {
 	if err := json.Unmarshal(b, &s); err != nil {
 		return DriveHealth{Status: "unknown"}, err
 	}
+	if s.SmartStatus.Passed == nil && s.Temperature.Current == 0 {
+		return DriveHealth{Status: "unknown"}, nil // no answer from the drive
+	}
 	h := DriveHealth{Status: "ok", WearPercent: s.NVMe.PercentageUsed, TempC: s.Temperature.Current}
 	var why []string
 	if s.NVMe.PercentageUsed >= 80 {

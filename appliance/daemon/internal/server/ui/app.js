@@ -53,6 +53,8 @@ const ICON_PATHS = {
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/>',
   warn: '<path d="M12 3l10 18H2zM12 10v5M12 18v.01"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  totop: '<path d="M12 20V8m0 0l-5 5m5-5l5 5M5 4h14"/>',
+  toend: '<path d="M12 4v12m0 0l-5-5m5 5l5-5M5 20h14"/>',
   up: '<path d="M10 7l-5 5 5 5M5 12h14"/>',
   empty: '<circle cx="12" cy="12" r="9"/><path d="M6 18L18 6"/>',
 };
@@ -289,7 +291,7 @@ function finger() {
   let F = null, glide = 0, gv = 0;
   const canScroll = (el, y) => { for (; el && el !== document.documentElement; el = el.parentElement) { const o = getComputedStyle(el); if (y ? el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(o.overflowY) : el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(o.overflowX)) return el; } return null; };
   const unpress = f => { clearTimeout(f.pt); if (f.press) { const p = f.press; setTimeout(() => p.classList.remove('press'), 110); } };
-  const end = f => { for (const k in f.on) f.el.removeEventListener(k, f.on[k]); clearInterval(f.rep); if (F === f) F = null; };
+  const end = f => { for (const k in f.on) f.el.removeEventListener(k, f.on[k]); clearInterval(f.rep); clearTimeout(f.ht); if (F === f) F = null; };
   const mine = (e, id) => [...e.changedTouches].find(x => x.identifier === id);
   function key(e, c, b) { // a key works at once when touched, also with two thumbs; ⌫ repeats while it is held
     keyPop(b); const f = { el: e.target, on: {} };
@@ -314,6 +316,8 @@ function finger() {
     f.range = el.closest('input[type=range]');
     if (f.range) setRange(f.range, f.x);
     else if (!wasGliding) { const p = el.closest(PRESS); if (p && !p.disabled) f.pt = setTimeout(() => { f.press = p; p.classList.add('press'); }, 40); }
+    const hold = el.closest('.f'); // a long press on a file
+    if (hold && !wasGliding) f.ht = setTimeout(() => { if (F !== f || f.mode) return; unpress(f); f.mode = 'stop'; hold.dispatchEvent(new CustomEvent('bbxhold', { cancelable: true })); }, 550);
     f.on.touchmove = ev => {
       const c = mine(ev, f.id); if (!c) return; ev.preventDefault();
       if (f.range) { setRange(f.range, c.clientX); return; }
@@ -539,7 +543,7 @@ VIEWS.home = function (root) {
       h('div', { style: 'min-width:0' }, h('div', { class: 'small muted trunc' }, label), ok ? h('div', { class: 'nm trunc' }, name) : h('div', { class: 'hint' }, name), rest));
     const cardText = !c0 ? null : many ? S.cards.length + ' ' + t('cards_') : pv0 ? (pv0.new ? pv0.new + ' ' + t('newShort') + ' · ' + bytes(pv0.new_bytes) : t('nothingNew')) : bytes(c0.used) + ' ' + t('used');
     const hero = () => h('div', { class: 'card hero ' + (can ? 'ready' : 'wait'), 'data-hero': can ? 'ready' : 'wait' }, h('div', { class: 'heroT trunc' }, title), h('div', { class: 'checks' },
-      check(!!bd, t('backupDrive'), bd ? bd.name : t('noDriveHint'), bd ? h('div', { class: 'small num trunc' }, bytes(bd.free) + ' ' + t('free')) : null, bd && bd.total ? h('div', { class: 'bar' + (bd.used / bd.total > 0.92 ? ' bad' : '') }, h('i', { style: 'width:' + Math.round(bd.used / bd.total * 100) + '%' })) : null),
+      check(!!bd, t('backupDrive'), bd ? bd.name : t('noDriveHint'), bd ? h('div', { class: 'small num trunc' }, bytes(bd.free) + ' ' + t('free') + (bd.cards_left != null ? ' · ' + cardsLeft(bd) : '')) : null, bd && bd.total ? h('div', { class: 'bar' + (bd.used / bd.total > 0.92 ? ' bad' : '') }, h('i', { style: 'width:' + Math.round(bd.used / bd.total * 100) + '%' })) : null),
       check(!!c0, t('memCard'), c0 ? S.cards.map(c => c.name).join(', ') : t('cardHintShort'), c0 ? h('div', { class: 'small num trunc' }, cardText) : null, c0 && pv0 && pv0.already && pv0.new ? h('div', { class: 'small muted trunc' }, pv0.already + ' ' + t('alreadyDone')) : null)));
     const again = c0 && !many && c0.known && c0.known.known;
     const btns = h('div', { class: 'bigbtns' + (c0 ? '' : ' one') },
@@ -557,7 +561,7 @@ VIEWS.home = function (root) {
   function lastDlg() {
     const lb = S.last_backup;
     sheet(t('lastBackup'), h('div', { class: 'pairs' }, note(lb.complete ? 'good' : 'bad', lb.complete ? t('complete') : t('incomplete')), kv(t('client'), lb.client), kv(t('event'), lb.event), kv(t('crew'), lb.crew), kv(t('cardName'), lb.card),
-      kv(t('date'), fmtDate(lb.time)), kv(t('newFiles'), lb.new + ' (' + bytes(lb.bytes) + ')'), kv(t('alreadyDone'), lb.already), lb.missing ? kv(t('missN'), lb.missing) : null), closeBtn, { center: true });
+      kv(t('date'), fmtDate(lb.time)), kv(t('newFiles'), lb.new + ' (' + bytes(lb.bytes) + ')'), kv(t('alreadyDone'), lb.already), lb.missing ? kv(t('missN'), lb.missing) : null), c => [S.backup_drive ? h('button', { class: 'btn', 'data-act': 'check', onclick: () => { c(); openFiles(S.backup_drive.id, lb.folder); } }, ico('grid'), t('checkFiles')) : null, h('button', { class: 'btn', onclick: c }, t('close'))].filter(Boolean), { center: true });
   }
   function transferDlg() {
     const tr = S.transfer || {};
@@ -574,16 +578,19 @@ function resultCard(j) {
   const r = j.report, ok = j.state === 'done' && r && r.complete;
   const title = j.state === 'stopped' ? t('stopped') : ok ? t('finished') : t('failedBackup');
   return h('div', { class: 'card result ' + (ok ? 'good' : 'bad') },
-    h('div', { class: 'big trunc' }, ico(ok ? 'check' : 'warn'), ' ' + title),
+    h('div', { class: 'row between' }, h('div', { class: 'big trunc' }, ico(ok ? 'check' : 'warn'), ' ' + title), S.backup_drive && j.folder && j.state !== 'failed' ? h('button', { class: 'btn small', 'data-act': 'check', onclick: () => openFiles(S.backup_drive.id, j.folder) }, ico('grid'), t('checkFiles')) : null),
     h('div', { class: 'clamp' }, folderName(j.folder)),
-    r ? h('div', null, h('div', { class: 'clamp' }, ok ? t('verifiedAll') : '', (r.missing && r.missing.length) ? t('missN') + ': ' + r.missing.length + '. ' : '', (r.errors && r.errors.length) ? t('errN') + ': ' + r.errors.length + '. ' : ''),
+    r ? h('div', null, h('div', { class: 'clamp' }, ok ? t('verifiedAll') + ' ' + t('safeFormat') : '', (r.missing && r.missing.length) ? t('missN') + ': ' + r.missing.length + '. ' + t('dontFormat') + ' ' : '', (r.errors && r.errors.length) ? t('errN') + ': ' + r.errors.length + '. ' : ''),
       h('div', { class: 'small muted' }, r.copied + ' ' + t('copiedN') + ' (' + bytes(r.copied_bytes) + ')' + (r.already ? ' · ' + r.already + ' ' + t('alreadyDone') : ''))) : (j.error ? h('div', { class: 'clamp' }, j.error) : null));
 }
+const cardsLeft = d => t('cardsLeft').replace('{n}', d.cards_left);
+const healthRow = d => { const x = d.health; return x ? h('div', { class: 'row between small num', 'data-health': x.status }, h('span', { class: 'muted' }, t('health')), badge(x.status === 'ok' ? 'good' : 'bad', [x.status === 'ok' ? 'OK' : t('healthBad'), x.temp_c ? x.temp_c + ' °C' : '', x.wear_percent ? t('worn').replace('{n}', x.wear_percent) : ''].filter(Boolean).join(' · '))) : null; };
 function storageRow(d) {
   const pct = d.total ? Math.round(d.used / d.total * 100) : 0;
   return h('div', { class: 'storage' }, h('div', { class: 'row between' }, h('b', { class: 'trunc' }, d.name), badge(d.kind === 'backup' ? 'accent' : '', kindName(d))),
     h('div', { class: 'bar' + (pct > 92 ? ' bad' : '') }, h('i', { style: 'width:' + pct + '%' })),
-    h('div', { class: 'row between small muted num' }, h('span', null, bytes(d.free) + ' ' + t('free') + ' ' + t('of') + ' ' + bytes(d.total)), h('span', null, fsName(d.fstype) + (d.read_only ? ' · ' + t('readOnly') : ''))));
+    h('div', { class: 'row between small muted num' }, h('span', null, bytes(d.free) + ' ' + t('free') + ' ' + t('of') + ' ' + bytes(d.total)), h('span', null, fsName(d.fstype) + (d.read_only ? ' · ' + t('readOnly') : ''))),
+    d.cards_left != null ? h('div', { class: 'small muted num' }, cardsLeft(d)) : null, healthRow(d));
 }
 function confirmEject(c) { confirmDlg(t('ejectCard') + '?', c.name + '. ' + t('ejectText'), t('eject'), false, () => api('drives/eject', { id: c.id }).then(() => { toast(t('ejected')); refresh(); }).catch(fail)); }
 
@@ -623,6 +630,8 @@ function wizard(root, cardId) {
     const inp = h('input', { type: 'text', placeholder: t('newName'), autocomplete: 'off', value: v[st] || '', id: 'nm' });
     const chips = h('div', { class: 'chips' });
     const pick = val => { if (steps[i] !== st || !inp.isConnected) return; v[st] = val; i++; draw(); }; // a double tap must not skip a step
+    const lp = S.last_project;
+    if (i === 0 && !known && lp && lp.client && lp.event && lp.crew) sc.append(h('button', { class: 'btn wide same', 'data-same': 1, onclick: () => { v.client = lp.client; v.event = lp.event; v.crew = lp.crew; i = 3; draw(); } }, h('span', { class: 'trunc' }, t('sameAs') + ': ' + [lp.client, lp.event, lp.crew].join(' › '))));
     const useTyped = () => { const x = inp.value.trim(); if (x) pick(x); };
     for (const x of items.slice(0, 24)) chips.append(h('button', { class: 'chip' + (v[st] === x ? ' on' : ''), onclick: () => pick(x) }, x));
     if (st === 'card') {
@@ -660,6 +669,14 @@ function wizard(root, cardId) {
   return { status: () => { if (!(S.cards || []).some(c => c.id === cardId)) { toast(t('mediumGone')); go('home'); } } };
 }
 
+// Two round buttons over a long page: to its first and its last line.
+function jumper(root, sc, first, last) {
+  const top = () => { sc.scrollTop = 0; }, end = () => { sc.scrollTop = sc.scrollHeight; };
+  const j = h('div', { class: 'jump', hidden: true }, h('button', { 'data-jump': 'first', 'aria-label': t('jumpFirst'), onclick: first || top }, ico('totop', 1.3)), h('button', { 'data-jump': 'last', 'aria-label': t('jumpLast'), onclick: last || end }, ico('toend', 1.3)));
+  root.append(j);
+  return more => { j.hidden = !more && sc.scrollHeight < sc.clientHeight * 1.4; root.classList.toggle('jumps', !j.hidden); };
+}
+
 // ---------- LOG ----------
 VIEWS.log = function (root) {
   const sc = scroller(); root.append(sc);
@@ -673,64 +690,142 @@ VIEWS.log = function (root) {
         badge(x.complete ? 'good' : 'bad', x.complete ? t('complete') : t('incomplete'))))));
       sc.append(h('div', { class: 'row between' }, h('h2', { class: 'sec' }, t('systemLog')), h('button', { class: 'btn small', onclick: () => confirmDlg(t('clearLogQ'), t('clearLogText'), t('clearLog'), false, () => api('log', {}).then(() => go('log')).catch(fail)) }, t('clearLog'))));
       sc.append(h('pre', { class: 'card logtext' }, (lines || []).join('\n')));
+      jumper(root, sc)();
     } catch (e) { fail(e); }
   })();
 };
 
 // ---------- FILES ----------
-const FS = { medium: null, path: '', sort: 'name', desc: false, find: '', select: false, sel: new Set() };
+const FS = { medium: null, path: '', sort: 'name', desc: false, find: '', select: false, sel: new Set() }, PAGE = 200;
+function openFiles(medium, path) { Object.assign(FS, { medium, path: path || '', find: '', select: false }); FS.sel.clear(); go('files'); }
 VIEWS.files = function (root) {
   const sc = scroller(); root.append(sc);
   const media = () => [S.backup_drive, S.mirror_drive, ...(S.cards || []), ...((S.drives || []).filter(d => d !== S.backup_drive))].filter(Boolean).filter((d, i, a) => a.findIndex(x => x.id === d.id) === i && d.mounted !== false);
-  let entries = [], total = 0, viewer = null;
-  async function load() {
-    const ms = media();
+  // `entries` are the loaded part of the folder, from number `start` on; both ends grow when they come into view
+  let entries = [], start = 0, total = 0, viewer = null, turn = 0, busy = false, matches = [], at = 0;
+  const seen = new Map(), g = h('div', { class: 'files' }), head = h('div', { class: 'fhead' }), foot = h('div'), upper = h('div', { class: 'edge' }), lower = h('div', { class: 'edge' });
+  const jump = jumper(root, sc, () => start > 0 ? load(0) : (sc.scrollTop = 0), () => start + entries.length < total ? load(Math.max(0, total - PAGE), 'end') : (sc.scrollTop = sc.scrollHeight));
+  const ask = (offset, limit, find) => api('files?medium=' + encodeURIComponent(FS.medium) + '&path=' + encodeURIComponent(FS.path) + '&sort=' + FS.sort + '&desc=' + (FS.desc ? 1 : 0) + '&offset=' + offset + '&limit=' + limit + (find ? '&find=' + encodeURIComponent(find) : ''));
+  const name = () => (media().find(m => m.id === FS.medium) || {}).name || '/';
+  async function load(offset, to) {
+    const ms = media(), my = ++turn;
     if (!ms.length) { sc.replaceChildren(h('div', { class: 'empty' }, h('b', null, ico('card', 2.4)), t('noDrive'))); return; }
     if (!FS.medium || !ms.find(m => m.id === FS.medium)) { FS.medium = ms[0].id; FS.path = ''; }
     let l;
-    try { l = await api('files?medium=' + encodeURIComponent(FS.medium) + '&path=' + encodeURIComponent(FS.path) + '&sort=' + FS.sort + '&desc=' + (FS.desc ? 1 : 0) + '&limit=400' + (FS.find ? '&find=' + encodeURIComponent(FS.find) : '')); }
-    catch (e) { fail(e); FS.path = ''; if (e.message) l = { entries: [], total: 0 }; }
-    entries = l.entries || []; total = l.total || 0; draw();
+    try { l = await ask(offset || 0, PAGE); }
+    catch (e) { fail(e); FS.path = ''; l = { entries: [], total: 0 }; }
+    if (my !== turn || !sc.isConnected) return;
+    entries = l.entries || []; total = l.total || 0; start = l.offset || 0; entries.forEach(e => seen.set(e.name, e));
+    g.replaceChildren(...entries.map(tile)); draw();
+    if (to === 'end') sc.scrollTop = sc.scrollHeight; else if (to == null) sc.scrollTop = 0; else show(to);
+    fillUp();
   }
+  async function more(d) { // d: 1 the files after the loaded ones, -1 the ones before
+    const from = d > 0 ? start + entries.length : Math.max(0, start - PAGE), n = d > 0 ? PAGE : start - from, my = turn;
+    if (busy || n <= 0 || (d > 0 && from >= total)) return false;
+    busy = true;
+    try {
+      const l = await ask(from, n); if (my !== turn) return false;
+      const es = l.entries || []; es.forEach(e => seen.set(e.name, e));
+      if (d > 0) { entries = entries.concat(es); g.append(...es.map(tile)); }
+      else { const was = sc.scrollHeight; entries = es.concat(entries); start = from; g.prepend(...es.map(tile)); sc.scrollTop += sc.scrollHeight - was; }
+      edges(); return es.length > 0;
+    } catch (e) { fail(e); return false; } finally { busy = false; }
+  }
+  const io2 = 'IntersectionObserver' in window ? new IntersectionObserver(() => fillUp(), { root: sc, rootMargin: '500px' }) : null;
+  let sf = 0; sc.addEventListener('scroll', () => { if (!sf && (start > 0 || start + entries.length < total)) sf = setTimeout(() => { sf = 0; fillUp(); }, 120); }, { passive: true });
+  async function fillUp() { // as long as an end of the loaded part is near the screen
+    for (let n = 0; n < 6 && sc.isConnected; n++) {
+      const r = sc.getBoundingClientRect();
+      if (start + entries.length < total && lower.getBoundingClientRect().top < r.bottom + 500) { if (!await more(1)) return; }
+      else if (start > 0 && upper.getBoundingClientRect().bottom > r.top - 500) { if (!await more(-1)) return; }
+      else return;
+    }
+  }
+  function edges() {
+    upper.textContent = start > 0 ? '…' : ''; lower.textContent = start + entries.length < total ? '…' : '';
+    const c = head.querySelector('.cnt'); if (c) c.textContent = total || '';
+    jump(entries.length < total);
+  }
+  const tileOf = i => g.children[i - start];
+  function show(i) { // brings file number i into view
+    const f = tileOf(i); if (!f) return;
+    g.querySelectorAll('.hit').forEach(x => x.classList.remove('hit')); f.classList.add('hit');
+    sc.scrollTop += f.getBoundingClientRect().top - sc.getBoundingClientRect().top - head.offsetHeight - 12;
+  }
+  async function match(k) {
+    if (!matches.length) return; at = (k + matches.length) % matches.length; const i = matches[at]; found();
+    if (i >= start && i < start + entries.length) { show(i); fillUp(); } else await load(Math.max(0, i - 30), i);
+  }
+  function found() {
+    const c = head.querySelector('.fcount'); if (!c) return;
+    c.textContent = matches.length ? (at + 1) + ' / ' + matches.length : t('noMatch');
+    head.querySelectorAll('[data-find]').forEach(b => { b.disabled = matches.length < 2; });
+  }
+  let ft = 0;
+  async function search(v) {
+    const had = !!FS.find; FS.find = v; matches = []; at = 0;
+    if (!!v !== had) tools();
+    if (!v) { g.querySelectorAll('.hit').forEach(x => x.classList.remove('hit')); return; }
+    try { const l = await ask(0, 1, v); if (FS.find !== v) return; matches = l.matches || []; found(); match(0); } catch (e) { fail(e); }
+  }
+  const up = () => { FS.path = FS.path.split('/').slice(0, -1).join('/'); FS.sel.clear(); clearFind(); load(); };
+  const clearFind = () => { FS.find = ''; matches = []; input.value = ''; };
+  const input = h('input', { type: 'search', placeholder: t('search'), value: '' });
+  FS.find = '';
+  input.addEventListener('input', () => { clearTimeout(ft); ft = setTimeout(() => search(input.value.trim()), 250); });
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') match(at + 1); });
+  input.addEventListener('blur', () => setTimeout(() => { if (FS.find && matches.length) show(matches[at]); }, 200)); // the keyboard is gone: there is room
   function crumbs() {
-    const parts = FS.path ? FS.path.split('/') : [];
-    const c = h('div', { class: 'crumbs' }, h('button', { onclick: () => { FS.path = ''; FS.sel.clear(); load(); } }, (media().find(m => m.id === FS.medium) || {}).name || '/'));
+    const parts = FS.path.split('/'), c = h('div', { class: 'crumbs' }, h('button', { class: 'btn small', 'data-up': 1, 'aria-label': t('back'), onclick: up }, ico('up')), h('button', { onclick: () => { FS.path = ''; FS.sel.clear(); clearFind(); load(); } }, name()));
     let acc = '';
-    parts.forEach(p => { acc = acc ? acc + '/' + p : p; const to = acc; c.append(h('span', null, '›'), h('button', { onclick: () => { FS.path = to; FS.sel.clear(); load(); } }, p)); });
+    parts.forEach(p => { acc = acc ? acc + '/' + p : p; const to = acc; c.append(h('span', null, '›'), h('button', { onclick: () => { FS.path = to; FS.sel.clear(); clearFind(); load(); } }, p)); });
+    c.append(h('span', { class: 'cnt num' }, total || ''));
+    setTimeout(() => { c.scrollLeft = c.scrollWidth; });
     return c;
   }
+  const btns = h('div', { class: 'row fbtns' });
+  function tools() { // the field stays the same one, so that the keyboard stays open
+    btns.replaceChildren(...(FS.find
+      ? [h('span', { class: 'fcount num' }), h('button', { class: 'btn small', 'data-find': 'prev', onclick: () => match(at - 1) }, '‹'), h('button', { class: 'btn small', 'data-find': 'next', onclick: () => match(at + 1) }, '›'), h('button', { class: 'btn small', 'data-find-close': 1, onclick: () => { input.value = ''; search(''); } }, ico('close'))]
+      : [h('button', { class: 'btn small', onclick: sortDlg }, ico('sort'), t('sort')), h('button', { class: 'btn small', onclick: () => pickMode(true) }, ico('select'), t('selectMode')), h('button', { class: 'btn small', onclick: () => sizeDlg([FS.path]) }, ico('info'), t('size'))]));
+    found();
+  }
+  const row = h('div', { class: 'row tools' }, h('div', { class: 'grow' }, input), btns);
+  function pickMode(on, first) { FS.select = on; FS.sel.clear(); if (first) FS.sel.add(first); g.querySelectorAll('.f').forEach(f => f.classList.toggle('sel', FS.sel.has(f._n))); draw(); }
+  async function selectAll() {
+    if (FS.sel.size === total) { FS.sel.clear(); } else { try { const l = await ask(0, 1000000); (l.entries || []).forEach(e => { seen.set(e.name, e); FS.sel.add(e.name); }); } catch (e) { return fail(e); } }
+    g.querySelectorAll('.f').forEach(f => f.classList.toggle('sel', FS.sel.has(f._n))); draw();
+  }
   function draw() {
-    const top = sc.scrollTop;
-    sc.replaceChildren();
-    const ms = media();
-    if (ms.length > 1) sc.append(h('div', { class: 'subtabs' }, ms.map(m => h('button', { class: 'chip' + (m.id === FS.medium ? ' on' : ''), onclick: () => { FS.medium = m.id; FS.path = ''; FS.sel.clear(); load(); } }, m.name))));
-    const search = h('input', { type: 'search', placeholder: t('search'), value: FS.find });
-    search.addEventListener('keydown', e => { if (e.key === 'Enter') { FS.find = search.value.trim(); load(); } });
-    if (FS.path && !FS.select) sc.append(crumbs());
-    sc.append(FS.select
-      ? h('div', { class: 'row tools' }, h('b', { class: 'grow' }, t('selected') + ': ' + FS.sel.size),
-        h('button', { class: 'btn small', onclick: () => { const all = FS.sel.size === entries.length; FS.sel = new Set(all ? [] : entries.map(e => e.name)); draw(); } }, FS.sel.size === entries.length && entries.length ? t('selNone') : t('selAll')),
-        h('button', { class: 'btn small primary', onclick: () => { FS.select = false; FS.sel.clear(); draw(); } }, t('done')))
-      : h('div', { class: 'row tools' }, h('div', { class: 'grow' }, search),
-        h('button', { class: 'btn small', onclick: sortDlg }, ico('sort'), t('sort')),
-        h('button', { class: 'btn small', onclick: () => { FS.select = true; FS.sel.clear(); draw(); } }, ico('select'), t('selectMode')),
-        h('button', { class: 'btn small', onclick: folderInfo }, ico('info'), t('size'))));
-    if (!entries.length) sc.append(h('div', { class: 'empty' }, h('b', null, ico('empty', 2.4)), t('noFiles')));
-    const g = h('div', { class: 'files' });
-    entries.forEach((en, idx) => g.append(tile(en, idx)));
-    sc.append(g);
-    if (total > entries.length) sc.append(h('div', { class: 'small muted', style: 'text-align:center;padding:8px' }, entries.length + ' / ' + total));
-    if (FS.select) sc.append(actionBar());
-    sc.scrollTop = top;
+    const top = sc.scrollTop, ms = media();
+    if (FS.select) {
+      const es = [...FS.sel].map(n => seen.get(n)).filter(Boolean), dirs = es.some(e => e.dir), sum = es.reduce((a, e) => a + (e.dir ? 0 : e.size), 0);
+      head.replaceChildren(h('div', { class: 'row tools' }, h('b', { class: 'grow num' }, t('selected') + ': ' + FS.sel.size + (es.length && !dirs ? ' · ' + bytes(sum) : '')),
+        h('button', { class: 'btn small', onclick: selectAll }, FS.sel.size === total && total ? t('selNone') : t('selAll')),
+        h('button', { class: 'btn small primary', onclick: () => pickMode(false) }, t('done'))));
+      foot.replaceChildren(actionBar());
+    } else {
+      if (row.parentNode !== head || head.querySelector('.crumbs') || FS.path) { head.replaceChildren(...[FS.path ? crumbs() : null, row].filter(Boolean)); tools(); }
+      foot.replaceChildren();
+    }
+    root.classList.toggle('picking', FS.select);
+    sc.replaceChildren(...[ms.length > 1 && !FS.select ? h('div', { class: 'subtabs' }, ms.map(m => h('button', { class: 'chip' + (m.id === FS.medium ? ' on' : ''), onclick: () => { FS.medium = m.id; FS.path = ''; FS.sel.clear(); clearFind(); load(); } }, m.name))) : null,
+      head, entries.length ? null : h('div', { class: 'empty' }, h('b', null, ico('empty', 2.4)), t('noFiles')), upper, g, lower, foot].filter(Boolean));
+    if (io2) { io2.disconnect(); io2.observe(upper); io2.observe(lower); }
+    sc.scrollTop = top; edges();
   }
   const rel = en => FS.path ? FS.path + '/' + en.name : en.name;
-  function tile(en, idx) {
+  function tile(en) {
     const th = h('div', { class: 'th' }, ico(en.dir ? 'folder' : en.kind === 'video' ? 'video' : en.kind === 'audio' ? 'audio' : en.kind === 'image' || en.kind === 'raw' ? 'card' : 'file', 2.2));
     if (!en.dir && (en.kind === 'image' || en.kind === 'raw' || en.kind === 'video')) lazyThumb(th, rel(en));
     const f = h('div', { class: 'f' + (FS.sel.has(en.name) ? ' sel' : ''), 'data-kind': en.dir ? 'dir' : en.kind, onclick: () => {
-      if (FS.select) { FS.sel.has(en.name) ? FS.sel.delete(en.name) : FS.sel.add(en.name); draw(); return; }
-      if (en.dir) { FS.path = rel(en); FS.find = ''; load(); } else open(idx);
+      if (FS.select) { FS.sel.has(en.name) ? FS.sel.delete(en.name) : FS.sel.add(en.name); f.classList.toggle('sel', FS.sel.has(en.name)); draw(); return; }
+      if (en.dir) { FS.path = rel(en); clearFind(); load(); } else open(en);
     } }, th, h('div', { class: 'nm trunc' }, en.name), en.new ? h('span', { class: 'tag' }, t('newTag')) : null, h('span', { class: 'ck' }, ico('check', 0.9)));
+    f._n = en.name;
+    const hold = e => { e.preventDefault(); if (!FS.select) pickMode(true, en.name); }; // a long press selects
+    f.addEventListener('bbxhold', hold); f.addEventListener('contextmenu', hold);
     return f;
   }
   const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); e.target._go && e.target._go(); } }), { root: sc, rootMargin: '200px' }) : null;
@@ -748,18 +843,26 @@ VIEWS.files = function (root) {
     io ? io.observe(el) : el._go();
   }
   function sortDlg() {
-    const s = sheet(t('sort'), h('div', { class: 'chips' }, [['name', t('name')], ['date', t('date')], ['size', t('size')]].map(([k, l]) => h('button', { class: 'chip' + (FS.sort === k ? ' on' : ''), onclick: () => { if (FS.sort === k) FS.desc = !FS.desc; else { FS.sort = k; FS.desc = k !== 'name'; } s.close(); load(); } }, l + (FS.sort === k ? (FS.desc ? ' ↓' : ' ↑') : '')))), c => [h('button', { class: 'btn', onclick: c }, t('close'))]);
+    const s = sheet(t('sort'), h('div', { class: 'chips' }, [['name', t('name')], ['date', t('date')], ['size', t('size')]].map(([k, l]) => h('button', { class: 'chip' + (FS.sort === k ? ' on' : ''), onclick: () => { if (FS.sort === k) FS.desc = !FS.desc; else { FS.sort = k; FS.desc = k !== 'name'; } s.close(); clearFind(); load(); } }, l + (FS.sort === k ? (FS.desc ? ' ↓' : ' ↑') : '')))), c => [h('button', { class: 'btn', onclick: c }, t('close'))]);
   }
-  async function folderInfo() {
-    const body = h('div', { class: 'big num' }, '…');
-    const s = sheet(t('info'), body, c => [h('button', { class: 'btn', onclick: c }, t('close'))]);
-    try {
-      let tk = await api('files/size?medium=' + encodeURIComponent(FS.medium) + '&path=' + encodeURIComponent(FS.path));
-      for (let n = 0; n < 80 && tk.state === 'running'; n++) { await new Promise(r => setTimeout(r, 500)); tk = await api('files/size?task=' + tk.id); }
-      const r = tk.result;
-      if (r) body.replaceChildren(h('div', { class: 'big num' }, bytes(r.bytes)), h('div', { class: 'muted' }, r.files + ' ' + t('filesCount') + ' · ' + r.folders + ' ' + t('folders_') + (r.partial ? ' +' : '')), h('div', { class: 'muted' }, bytes(r.free) + ' ' + t('free')));
-      else body.textContent = tk.error || '';
-    } catch (e) { body.textContent = e.message; }
+  // the size of folders and files (paths), counted by the box
+  async function sizeDlg(paths, known) {
+    const body = h('div', null, h('div', { class: 'big num' }, '…'));
+    const s = sheet(paths.length === 1 && !known ? t('info') : t('size'), body, c => [h('button', { class: 'btn', onclick: c }, t('close'))]);
+    const sum = Object.assign({ bytes: 0, files: 0, folders: 0 }, known); let err = '';
+    for (const p of paths) {
+      try {
+        let tk = await api('files/size?medium=' + encodeURIComponent(FS.medium) + '&path=' + encodeURIComponent(p));
+        for (let n = 0; n < 80 && tk.state === 'running'; n++) { await new Promise(r => setTimeout(r, 500)); if (!body.isConnected) return; tk = await api('files/size?task=' + tk.id); }
+        const r = tk.result; if (!r) { err = tk.error || ''; continue; }
+        sum.bytes += r.bytes; sum.files += r.files; sum.folders += r.folders; sum.free = r.free; if (r.partial) sum.partial = true;
+      } catch (e) { err = e.message; }
+    }
+    body.replaceChildren(...[h('div', { class: 'big num' }, bytes(sum.bytes)), h('div', { class: 'muted' }, sum.files + ' ' + t('filesCount') + ' · ' + sum.folders + ' ' + t('folders_') + (sum.partial ? ' +' : '')), sum.free != null ? h('div', { class: 'muted' }, bytes(sum.free) + ' ' + t('free')) : null, err ? h('div', null, err) : null].filter(Boolean));
+  }
+  function selSize() {
+    const es = [...FS.sel].map(n => seen.get(n)).filter(Boolean), fs = es.filter(e => !e.dir);
+    sizeDlg(es.filter(e => e.dir).map(rel), { bytes: fs.reduce((a, e) => a + e.size, 0), files: fs.length, folders: es.length - fs.length });
   }
   function actionBar() {
     const n = FS.sel.size;
@@ -768,6 +871,7 @@ VIEWS.files = function (root) {
       h('button', { class: 'btn small', onclick: nameDlg.bind(null, t('newFolder'), '', v => api('files/op', { op: 'mkdir', medium: FS.medium, path: FS.path, name: v }).then(load).catch(fail)) }, t('newFolder')),
       h('button', { class: 'btn small', disabled: n !== 1, onclick: () => { const nm = [...FS.sel][0]; nameDlg(t('rename'), nm, v => api('files/op', { op: 'rename', medium: FS.medium, path: FS.path ? FS.path + '/' + nm : nm, name: v }).then(() => { FS.sel.clear(); load(); }).catch(fail)); } }, t('rename')),
       h('button', { class: 'btn small', disabled: !n, onclick: () => pickFolder(async (m, p) => run('copy', { dest_medium: m, dest_path: p })) }, t('copyTo')),
+      h('button', { class: 'btn small', disabled: !n, 'data-selsize': 1, onclick: selSize }, t('size')),
       h('button', { class: 'btn small danger', disabled: !n, onclick: () => confirmDlg(t('deleteQ'), t('selected') + ': ' + n + '. ' + t('deleteText'), t('delete_'), true, () => run('delete', {})) }, t('delete_')));
   }
   function nameDlg(title, val, cb) {
@@ -788,14 +892,17 @@ VIEWS.files = function (root) {
     ld();
   }
   // One file on the whole screen; a swipe or the arrows go to the next one.
-  function open(idx) {
-    const list = entries.filter(e => !e.dir); let pos = list.indexOf(entries[idx]), stop = () => {}, turn = 0;
+  function open(first) {
+    let list = entries.filter(e => !e.dir), pos = list.indexOf(first), stop = () => {}, turn = 0;
     const stage = h('div', { class: 'stage' }), title = h('div', { class: 'grow trunc' });
     const close = viewer = () => { turn++; stop(); ov.remove(); viewer = null; };
     const dl = KIOSK ? h('span', { class: 'small muted num' }) : h('a', { class: 'btn small', style: 'text-decoration:none' }, ico('download'));
     const ov = h('div', { class: 'full' }, h('div', { class: 'bar2' }, h('button', { class: 'btn small', 'data-close': 1, onclick: close }, ico('close'), t('close')), title, dl), stage);
     const prev = h('button', { class: 'nav', style: 'left:0', onclick: () => step(-1) }, '‹'), next = h('button', { class: 'nav', 'data-next': 1, style: 'right:0', onclick: () => step(1) }, '›');
-    const step = d => { const np = pos + d; if (np >= 0 && np < list.length) { pos = np; show(); } };
+    const step = async d => {
+      if (pos + d < 0 || pos + d >= list.length) { const cur = list[pos]; await more(d); if (!ov.isConnected) return; list = entries.filter(e => !e.dir); pos = list.indexOf(cur); }
+      const np = pos + d; if (np >= 0 && np < list.length) { pos = np; show(); }
+    };
     const urlOf = en => 'medium=' + encodeURIComponent(FS.medium) + '&path=' + encodeURIComponent(rel(en));
     const about = (en, why) => h('div', { class: 'about' }, ico(en.kind === 'video' ? 'video' : en.kind === 'audio' ? 'audio' : 'file', 2.6), h('b', null, en.name), h('div', { class: 'muted' }, [bytes(en.size), en.mtime ? fmtDate(en.mtime) : ''].filter(Boolean).join(' · ')), h('div', { class: 'muted' }, why));
     async function picture(en, edge, my) {
@@ -822,8 +929,8 @@ VIEWS.files = function (root) {
     function show() {
       stop(); stop = () => {}; const my = ++turn, en = list[pos], q = urlOf(en);
       title.textContent = en.name + ' · ' + bytes(en.size);
-      if (KIOSK) dl.textContent = (pos + 1) + ' / ' + list.length; else { dl.href = '/api/v1/file?' + q + '&dl=1'; dl.setAttribute('download', en.name); }
-      stage.replaceChildren(prev, next); prev.hidden = pos === 0; next.hidden = pos === list.length - 1;
+      if (KIOSK) dl.textContent = entries.length < total ? (start + entries.indexOf(en) + 1) + ' / ' + total : (pos + 1) + ' / ' + list.length; else { dl.href = '/api/v1/file?' + q + '&dl=1'; dl.setAttribute('download', en.name); }
+      stage.replaceChildren(prev, next); prev.hidden = pos === 0 && start === 0; next.hidden = pos === list.length - 1 && start + entries.length >= total;
       if (['image', 'raw', 'heif'].includes(en.kind)) showPicture(en, my);
       else if (en.kind === 'video') {
         const own = () => { if (my === turn) stop = player(stage, q, () => stage.prepend(about(en, t('noPlay')))); };
@@ -887,7 +994,7 @@ VIEWS.files = function (root) {
   return { status: () => {
     const s = sig(); if (s === was) return; was = s;
     if (FS.medium && media().some(m => m.id === FS.medium)) { if (!oskTarget) draw(); return; }
-    FS.select = false; FS.sel.clear(); FS.path = ''; FS.find = ''; if (viewer) { viewer(); toast(t('mediumGone')); } load();
+    FS.select = false; FS.sel.clear(); FS.path = ''; clearFind(); if (viewer) { viewer(); toast(t('mediumGone')); } load();
   } };
 };
 
@@ -915,15 +1022,16 @@ const PARTS = {
     const bt = S.battery;
     if (S.under_voltage) b.append(note('bad', t('underVoltageText')));
     if (S.clock.suspect) b.append(note('warn', t('dateTimeSuspect'), h('button', { class: 'btn small', onclick: clockDlg }, t('setClock'))));
-    b.append(h('div', { class: 'card pairs' }, kv(t('version'), S.version), kv(t('host'), S.hostname), kv(t('uptime'), upText(S.uptime)), S.temp != null ? kv(t('temp'), Math.round(S.temp) + ' °C') : null, S.temp != null ? kv(t('fan'), !S.fan || !S.fan.present ? t('fanNone') : S.fan.percent === 0 ? t('fanOff') : S.fan.percent + ' %' + (S.fan.rpm ? ' · ' + S.fan.rpm + ' rpm' : '')) : null,
-      bt && bt.present ? kv(t('battery'), bt.percent + '%' + (bt.state === 'charging' ? ' · ' + t('charging') : '')) : null,
+    b.append(h('div', { class: 'card pairs' }, kv(t('version'), S.version), kv(t('host'), S.hostname), kv(t('ipAddr'), (S.ips || []).join(', ') || t('noConn')), kv(t('uptime'), upText(S.uptime)), S.temp != null ? kv(t('temp'), Math.round(S.temp) + ' °C') : null, S.temp != null ? kv(t('fan'), !S.fan || !S.fan.present ? t('fanNone') : S.fan.percent === 0 ? t('fanOff') : S.fan.percent + ' %' + (S.fan.rpm ? ' · ' + S.fan.rpm + ' rpm' : '')) : null,
+      bt && bt.present ? kv(t('battery'), bt.percent + '%' + (bt.state === 'charging' ? ' · ' + t('charging') : '') + (bt.minutes != null ? ' · ' + (bt.state === 'charging' ? t('fullIn') + ' ' + upText(bt.minutes * 60) : upText(bt.minutes * 60) + ' ' + t('eta')) : '')) : null,
       bt && bt.present ? kv(t('batteryNow'), bt.volts.toFixed(2) + ' V · ' + bt.watts.toFixed(1) + ' W') : null));
   },
   drives(b) {
     const all = [...(S.backup_drive ? [S.backup_drive] : []), ...(S.mirror_drive ? [S.mirror_drive] : []), ...S.drives.filter(d => d !== S.backup_drive && d !== S.mirror_drive), ...S.cards];
     const seen = new Set();
     for (const d of all) { if (seen.has(d.id)) continue; seen.add(d.id);
-      b.append(h('div', { class: 'card' }, storageRow(d), h('div', { class: 'two' },
+      b.append(h('div', { class: 'card' }, storageRow(d), h('div', { class: 'two three' },
+        h('button', { class: 'btn', 'data-act': 'open', disabled: d.mounted === false, onclick: () => openFiles(d.id) }, ico('grid'), t('files')),
         h('button', { class: 'btn', 'data-act': 'manage', onclick: () => manageDrive(d) }, ico('gear'), t('manage')),
         h('button', { class: 'btn', onclick: () => confirmDlg(t('eject') + '?', d.name + '. ' + t('ejectText'), t('eject'), false, () => api('drives/eject', { id: d.id }).then(() => { toast(t('ejected')); refresh(); }).catch(fail)) }, ico('eject'), t('eject'))))); }
     if (!seen.size) b.append(h('div', { class: 'empty' }, h('b', null, ico('drive', 2.4)), h('div', { class: 'big' }, t('noDrive')), h('div', null, t('noDriveHint'))));

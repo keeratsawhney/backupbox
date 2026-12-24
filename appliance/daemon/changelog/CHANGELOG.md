@@ -2,6 +2,14 @@
 
 Format: `## <version> (<date>)`, then one line per change: `- **Title**: what it does`.
 
+## 2026.12.6 (2026-12-24)
+- **Files**: buttons to the first and the last file, folders with any number of files (before, only the first 400 could be reached), search while typing with next and previous match, a long press selects, the size of what is selected, a button one folder up
+- **Check files** after a backup opens the copied folder, and every drive opens in Files from System > Drives
+- **Drives** show their health: temperature, wear, and a warning when a drive should be checked
+- **Backup**: "Same as last time" jumps straight to the card, "safe to format" is said when everything is verified, about how many cards still fit
+- **Status**: the address of the box in the network, and how long the battery lasts
+- **Log**: buttons to the start and the end
+
 ## 2026.12.5 (2026-12-24)
 - **Sleep**: a tap wakes the box again: it watches the touch panel itself, and the panel and the processor stay ready while it sleeps; the power button and a new card wake it too
 - **Fan**: stops at 42 °C (before, only at 40 °C)

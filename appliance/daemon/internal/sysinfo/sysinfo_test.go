@@ -68,6 +68,9 @@ func TestSmart(t *testing.T) {
 			t.Errorf("%s: %+v %v", name, h, err)
 		}
 	}
+	if h, _ := ParseSmart([]byte(`{"smartctl":{"exit_status":2}}`)); h.Status != "unknown" {
+		t.Fatal("a drive that says nothing is not healthy")
+	}
 	if _, err := ParseSmart([]byte("nope")); err == nil {
 		t.Fatal("bad json")
 	}
