@@ -2,6 +2,16 @@
 
 Format: `## <version> (<date>)`, then one line per change: `- **Title**: what it does`.
 
+## 2026.12.8 (2026-12-24)
+- **Wi-Fi connects at once** and says how it went: connected, wrong password, no answer. A saved network no longer loses its password, and the other saved networks stay usable
+- **Wi-Fi comes back** as soon as the cable is pulled out, and joins the saved network. It can also be switched on beside the cable
+- **Control center**: pull down from the top on every page for Wi-Fi, brightness, dark or light, eject, sleep, restart and power off
+- **Top bar** shows Wi-Fi with its signal strength, and Bluetooth
+- **Scroll bar** on every page and window that is longer than the screen; the buttons in Files and the tabs in System stay in place
+- **After an update** the box says which version it runs now and what is new, or that the new version did not stay
+- **Clock**: no more warning when the box kept the right time through a restart
+- Fixed: the screen stopped updating when a drive was almost full
+
 ## 2026.12.7 (2026-12-24)
 - **Copying over the cable**: the processor stays at full speed while files move, the drive reads further ahead, the network work is spread over the cores, and the speed no longer starts from the bottom after each pause between files
 - **System > Log** says after each transfer how fast it was (average, fastest, slowest) and how busy the drive was, so that it shows what a slow copy was waiting for
