@@ -18,6 +18,8 @@ function h(tag, attrs, ...kids) {
 
 // ---------- icons: drawn here, so the box needs no emoji font ----------
 const ICON_PATHS = {
+  hidekeys: '<rect x="3" y="4" width="18" height="11" rx="2"/><path d="M7 8h.01M11 8h.01M15 8h.01M8 11.5h8M9 18.5l3 2.5 3-2.5"/>',
+  pause: '<path d="M8 5v14M16 5v14"/>',
   home: '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   down: '<path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/>',
   list: '<path d="M4 6h16M4 12h16M4 18h16"/>',
@@ -155,6 +157,7 @@ function sheet(title, body, buttons, opts) {
   const close = () => { if (gone) return; gone = true; leave(scrim); if (opts.onclose) opts.onclose(); };
   const sh = h('div', { class: 'sheet' }, title && h('h2', null, title), body, buttons && h('div', { class: 'row end' }, buttons(close)));
   dragScroll(sh); scrim.append(sh); layer.append(scrim);
+  sh.addEventListener('keydown', e => { const b = sh.querySelector(':scope > .row.end .primary'); if (e.key === 'Enter' && b && e.target.matches('input')) { e.preventDefault(); b.click(); } });
   return { close, el: sh };
 }
 function confirmDlg(title, text, okLabel, danger, onOk) {
@@ -174,25 +177,28 @@ const folderName = f => (f || '').split('/').join(' › ');
 
 // ---------- on-screen keyboard (only on the box's own screen) ----------
 const osk = $('#osk');
-let oskTarget = null, oskShift = false, oskSym = false;
+let oskTarget = null, oskShift = 0, oskSym = 0, shiftAt = 0; // shift: 0 off, 1 next letter, 2 locked; sym: 0 letters, 1 signs, 2 accents and rare signs
 const ROWS = ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
 const SYMS = ['1234567890', '-_./:;()@&', '!?,\'"#%+=*', '[]{}<>~^$|'];
+const ACCENTS = ['äöüßéèêëàâ', 'çñáíóúîïôù', 'ÄÖÜÉÈÀÇÑÁÓ', '`\\€£§°¿¡'];
 let oskHide = false;
 function oskKeyEl(label, fn, cls, pop) { return h('button', { class: cls || '', 'data-pop': pop || null, onmousedown: ev => { ev.preventDefault(); keyPop(ev.currentTarget); }, onclick: fn }, label); }
 function oskDraw() {
   // the line on top shows what has been typed, also when the field itself is hidden behind something
   osk.replaceChildren(h('div', { class: 'typed' }, h('span', { class: 'lbl' }), h('span', { class: 'txt' }), oskTarget && oskTarget.type === 'password' ? oskKeyEl(oskHide ? t('show') : t('hide'), () => { oskHide = !oskHide; oskDraw(); }, 'eye') : null));
-  const rows = oskSym ? SYMS : ROWS, up = oskShift && !oskSym;
+  const rows = [ROWS, SYMS, ACCENTS][oskSym], up = oskShift && !oskSym;
   rows.forEach((r, i) => {
     const row = h('div', { class: 'kr' });
-    if (i === 3) row.append(oskKeyEl('⇧', () => { oskShift = !oskShift; oskDraw(); }, oskShift ? 'on' : ''));
+    if (i === 3) row.append(oskSym ? oskKeyEl(oskSym === 1 ? 'äé' : '#+=', () => { oskSym = 3 - oskSym; oskDraw(); }, 'fn')
+      : oskKeyEl(oskShift === 2 ? '⇪' : '⇧', () => { const n = Date.now(); oskShift = oskShift === 1 && n - shiftAt < 450 ? 2 : oskShift ? 0 : 1; shiftAt = n; oskDraw(); }, 'shift' + (oskShift ? ' on' : '')));
     for (const c of r) { const x = up ? c.toUpperCase() : c; row.append(oskKeyEl(x, () => oskType(x), '', x)); }
     if (i === 3) row.append(oskKeyEl('⌫', () => oskKey('back'), 'del'));
     osk.append(row);
   });
   osk.append(h('div', { class: 'kr' },
-    oskKeyEl(oskSym ? 'abc' : '123', () => { oskSym = !oskSym; oskDraw(); }, 'fn'),
+    oskKeyEl(oskSym ? 'abc' : '123', () => { oskSym = oskSym ? 0 : 1; oskDraw(); }, 'fn'),
     oskKeyEl(' ', () => oskType(' '), 'w'),
+    oskKeyEl(ico('hidekeys', 1.35), () => { const el = oskTarget; oskClose(); if (el) el.blur(); }, 'fn hide'),
     oskKeyEl(t('done'), () => oskKey('enter'), 'act')));
   oskShow();
 }
@@ -200,7 +206,7 @@ function oskShow() {
   if (!oskTarget || !osk.firstChild) return;
   const el = oskTarget, box = osk.querySelector('.txt'), at = el.selectionStart ?? el.value.length, v = el.type === 'password' && oskHide ? '•'.repeat(el.value.length) : el.value;
   const lb = el.closest('.field') && el.closest('.field').querySelector('span');
-  osk.querySelector('.lbl').textContent = el.value ? '' : (el.placeholder || (lb && lb.textContent) || '');
+  osk.querySelector('.lbl').textContent = el.value ? '' : ((lb && lb.textContent) || el.placeholder || '');
   box.replaceChildren(v.slice(0, at), h('i', { class: 'caret' }), v.slice(at));
   if (at === v.length) box.scrollLeft = box.scrollWidth;
 }
@@ -213,22 +219,48 @@ function keyPop(b) {
   p.style.left = (q.left + q.width / 2) + 'px'; p.style.top = q.top + 'px';
   document.body.append(p); setTimeout(() => p.remove(), 220);
 }
-function oskType(c) { if (!oskTarget) return; const el = oskTarget, s = el.selectionStart ?? el.value.length, e = el.selectionEnd ?? s; el.setRangeText(c, s, e, 'end'); el.dispatchEvent(new Event('input', { bubbles: true })); const names = el.id === 'nm', cap = names && c === ' '; if (oskShift !== cap && !(c === ' ' && !names && !oskShift)) { oskShift = cap; oskDraw(); } else oskShow(); }
+const oskNames = el => ['nm', 'boxname'].includes(el.id) || el.dataset.field === 'drivename' || el.dataset.names; // every word starts with a capital
+function oskType(c) {
+  const el = oskTarget; if (!el) return;
+  const s = el.selectionStart ?? el.value.length, e = el.selectionEnd ?? s;
+  if (el.maxLength > 0 && el.value.length - (e - s) >= el.maxLength) { const x = osk.querySelector('.typed'); x.classList.remove('full'); void x.offsetWidth; x.classList.add('full'); return; }
+  el.setRangeText(c, s, e, 'end'); el.dispatchEvent(new Event('input', { bubbles: true }));
+  const next = oskShift === 2 ? 2 : c === ' ' && oskNames(el) ? 1 : 0;
+  if (oskShift !== next) { oskShift = next; oskDraw(); } else oskShow();
+}
 function oskKey(k) {
+  const el = oskTarget; if (!el) return;
+  if (k === 'back') {
+    const s = el.selectionStart, e = el.selectionEnd; if (s !== e) el.setRangeText('', s, e, 'end'); else if (s > 0) el.setRangeText('', s - 1, s, 'end');
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    if (!el.value && oskNames(el) && !oskShift && !oskSym) { oskShift = 1; oskDraw(); } else oskShow();
+  } else { el.blur(); oskClose(); el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); }
+}
+function oskOpen(el) {
+  oskTarget = el; oskSym = 0; oskHide = false; oskShift = oskNames(el) && (!el.value || el.value.endsWith(' ')) ? 1 : 0; oskDraw(); osk.hidden = false;
+  document.body.classList.add('osk'); document.documentElement.style.setProperty('--osk', osk.offsetHeight + 'px');
+  setTimeout(() => el.scrollIntoView({ block: 'nearest' }), 50);
+}
+function oskClose() { osk.hidden = true; oskTarget = null; document.body.classList.remove('osk'); document.documentElement.style.setProperty('--osk', '0px'); }
+// A touch on the line of typed text puts the cursor there.
+function oskCaret(x) {
   if (!oskTarget) return;
-  if (k === 'back') { const el = oskTarget, s = el.selectionStart, e = el.selectionEnd; if (s !== e) el.setRangeText('', s, e, 'end'); else if (s > 0) el.setRangeText('', s - 1, s, 'end'); el.dispatchEvent(new Event('input', { bubbles: true })); oskShow(); }
-  else { oskTarget.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); oskTarget.blur(); }
+  let n = 0, at = null;
+  for (const k of osk.querySelector('.txt').childNodes) {
+    if (k.nodeType !== 3) continue;
+    for (let i = 0; i < k.length && at === null; i++) { const g = document.createRange(); g.setStart(k, i); g.setEnd(k, i + 1); const q = g.getBoundingClientRect(); if (x < q.left + q.width / 2) at = n + i; }
+    n += k.length;
+  }
+  if (at === null) at = oskTarget.value.length;
+  oskTarget.setSelectionRange(at, at); oskShow();
 }
 if (KIOSK) {
-  document.addEventListener('focusin', e => {
-    if (e.target.matches('input[type=text],input[type=password],input[type=search]')) {
-      oskTarget = e.target; oskSym = false; oskHide = false; oskShift = e.target.id === 'nm' && !e.target.value; oskDraw(); osk.hidden = false; document.body.classList.add('osk'); document.documentElement.style.setProperty('--osk', osk.offsetHeight + 'px');
-      setTimeout(() => e.target.scrollIntoView({ block: 'center' }), 50);
-    }
-  });
-  document.addEventListener('focusout', () => setTimeout(() => {
-    if (!document.activeElement || !document.activeElement.matches('input')) { osk.hidden = true; oskTarget = null; document.body.classList.remove('osk'); document.documentElement.style.setProperty('--osk', '0px'); }
-  }, 80));
+  const FIELD = 'input[type=text],input[type=password],input[type=search]';
+  document.addEventListener('focusin', e => { if (e.target.matches(FIELD)) oskOpen(e.target); });
+  const check = () => { const a = document.activeElement; if (oskTarget && (!oskTarget.isConnected || oskTarget.closest('.closing') || !a || !a.matches(FIELD))) oskClose(); };
+  document.addEventListener('focusout', () => setTimeout(check, 80));
+  // a field that is taken off the page (its window closes, the page is drawn again) says nothing: look for it
+  new MutationObserver(() => { if (oskTarget) check(); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['inert'] });
 }
 
 // ---------- the finger on the box's own screen ----------
@@ -272,9 +304,11 @@ function finger() {
     if (e.target.closest('.wake')) { wakeUp(); return; }
     let other = null;
     for (const c of e.changedTouches) { const b = c.target.closest && c.target.closest('#osk button'); if (b) key(e, c, b); else other = other || c; }
+    if (other && other.target.closest && other.target.closest('#osk .typed')) { oskCaret(other.clientX); return; }
     if (!other || osk.contains(other.target)) return;
     if (F) { unpress(F); end(F); return; } // a second finger: neither a tap nor a drag
-    const wasGliding = glide !== 0 && Math.abs(gv) > 0.35; // a touch on a fast page only stops it cancelAnimationFrame(glide); glide = 0;
+    const wasGliding = glide !== 0 && Math.abs(gv) > 0.35; // a touch on a fast page only stops it
+    cancelAnimationFrame(glide); glide = 0; gv = 0;
     const el = other.target, f = F = { el, id: other.identifier, x: other.clientX, y: other.clientY, lx: other.clientX, ly: other.clientY, lt: e.timeStamp, v: 0, mode: wasGliding ? 'stop' : '', on: {}, press: null };
     f.text = (el.closest(PRESS) || el).textContent;
     f.range = el.closest('input[type=range]');
@@ -337,7 +371,7 @@ async function refresh() {
     for (const k of ['cards', 'drives', 'tasks']) if (!Array.isArray(S[k])) S[k] = [];
     clockBase = { unix: S.clock.unix, offset: S.clock.offset, at: Date.now() };
     drawPowerLayers();
-    if (!DARK()) { drawClock(); drawTop(); if (view && view.status) view.status(); }
+    if (!DARK()) { drawClock(); drawTop(); if (view && view.status) view.status(); updViews.forEach(f => f()); }
   } catch (e) { drawTop(true); }
   refreshing = false;
   if (again) { again = false; setTimeout(refresh, 100); }
@@ -370,6 +404,7 @@ function warnings() {
 }
 $('#pills').addEventListener('click', e => {
   if (e.target.closest('[data-state]')) { document.querySelector('#tabs [data-tab=home]').click(); return; }
+  if (e.target.closest('[data-update]')) { updateDlg(); return; }
   if (!e.target.closest('[data-warn]')) return;
   sheet(t('warnings'), h('div', { class: 'list' }, warnings().map(x => h('div', { class: 'item', 'data-w': x.id }, h('span', { style: 'color:var(--' + (x.bad ? 'bad' : 'warn') + '-text)' }, ico(x.icon, 1.4)), h('div', { class: 'grow' }, h('b', null, x.text), h('div', { class: 'small muted', style: 'white-space:normal' }, x.hint))))), c => [h('button', { class: 'btn', onclick: c }, t('close'))], { center: true });
 });
@@ -383,8 +418,11 @@ function fillTop(p, offline) {
     const pc = j && j.progress && j.progress.percent ? ' ' + Math.round(j.progress.percent) + '%' : '';
     const tx = busy ? (j && j.state === 'verifying' ? t('pillCheck') : j && j.state === 'mirror' ? t('pillMirror') : t('stBusy')) + pc : t({ ready: 'stReady', done: 'pillDone', stopped: 'pillStopped', failed: 'pillFailed' }[st]);
     p.append(h('span', { class: 'pill tap state ' + (st === 'failed' ? 'bad' : busy || st === 'stopped' ? 'warn' : 'good'), 'data-state': st }, over ? ico(good ? 'check' : 'warn') : h('span', { class: 'dot' }), ' ' + tx)); }
-  if (S.update && S.update.pending) p.append(h('span', { class: 'pill warn', 'data-update': 'pending' }, ico('bolt'), ' ' + t('updRestart')));
-  else if (S.update && S.update.available) p.append(h('span', { class: 'pill good', 'data-update': 'available' }, ico('bolt'), ' ' + t('updAvail')));
+  const up = updTask();
+  if (up) p.append(h('span', { class: 'pill tap warn', 'data-update': 'running' }, ico('restart'), ' ' + t('updating') + ' ' + Math.round(up.percent || 0) + '%'));
+  else if (S.update && S.update.error) p.append(h('span', { class: 'pill tap bad', 'data-update': 'failed' }, ico('warn'), ' ' + t('updFailed')));
+  else if (S.update && S.update.pending) p.append(h('span', { class: 'pill tap warn', 'data-update': 'pending' }, ico('bolt'), ' ' + t('updRestart')));
+  else if (S.update && S.update.available) p.append(h('span', { class: 'pill tap good', 'data-update': 'available' }, ico('bolt'), ' ' + t('updAvail')));
   // all warnings share one pill: the worst one by name, "+1" when there are more, a tap explains them
   const w = warnings();
   if (w.length) p.append(h('span', { class: 'pill tap ' + (w[0].bad ? 'bad' : 'warn'), 'data-warn': w.map(x => x.id).join(' ') }, ico(w[0].icon), ' ' + w[0].text + (w.length > 1 ? ' +' + (w.length - 1) : '')));
@@ -564,6 +602,8 @@ function wizard(root, cardId) {
   const steps = known ? ['event'] : ['client', 'event', 'crew', 'card'];
   let i = 0, lists = { clients: [], events: [], crews: [] };
   const sc = scroller(); root.append(sc);
+  const back = () => { if (i === 0) go('home'); else { i--; draw(); } };
+  let sug0 = null;
   async function load() { try { lists = (await api('projects?client=' + encodeURIComponent(v.client || ''))).lists; } catch (e) {} }
   async function draw() {
     sc.replaceChildren();
@@ -575,22 +615,25 @@ function wizard(root, cardId) {
     sc.replaceChildren(...[
       h('div', { class: 'steps' }, steps.map((_, k) => h('i', { class: k <= i ? 'on' : '' }))),
       known ? note('info', h('div', null, h('b', null, t('knownCard')), h('div', { class: 'small' }, [known.client, known.crew, known.card].filter(Boolean).join(' › ')))) : null,
-      h('div', { class: 'row between' }, h('h2', { class: 'ask' }, titles[st]), h('div', { class: 'muted small trunc' }, (steps.length > 1 ? t('step') + ' ' + (i + 1) + ' ' + t('of') + ' ' + steps.length : card.name))),
-      i > 0 ? h('div', { class: 'small muted trunc' }, steps.slice(0, i).map(k => v[k]).join(' › ')) : null].filter(Boolean));
-    const inp = h('input', { type: 'text', placeholder: t('newName'), autocomplete: 'off', value: st === 'event' && known ? '' : v[st] || '', id: 'nm' });
+      h('div', { class: 'row between askrow' }, h('button', { class: 'btn small oskback', onclick: back }, '‹ ' + t('back')), h('h2', { class: 'ask grow' }, titles[st]), h('div', { class: 'muted small trunc' }, (steps.length > 1 ? t('step') + ' ' + (i + 1) + ' ' + t('of') + ' ' + steps.length : card.name))),
+      i > 0 ? h('div', { class: 'trail' }, steps.slice(0, i).map((k, n) => h('button', { onclick: () => { i = n; draw(); } }, v[k]))) : null].filter(Boolean));
+    const inp = h('input', { type: 'text', placeholder: t('newName'), autocomplete: 'off', value: v[st] || '', id: 'nm' });
     const chips = h('div', { class: 'chips' });
-    const pick = val => { v[st] = val; i++; draw(); };
+    const pick = val => { if (steps[i] !== st || !inp.isConnected) return; v[st] = val; i++; draw(); }; // a double tap must not skip a step
     const useTyped = () => { const x = inp.value.trim(); if (x) pick(x); };
     for (const x of items.slice(0, 24)) chips.append(h('button', { class: 'chip' + (v[st] === x ? ' on' : ''), onclick: () => pick(x) }, x));
     if (st === 'card') {
       let sug = 'Card 1';
       if (v.client && v.event && v.crew) { try { const r = await api('projects?client=' + encodeURIComponent(v.client) + '&event=' + encodeURIComponent(v.event) + '&crew=' + encodeURIComponent(v.crew)); sug = r.next_card || sug; } catch (e) {} }
-      if (!inp.value) inp.value = sug;
+      if (!inp.value || inp.value === sug0) inp.value = v.card = sug; // a name that was only suggested follows the crew
+      sug0 = sug;
     }
-    inp.addEventListener('keydown', e => { if (e.key === 'Enter') useTyped(); });
+    // what is typed stays when one goes back; Enter of a real keyboard goes on, "Done" on the screen only closes the keyboard
+    inp.addEventListener('input', () => { v[st] = inp.value.trim(); });
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter' && e.isTrusted) useTyped(); });
     sc.append(chips, h('label', { class: 'field' }, inp),
       h('div', { class: 'navbtns' },
-        h('button', { class: 'btn', onclick: () => { if (i === 0) go('home'); else { i--; draw(); } } }, t('back')),
+        h('button', { class: 'btn', onclick: back }, '‹ ' + t('back')),
         h('button', { class: 'btn primary', onclick: useTyped }, t('next'))));
   }
   async function confirmStep() {
@@ -601,7 +644,7 @@ function wizard(root, cardId) {
     box.append(h('h3', null, t('summary')), pvEl, h('div', { class: 'pairs' }, line(t('client'), v.client), line(t('event'), v.event), line(t('crew'), v.crew), line(t('cardName'), v.card)));
     const go_ = h('button', { class: 'btn primary', id: 'go' }, ico('play', 1.2), t('startBackup'));
     go_.onclick = async () => { go_.disabled = true; try { await api('backup/start', v); await refresh(); go('home'); } catch (e) { go_.disabled = false; fail(e); } };
-    sc.append(box, h('div', { class: 'navbtns' }, h('button', { class: 'btn', onclick: () => { i = steps.length - 1; draw(); } }, t('back')), go_));
+    sc.append(box, h('div', { class: 'navbtns' }, h('button', { class: 'btn', onclick: () => { i = steps.length - 1; draw(); } }, '‹ ' + t('back')), go_));
     for (let n = 0; n < 60; n++) {
       let p; try { p = await api('backup/preview?card=' + encodeURIComponent(cardId)); } catch (e) { break; }
       if (p.state === 'ready') { pvEl.replaceChildren(h('b', { class: 'num' }, p.new), h('div', null, h('div', null, t('willCopy') + ' (' + bytes(p.new_bytes) + ')'), h('div', { class: 'small muted' }, p.already + ' ' + t('alreadyDone')))); break; }
@@ -725,9 +768,9 @@ VIEWS.files = function (root) {
       h('button', { class: 'btn small danger', disabled: !n, onclick: () => confirmDlg(t('deleteQ'), t('selected') + ': ' + n + '. ' + t('deleteText'), t('delete_'), true, () => run('delete', {})) }, t('delete_')));
   }
   function nameDlg(title, val, cb) {
-    const inp = h('input', { type: 'text', value: val, autocomplete: 'off' });
+    const inp = h('input', { type: 'text', value: val, autocomplete: 'off', placeholder: title, 'data-names': 1, maxlength: 120 });
     const s = sheet(title, h('label', { class: 'field' }, inp), c => [h('button', { class: 'btn', onclick: c }, t('cancel')), h('button', { class: 'btn primary', onclick: () => { const x = inp.value.trim(); if (x) { c(); cb(x); } } }, t('ok'))], { center: true });
-    setTimeout(() => inp.focus(), 50);
+    setTimeout(() => { inp.focus(); const dot = val.lastIndexOf('.'); inp.setSelectionRange(dot > 0 ? dot : val.length, dot > 0 ? dot : val.length); if (KIOSK) oskShow(); }, 50); // before the .jpg
   }
   function pickFolder(cb) {
     let m = FS.medium, p = '';
@@ -741,40 +784,98 @@ VIEWS.files = function (root) {
     }
     ld();
   }
-  // viewer with swipe
+  // One file on the whole screen; a swipe or the arrows go to the next one.
   function open(idx) {
-    const list = entries.map((e, i) => [e, i]).filter(([e]) => !e.dir && ['image', 'raw', 'video', 'audio'].includes(e.kind));
-    let pos = list.findIndex(([, i]) => i === idx);
-    if (pos < 0) { const en = entries[idx]; window.open('/api/v1/file?medium=' + encodeURIComponent(FS.medium) + '&path=' + encodeURIComponent(rel(en)) + '&dl=1'); return; }
-    const stage = h('div', { class: 'stage' });
-    const title = h('div', { class: 'grow trunc' });
-    const dl = h('a', { class: 'btn small', style: 'text-decoration:none' }, ico('download'));
-    const ov = h('div', { class: 'full' }, h('div', { class: 'bar2' }, h('button', { class: 'btn small', onclick: () => ov.remove() }, ico('close')), title, dl), stage);
-    const prev = h('button', { class: 'nav', style: 'left:0', onclick: () => step(-1) }, '‹'), next = h('button', { class: 'nav', style: 'right:0', onclick: () => step(1) }, '›');
-    function step(d) { const np = pos + d; if (np >= 0 && np < list.length) { pos = np; show(); } }
-    async function show() {
-      const en = list[pos][0], p = rel(en), q = 'medium=' + encodeURIComponent(FS.medium) + '&path=' + encodeURIComponent(p);
-      title.textContent = en.name + ' · ' + bytes(en.size); dl.href = '/api/v1/file?' + q + '&dl=1'; dl.setAttribute('download', en.name);
-      stage.replaceChildren(prev, next);
-      prev.hidden = pos === 0; next.hidden = pos === list.length - 1;
-      if (en.kind === 'video') stage.prepend(h('video', { src: '/api/v1/file?' + q, controls: true, autoplay: true }));
-      else if (en.kind === 'audio') stage.prepend(h('audio', { src: '/api/v1/file?' + q, controls: true, autoplay: true }));
-      else {
-        const msg = h('div', { class: 'muted' }, '…'); stage.prepend(msg);
-        const my = pos;
-        for (let n = 0; n < 20 && my === pos; n++) {
-          const r = await fetch('/api/v1/thumb?' + q + '&edge=1600').catch(() => null);
-          if (r && r.ok) { msg.replaceWith(h('img', { src: URL.createObjectURL(await r.blob()) })); return; }
-          if (!r || r.status !== 503) { msg.textContent = '–'; return; }
-          await new Promise(x => setTimeout(x, 1500));
-        }
+    const list = entries.filter(e => !e.dir); let pos = list.indexOf(entries[idx]), stop = () => {}, turn = 0;
+    const stage = h('div', { class: 'stage' }), title = h('div', { class: 'grow trunc' });
+    const close = () => { turn++; stop(); ov.remove(); };
+    const dl = KIOSK ? h('span', { class: 'small muted num' }) : h('a', { class: 'btn small', style: 'text-decoration:none' }, ico('download'));
+    const ov = h('div', { class: 'full' }, h('div', { class: 'bar2' }, h('button', { class: 'btn small', 'data-close': 1, onclick: close }, ico('close'), t('close')), title, dl), stage);
+    const prev = h('button', { class: 'nav', style: 'left:0', onclick: () => step(-1) }, '‹'), next = h('button', { class: 'nav', 'data-next': 1, style: 'right:0', onclick: () => step(1) }, '›');
+    const step = d => { const np = pos + d; if (np >= 0 && np < list.length) { pos = np; show(); } };
+    const urlOf = en => 'medium=' + encodeURIComponent(FS.medium) + '&path=' + encodeURIComponent(rel(en));
+    const about = (en, why) => h('div', { class: 'about' }, ico(en.kind === 'video' ? 'video' : en.kind === 'audio' ? 'audio' : 'file', 2.6), h('b', null, en.name), h('div', { class: 'muted' }, [bytes(en.size), en.mtime ? fmtDate(en.mtime) : ''].filter(Boolean).join(' · ')), h('div', { class: 'muted' }, why));
+    async function picture(en, edge, my) {
+      for (let n = 0; n < 20 && my === turn; n++) {
+        const r = await fetch('/api/v1/thumb?' + urlOf(en) + '&edge=' + edge).catch(() => null);
+        if (r && r.ok) return URL.createObjectURL(await r.blob());
+        if (!r || r.status !== 503) return null;
+        await new Promise(x => setTimeout(x, 800));
       }
+      return null;
+    }
+    async function showPicture(en, my) {
+      const img = h('img', { alt: '' }), wait = h('div', { class: 'spin' }); let sharp = false;
+      stage.prepend(img, wait);
+      const put = u => { const old = img.src; img.src = u; if (old) URL.revokeObjectURL(old); };
+      // the small picture of the folder at once, the sharp one as soon as it is ready
+      picture(en, 240, my).then(u => { if (!u) return; if (my !== turn || sharp) URL.revokeObjectURL(u); else { img.classList.add('soft'); put(u); } });
+      const u = await picture(en, 1600, my);
+      if (my !== turn) { if (u) URL.revokeObjectURL(u); return; }
+      sharp = true; wait.remove(); img.classList.remove('soft');
+      if (u) { put(u); const nx = list[pos + 1]; if (nx && ['image', 'raw', 'heif'].includes(nx.kind)) fetch('/api/v1/thumb?' + urlOf(nx) + '&edge=1600').catch(() => null); } // the next one is ready then
+      else if (!img.src) { img.remove(); stage.prepend(about(en, t('noPreview'))); }
+    }
+    function show() {
+      stop(); stop = () => {}; const my = ++turn, en = list[pos], q = urlOf(en);
+      title.textContent = en.name + ' · ' + bytes(en.size);
+      if (KIOSK) dl.textContent = (pos + 1) + ' / ' + list.length; else { dl.href = '/api/v1/file?' + q + '&dl=1'; dl.setAttribute('download', en.name); }
+      stage.replaceChildren(prev, next); prev.hidden = pos === 0; next.hidden = pos === list.length - 1;
+      if (['image', 'raw', 'heif'].includes(en.kind)) showPicture(en, my);
+      else if (en.kind === 'video') {
+        const own = () => { if (my === turn) stop = player(stage, q, () => stage.prepend(about(en, t('noPlay')))); };
+        if (KIOSK) own(); else { const v = h('video', { src: '/api/v1/file?' + q, controls: true, autoplay: true }); v.onerror = () => { v.remove(); own(); }; stage.prepend(v); }
+      } else if (en.kind === 'audio' && !KIOSK) stage.prepend(h('audio', { src: '/api/v1/file?' + q, controls: true, autoplay: true }));
+      else if (en.kind === 'text') fetch('/api/v1/file?' + q, { headers: { Range: 'bytes=0-65535' } }).then(r => r.ok ? r.text() : Promise.reject()).then(x => { if (my === turn) stage.prepend(h('pre', { class: 'textview' }, x)); }).catch(() => { if (my === turn) stage.prepend(about(en, t('noPreview'))); });
+      else stage.prepend(about(en, en.kind === 'audio' ? t('noSound') : t('noPreview')));
     }
     let sx = null;
     stage.addEventListener('bbxswipe', e => step(e.detail));
-    stage.addEventListener('pointerdown', e => { sx = KIOSK && e.pointerType !== 'mouse' ? null : e.clientX; });
+    stage.addEventListener('pointerdown', e => { sx = (KIOSK && e.pointerType !== 'mouse') || e.target.closest('input') ? null : e.clientX; });
     stage.addEventListener('pointerup', e => { if (sx != null && Math.abs(e.clientX - sx) > 60) step(e.clientX < sx ? 1 : -1); sx = null; });
     document.body.append(ov); show();
+  }
+  // A film as single pictures from the box: its browser has no video decoder. Returns the function that stops it.
+  function player(stage, q, bad) {
+    const cv = h('canvas'), wait = h('div', { class: 'spin' }), time = h('span', { class: 'num' }, '0:00'), all = h('span', { class: 'num' }, '');
+    const bar = h('input', { type: 'range', min: 0, max: 1, step: 1, value: 0 }), btn = h('button', { class: 'btn small', 'data-play': 1 });
+    const ctl = h('div', { class: 'play' }, btn, time, bar, all, h('span', { class: 'small muted' }, t('noSoundShort')));
+    const mmss = x => { x = Math.max(0, Math.floor(x)); return Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0'); };
+    let at = 0, len = 0, ac = null, dead = false, seek = 0;
+    const face = () => btn.replaceChildren(ico(ac ? 'pause' : 'play', 1.2));
+    const pause = () => { if (ac) { const x = ac; ac = null; x.abort(); } wait.remove(); face(); };
+    async function run() {
+      if (ac) { const x = ac; ac = null; x.abort(); }
+      const me = ac = new AbortController(), from = at; let n = 0, buf = new Uint8Array(0), drawing = false;
+      face(); stage.append(wait);
+      try {
+        const r = await fetch('/api/v1/play?' + q + '&from=' + from.toFixed(2), { signal: me.signal }); if (!r.ok) throw new Error('415');
+        const rd = r.body.getReader();
+        for (;;) {
+          const { done, value } = await rd.read(); if (done || ac !== me) break;
+          const b = new Uint8Array(buf.length + value.length); b.set(buf); b.set(value, buf.length); buf = b;
+          let last = null;
+          for (;;) { // "--ffmpeg / Content-type / Content-length: N / empty line / picture"
+            const head = new TextDecoder('latin1').decode(buf.subarray(0, 200)), m = /Content-length: *(\d+)\r?\n\r?\n/i.exec(head); if (!m) break;
+            const a = m.index + m[0].length, e = a + +m[1]; if (buf.length < e) break;
+            last = buf.slice(a, e); buf = buf.slice(e); n++;
+          }
+          if (!last) continue;
+          at = from + n / 25; time.textContent = mmss(at); bar.value = Math.floor(at);
+          if (drawing) continue; // too slow for this one: take the next
+          drawing = true; const u = URL.createObjectURL(new Blob([last], { type: 'image/jpeg' })), im = new Image();
+          im.onload = () => { if (ac === me || !cv.width) { if (cv.width !== im.naturalWidth || cv.height !== im.naturalHeight) { cv.width = im.naturalWidth; cv.height = im.naturalHeight; } cv.getContext('2d').drawImage(im, 0, 0); wait.remove(); touched(); } URL.revokeObjectURL(u); drawing = false; };
+          im.onerror = () => { URL.revokeObjectURL(u); drawing = false; }; im.src = u;
+        }
+        if (ac === me) { ac = null; wait.remove(); face(); if (!n && !from) throw new Error('empty'); if (n) at = 0; }
+      } catch (e) { if (dead || me.signal.aborted) return; ac = null; wait.remove(); ctl.remove(); cv.remove(); bad(); }
+    }
+    btn.onclick = () => ac ? pause() : run();
+    bar.oninput = () => { pause(); at = +bar.value; time.textContent = mmss(at); clearTimeout(seek); seek = setTimeout(run, 250); };
+    stage.prepend(cv); stage.append(ctl);
+    api('play?info=1&' + q).then(v => { len = v.seconds; bar.max = Math.max(1, Math.floor(len)); all.textContent = mmss(len); }).catch(() => {});
+    run();
+    return () => { dead = true; clearTimeout(seek); pause(); };
   }
   async function waitTask(tk) { for (let n = 0; n < 7200 && tk && tk.state === 'running'; n++) { await new Promise(r => setTimeout(r, 600)); try { tk = await api('tasks?id=' + tk.id); } catch (e) { return; } } if (tk && tk.state === 'failed') throw new Error(tk.error); }
   load();
@@ -805,7 +906,7 @@ const PARTS = {
     const bt = S.battery;
     if (S.under_voltage) b.append(note('bad', t('underVoltageText')));
     if (S.clock.suspect) b.append(note('warn', t('dateTimeSuspect'), h('button', { class: 'btn small', onclick: clockDlg }, t('setClock'))));
-    b.append(h('div', { class: 'card pairs' }, kv(t('version'), S.version), kv(t('host'), S.hostname), kv(t('uptime'), upText(S.uptime)), S.temp != null ? kv(t('temp'), Math.round(S.temp) + ' °C') : null,
+    b.append(h('div', { class: 'card pairs' }, kv(t('version'), S.version), kv(t('host'), S.hostname), kv(t('uptime'), upText(S.uptime)), S.temp != null ? kv(t('temp'), Math.round(S.temp) + ' °C') : null, S.temp != null ? kv(t('fan'), !S.fan || !S.fan.present ? t('fanNone') : S.fan.percent === 0 ? t('fanOff') : S.fan.percent + ' %' + (S.fan.rpm ? ' · ' + S.fan.rpm + ' rpm' : '')) : null,
       bt && bt.present ? kv(t('battery'), bt.percent + '%' + (bt.state === 'charging' ? ' · ' + t('charging') : '')) : null,
       bt && bt.present ? kv(t('batteryNow'), bt.volts.toFixed(2) + ' V · ' + bt.watts.toFixed(1) + ' W') : null));
   },
@@ -854,8 +955,8 @@ const PARTS = {
           chips(t('logo'), 'logo', [['yws', 'YWS'], ['none', t('none')]]), h('div', { class: 'small muted' }, t('customHint')), chips(t('look'), 'theme', [['dark', t('dark')], ['light', t('light')]]));
       })),
       btn('update', 'restart', t('update'), () => window_(t('update'), bx => {
-        bx.append(row(t('updAutoCheck'), sw('update_auto_check')), row(t('updAutoInstall'), sw('update_auto_install')), row(t('updAutoRestart'), sw('update_auto_restart')), row(t('updChannel'), sel('update_channel', [['stable', 'Stable'], ['beta', 'Beta']])), h('div', { class: 'small muted' }, t('updAutoHint')));
         const up = h('div'); bx.append(up); updateCard(up);
+        bx.append(row(t('updAutoCheck'), sw('update_auto_check')), row(t('updAutoInstall'), sw('update_auto_install')), row(t('updAutoRestart'), sw('update_auto_restart')), row(t('updChannel'), sel('update_channel', [['stable', 'Stable'], ['beta', 'Beta']])), h('div', { class: 'small muted' }, t('updAutoHint')));
       })),
       btn('language', 'globe', t('language'), () => window_(t('language'), bx => bx.append(row(t('language'), sel('language', [['en', 'English'], ['de', 'Deutsch'], ['es', 'Español'], ['fr', 'Français']]))))),
       btn('backup', 'drive', t('backup'), () => window_(t('backup'), bx => bx.append(row(t('backupDrive'), sel('backup_drive', dr())), row(t('deepVerify'), sw('deep_verify'))))),
@@ -890,13 +991,25 @@ const PARTS = {
       h('button', { class: 'btn tall', onclick: () => confirmDlg(t('restartQ'), t('restartText'), t('restart'), false, () => api('power', { action: 'reboot' }).then(() => showBig(t('restarting'))).catch(fail)) }, ico('restart', 1.3), t('restart')))));
   }
 };
+// Date and time with + and -, in the time zone of the box; no typing.
 function clockDlg() {
-  const d = new Date(); const pad = n => String(n).padStart(2, '0');
-  const inp = h('input', { type: 'text', value: d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) });
-  sheet(t('setClock'), h('label', { class: 'field' }, h('span', null, 'YYYY-MM-DD HH:MM'), inp), c => [h('button', { class: 'btn', onclick: c }, t('cancel')), h('button', { class: 'btn primary', onclick: async () => {
-    const m = inp.value.match(/^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)$/); if (!m) return toast(t('badDate'), true);
-    const off = S.clock.offset; const u = Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5]) / 1000 - off;
-    try { await api('clock', { unix: u }); c(); refresh(); } catch (e) { fail(e); } } }, t('ok'))], { center: true });
+  const off = S.clock.offset, base = clockBase ? clockBase.unix + Math.floor((Date.now() - clockBase.at) / 1000) : S.clock.unix;
+  const d = new Date((base + off) * 1000); d.setUTCSeconds(0);
+  if (d.getUTCFullYear() < 2026) d.setUTCFullYear(2026);
+  const h24 = CFG.clock_24h, pad = n => String(n).padStart(2, '0');
+  const cols = [['day', () => d.getUTCDate(), n => d.setUTCDate(d.getUTCDate() + n)],
+    ['month', () => d.toLocaleDateString(lang, { month: 'short', timeZone: 'UTC' }), n => { const x = d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + n); d.setUTCDate(Math.min(x, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate())); }],
+    ['year', () => d.getUTCFullYear(), n => { const x = d.getUTCDate(), m = d.getUTCMonth(); d.setUTCDate(1); d.setUTCFullYear(Math.max(2026, d.getUTCFullYear() + n)); d.setUTCDate(Math.min(x, new Date(Date.UTC(d.getUTCFullYear(), m + 1, 0)).getUTCDate())); }],
+    ['hour', () => h24 ? pad(d.getUTCHours()) : d.getUTCHours() % 12 || 12, n => d.setUTCHours(d.getUTCHours() + n)],
+    ['minute', () => pad(d.getUTCMinutes()), n => d.setUTCMinutes(d.getUTCMinutes() + n)]];
+  if (!h24) cols.push(['ampm', () => d.getUTCHours() < 12 ? 'AM' : 'PM', () => d.setUTCHours((d.getUTCHours() + 12) % 24)]);
+  const vals = cols.map(() => h('b'));
+  const show = () => cols.forEach((c, k) => { vals[k].textContent = c[1](); });
+  const body = h('div', { class: 'picker' }, cols.map((c, k) => h('div', { 'data-pick': c[0] },
+    h('button', { class: 'btn', 'aria-label': '+', onclick: () => { c[2](1); show(); } }, '+'), vals[k], h('button', { class: 'btn', 'aria-label': '-', onclick: () => { c[2](-1); show(); } }, '−'))));
+  show();
+  sheet(t('setClock'), body, c => [h('button', { class: 'btn', onclick: c }, t('cancel')), h('button', { class: 'btn primary', 'data-act': 'setclock', onclick: async () => {
+    try { await api('clock', { unix: Math.floor(d.getTime() / 1000) - off }); c(); refresh(); } catch (e) { fail(e); } } }, t('ok'))], { center: true });
 }
 async function credDlg() {
   try {
@@ -909,22 +1022,32 @@ async function credDlg() {
   } catch (e) { fail(e); }
 }
 async function wifiCard(box, set, row, sw) {
-  box.append(h('div', { class: 'card' }, h('h3', null, t('wifi')), h('div', { class: 'muted' }, '…')));
+  box.append(h('div', { class: 'card' }, h('div', { class: 'muted' }, '…')));
   let w; try { w = await api('wifi'); } catch (e) { box.replaceChildren(); return; }
-  const card = h('div', { class: 'card' }, h('h3', null, t('wifi')));
+  const card = h('div', { class: 'card' });
   if (!w.available) { card.append(h('div', { class: 'muted' }, t('noWifi'))); box.replaceChildren(card); return; }
   if (w.hotspot) card.append(h('div', { class: 'note good' }, ico('wifi', 1.3), t('hotspotOn')));
   if (w.connected) card.append(h('div', { style: 'margin:6px 0' }, h('b', null, w.connected), h('span', { class: 'muted' }, ' · ' + (w.ip || ''))));
   card.append(row(t('hotspot'), sw('hotspot_fallback')));
-  card.append(h('div', { class: 'list' }, (w.networks || []).map(n => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('div', { class: 'trunc' }, n.ssid), h('div', { class: 'small muted' }, (n.connected ? t('connected') : n.saved ? t('saved') : '') + (n.signal ? ' ' + n.signal + ' dBm' : '') + (n.secure ? ' · ' + t('secured') : ''))),
-    n.connected ? null : h('button', { class: 'btn small', onclick: () => joinDlg(n) }, t('connect')),
-    n.saved ? h('button', { class: 'btn small', onclick: () => { const s = (w.saved || []).find(x => x.ssid === n.ssid); if (s) api('wifi/forget', { id: s.id }).then(() => go('system')).catch(fail); } }, t('forget')) : null))));
+  card.append(h('div', { class: 'list' }, (w.networks || []).map(n => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('div', { class: 'trunc' }, n.ssid), h('div', { class: 'small muted' }, (n.connected ? t('connected') : n.saved ? t('saved') : '') + (n.signal ? (n.connected || n.saved ? ' · ' : '') + t(n.signal > -60 ? 'sigGood' : n.signal > -72 ? 'sigOk' : 'sigWeak') : '') + (n.secure && !n.connected && !n.saved ? ' · ' + t('secured') : ''))),
+    n.connected ? null : h('button', { class: 'btn small', onclick: () => joinDlg(Object.assign({ done: () => { if (box.isConnected) wifiCard(box, set, row, sw); } }, n)) }, t('connect')),
+    n.saved ? h('button', { class: 'btn small', onclick: () => { const s = (w.saved || []).find(x => x.ssid === n.ssid); if (s) api('wifi/forget', { id: s.id }).then(() => { if (box.isConnected) wifiCard(box, set, row, sw); }).catch(fail); } }, t('forget')) : null))));
   card.append(h('div', { class: 'row end' }, h('button', { class: 'btn small', onclick: async () => { box.replaceChildren(); box.append(h('div', { class: 'card muted' }, '…')); const r = await api('wifi?scan=1').catch(() => null); box.replaceChildren(); wifiCard(box, set, row, sw); } }, t('scan'))));
   box.replaceChildren(card);
 }
 function joinDlg(n) {
-  const inp = h('input', { type: 'password', placeholder: t('wifiPw'), autocomplete: 'off' });
-  const s = sheet(n.ssid, n.secure && !n.saved ? h('label', { class: 'field' }, inp) : null, c => [h('button', { class: 'btn', onclick: c }, t('cancel')), h('button', { class: 'btn primary', onclick: async () => { try { await api('wifi/connect', { ssid: n.ssid, psk: inp.value }); c(); toast(t('connected')); } catch (e) { fail(e); } } }, t('connect'))], { center: true });
+  const ask = n.secure && !n.saved, msg = h('div', { class: 'small', style: 'min-height:18px' });
+  const inp = h('input', { type: 'password', placeholder: t('wifiPw'), autocomplete: 'off', maxlength: 63 });
+  let busy = false;
+  const s = sheet(n.ssid, h('div', null, ask ? h('label', { class: 'field' }, inp) : null, msg), c => [h('button', { class: 'btn', onclick: c }, t('cancel')), h('button', { class: 'btn primary', onclick: async e => {
+    if (busy) return;
+    if (ask && inp.value.length < 8) { msg.className = 'small err'; msg.textContent = t('pwShort'); return; }
+    const b = s.el.querySelector('.row.end .primary'); busy = b.disabled = true; msg.className = 'small muted'; msg.textContent = t('connecting');
+    try { await api('wifi/connect', { ssid: n.ssid, psk: inp.value }); c(); toast(t('connected')); refresh(); if (n.done) n.done(); }
+    catch (x) { msg.className = 'small err'; msg.textContent = x.message; }
+    busy = b.disabled = false;
+  } }, t('connect'))], { center: true });
+  if (ask) setTimeout(() => inp.focus(), 60);
 }
 // ---------- drive maintenance: rename, check, repair, format ----------
 async function driveTask(action, d, extra, busyText) {
@@ -958,30 +1081,71 @@ function manageDrive(d) {
     h('button', { class: 'btn danger wide', 'data-act': 'format', onclick: () => { sh.close(); confirmDlg(t('format') + ' ' + d.name + '?', t('formatWarn'), t('formatNow'), true, () => driveTask('format', d, { label: name.value, fstype: fs.value }, t('formatting'))); } }, t('format'))),
     c => [h('button', { class: 'btn', onclick: c }, t('close'))], { center: true });
 }
-async function installUpdate() {
-  try {
-    let tk = await api('update/install', {});
-    toast(t('install') + '…');
-    for (let n = 0; n < 3600 && tk.state === 'running'; n++) { await new Promise(r => setTimeout(r, 1000)); tk = await api('tasks?id=' + tk.id); }
-    if (tk.state === 'failed') return fail(new Error(tk.error));
-    confirmDlg(t('restartQ'), t('update'), t('restart'), false, () => api('power', { action: 'reboot' }).then(() => showBig(t('restarting'))).catch(fail));
-  } catch (e) { fail(e); }
+const updTask = () => S && S.tasks.find(x => x.kind === 'update');
+const updViews = new Set(); // what shows the update now: drawn again with every status
+const RING = 2 * Math.PI * 42;
+// A ring that fills up; the percent or a picture in the middle.
+function ring(kind, pct, icon) {
+  const d = h('div', { class: 'ring ' + kind });
+  d.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true"><circle class="bg" cx="50" cy="50" r="42"/><circle class="fg" cx="50" cy="50" r="42" stroke-dasharray="' + RING.toFixed(1) + '" stroke-dashoffset="' + (RING * (1 - pct / 100)).toFixed(1) + '"/></svg>';
+  d.append(icon ? h('span', null, ico(icon, 1.9)) : h('span', { class: 'num', 'data-pct': Math.round(pct) }, h('b', null, String(Math.round(pct))), h('small', null, '%')));
+  return d;
 }
-async function updateCard(box) {
-  const card = h('div', { class: 'card' }, h('h3', null, t('update')), h('div', { class: 'row between' }, h('span', null, t('installed')), h('b', null, S.version)));
-  const out = h('div'); card.append(out, h('div', { class: 'row end', style: 'margin-top:8px' }, h('button', { class: 'btn small', id: 'chk', onclick: check }, t('checkUpdate'))));
+// What changed, version by version.
+function news(list) {
+  const by = new Map(); for (const e of list) { if (!by.has(e.version)) by.set(e.version, []); by.get(e.version).push(e); }
+  return h('div', { class: 'news' }, h('h3', null, t('whatsNew')), [...by].map(([v, l]) => h('div', null, h('div', { class: 'ver' }, v), h('ul', null, l.map(e => h('li', null, h('b', null, e.title), e.text ? ': ' + e.text : ''))))));
+}
+// Everything about the update in one place: found, on its way, ready, failed. later: closes the window it is in.
+async function updateCard(box, later) {
+  const hero = h('div', { class: 'updhero' }), steps = h('div'), acts = h('div', { class: 'two' }), more = h('div'), card = h('div', { class: 'card update' }, hero, steps, acts, more);
   box.append(card);
-  async function check() {
-    out.replaceChildren(h('div', { class: 'muted' }, '…'));
-    try {
-      const u = await api('update');
-      out.replaceChildren(h('div', null,
-        u.error ? h('div', { class: 'small muted' }, u.error) : u.available ? h('div', { class: 'row between' }, h('b', { style: 'color:var(--accent)' }, t('updAvail') + ': ' + u.latest), h('button', { class: 'btn small primary', onclick: () => confirmDlg(t('install'), u.latest, t('install'), false, () => installUpdate()) }, t('install'))) : h('div', { class: 'muted' }, t('upToDate')),
-        h('h3', { style: 'margin-top:10px' }, t('whatsNew')),
-        (u.whats_new || []).map(e => h('div', { style: 'margin-bottom:8px' }, h('b', null, e.version + ' · ' + e.title), h('div', { class: 'small muted', style: 'white-space:pre-wrap' }, e.text)))));
-    } catch (e) { out.replaceChildren(h('div', { class: 'small muted' }, e.message)); }
+  let last = '', found = null, looking = false, err = '';
+  const btn = (act, label, fn, cls) => h('button', { class: 'btn tall ' + (cls || ''), 'data-act': act, onclick: fn }, label);
+  const face = (r, title, sub, a) => {
+    const old = hero.querySelector('.fg'), from = old && old.getAttribute('stroke-dashoffset');
+    hero.replaceChildren(r, h('div', { class: 'grow' }, h('b', { class: 'big' }, title), h('div', { class: 'muted' }, sub)));
+    const fg = hero.querySelector('.fg'); // the ring moves on from where it was
+    if (from && fg) { const to = fg.getAttribute('stroke-dashoffset'); fg.setAttribute('stroke-dashoffset', from); void fg.getBoundingClientRect(); fg.setAttribute('stroke-dashoffset', to); }
+    acts.className = a.length > 1 ? 'two' : 'col'; acts.replaceChildren(...a); acts.hidden = !a.length;
+  };
+  let shown = false;
+  const mine = () => {
+    if (card.isConnected && !card.closest('.closing')) shown = true; else if (shown) { updViews.delete(mine); return; }
+    const tk = updTask(), n = S.update || {}, sig = JSON.stringify([tk, n, looking, found && found.latest, err, lang]);
+    if (sig === last) return; last = sig;
+    const lt = later ? [btn('later', t('later'), later)] : [], to = (found && found.latest) || n.latest || '', arrow = to && to !== S.version ? S.version + '  →  ' + to : t('installed') + ': ' + S.version;
+    card.dataset.state = tk ? 'running' : n.pending ? 'ready' : n.error ? 'failed' : looking ? 'looking' : err ? 'offline' : found && found.available ? 'available' : 'latest';
+    steps.replaceChildren();
+    if (tk) {
+      const at = Math.max(0, ['download', 'check', 'install'].indexOf(tk.stage)), names = [t('updDownload'), t('updCheck'), t('updInstall'), t('restart')];
+      face(ring('run', tk.percent || 0), [t('updDownloading'), t('updChecking'), t('updInstalling')][at], tk.stage === 'download' && tk.total ? bytes(tk.done) + ' ' + t('of') + ' ' + bytes(tk.total) : arrow, later ? [btn('later', t('updHide'), later)] : []);
+      steps.replaceChildren(h('div', { class: 'upsteps', 'data-stage': tk.stage || 'download' }, names.map((x, k) => h('div', { class: k < at ? 'ok' : k === at ? 'now' : '' }, h('i', null, k < at ? ico('check', .8) : String(k + 1)), h('span', null, x)))), h('div', { class: 'small muted updhint' }, t('updStay')));
+    } else if (n.pending) face(ring('good', 100, 'check'), t('updReady'), h('span', null, arrow, h('br'), t('updReadyHint')), [...lt, btn('updrestart', t('restartNow'), restartGo, 'primary')]);
+    else if (n.error) face(ring('bad', 100, 'warn'), t('updFailed'), h('span', { class: 'small' }, t('updFailedHint'), h('br'), n.error), [...lt, btn('install', t('tryAgain'), install, 'primary')]);
+    else if (looking) face(ring('spin', 25, 'restart'), t('updLooking'), arrow, []);
+    else if (err) face(ring('bad', 100, 'wifi'), t('updOffline'), h('span', { class: 'small' }, S.clock.suspect ? t('clockHint') : t('updOfflineHint'), h('br'), err), [...lt, btn('check', t('tryAgain'), check, 'primary')]);
+    else if (found && found.available) face(ring('good', 100, 'download'), t('updAvail'), arrow, [...lt, btn('install', t('updNow'), install, 'primary')]);
+    else face(ring('good', 100, 'check'), t('upToDate'), arrow, [...lt, btn('check', t('checkUpdate'), check)]);
+    const list = found && found.whats_new || [];
+    more.replaceChildren(...(list.length && !tk ? [news(list)] : []));
+  };
+  const restartGo = () => api('power', { action: 'reboot' }).then(() => showBig(t('updRestarting'))).catch(fail);
+  let asked = false;
+  async function install() {
+    if (asked) return; asked = true;
+    try { const tk = await api('update/install', {}); S.tasks = S.tasks.filter(x => x.kind !== 'update').concat(tk); S.update = Object.assign({}, S.update, { error: '' }); mine(); refresh(); } catch (e) { fail(e); }
+    asked = false;
   }
+  async function check() {
+    if (looking) return; looking = true; err = ''; mine();
+    try { found = await api('update'); err = found.error || ''; } catch (e) { err = e.message; }
+    looking = false; mine();
+  }
+  updViews.add(mine); mine();
+  check();
 }
+function updateDlg() { const s = sheet(null, h('div', { id: 'upddlg' }), null, { center: true }); s.el.classList.add('updsheet'); updateCard(s.el.querySelector('#upddlg'), s.close); }
 
 // ---------- start ----------
 async function boot() {

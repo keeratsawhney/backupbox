@@ -1,6 +1,10 @@
 // Own strings for the four languages. Missing keys fall back to English.
 window.I18N = {
 en: {
+ noPreview:"There is no preview for this kind of file",noPlay:"This video cannot be played on the box",noSound:"Sound can only be played on a phone or computer",noSoundShort:"no sound",
+ fan:"Fan",fanOff:"Off, starts at 45 °C",fanNone:"Not found",
+ sigGood:"Strong",sigOk:"Good",sigWeak:"Weak",
+ updating:"Updating",updDownload:"Download",updCheck:"Check",updInstall:"Install",updDownloading:"Downloading",updChecking:"Checking",updInstalling:"Installing",updStay:"Leave the box on. You can go on using it.",updReady:"Ready to restart",updReadyHint:"The restart takes about a minute.",updFailed:"Update failed",updFailedHint:"Nothing was changed, the box still works as before.",updLooking:"Looking for updates",updOffline:"Cannot reach the update server",updOfflineHint:"Check the Wi-Fi and try again.",updNow:"Update now",updHide:"Hide",updRestarting:"Restarting to update",restartNow:"Restart now",later:"Later",tryAgain:"Try again",connecting:"Connecting…",pwShort:"The password has at least 8 characters",
  pillCheck:"Checking",pillMirror:"Second copy",pillDone:"Backup done",pillFailed:"Backup failed",pillStopped:"Stopped",
  warnings:"Warnings",lowPower:"Low power",lowPowerHint:"The power supply is too weak. Use a 5 V / 5 A supply, or drives can disconnect.",tooHot:"Too hot",tooHotHint:"The box slows down to cool. Check the fan and give it air.",driveFull:"Drive almost full",driveFullHint:"Make room or connect another drive.",clockHint:"The time may be wrong. Connect to Wi-Fi, or set it in Settings > Clock.",
  customise:"Customise",boxName:"Box name",logo:"Logo",save:"Save",customHint:"The name shows at the top of the screen, the logo there and while the box starts. The name on the network stays the same.",
@@ -51,6 +55,10 @@ en: {
  sleeping:"Sleeping"
 },
 de:{
+ noPreview:"Für diese Dateiart gibt es keine Vorschau",noPlay:"Dieses Video kann die Box nicht abspielen",noSound:"Ton gibt es nur auf Handy oder Computer",noSoundShort:"ohne Ton",
+ fan:"Lüfter",fanOff:"Aus, startet bei 45 °C",fanNone:"Nicht gefunden",
+ sigGood:"Stark",sigOk:"Gut",sigWeak:"Schwach",
+ updating:"Update",updDownload:"Laden",updCheck:"Prüfen",updInstall:"Einspielen",updDownloading:"Wird geladen",updChecking:"Wird geprüft",updInstalling:"Wird eingespielt",updStay:"Box eingeschaltet lassen. Sie kann weiter benutzt werden.",updReady:"Bereit zum Neustart",updReadyHint:"Der Neustart dauert etwa eine Minute.",updFailed:"Update fehlgeschlagen",updFailedHint:"Es wurde nichts geändert, die Box läuft wie bisher.",updLooking:"Suche nach Updates",updOffline:"Update-Server nicht erreichbar",updOfflineHint:"WLAN prüfen und erneut versuchen.",updNow:"Jetzt updaten",updHide:"Ausblenden",updRestarting:"Neustart für das Update",restartNow:"Jetzt neu starten",later:"Später",tryAgain:"Nochmal",connecting:"Verbinde…",pwShort:"Das Passwort hat mindestens 8 Zeichen",
  pillCheck:"Prüft",pillMirror:"Zweite Kopie",pillDone:"Gesichert",pillFailed:"Fehlgeschlagen",pillStopped:"Gestoppt",
  warnings:"Warnungen",lowPower:"Strom zu schwach",lowPowerHint:"Das Netzteil ist zu schwach. 5 V / 5 A verwenden, sonst können Laufwerke ausfallen.",tooHot:"Zu heiß",tooHotHint:"Die Box wird zum Abkühlen langsamer. Lüfter prüfen, Luft lassen.",driveFull:"Laufwerk fast voll",driveFullHint:"Platz schaffen oder ein anderes Laufwerk anschließen.",clockHint:"Die Uhrzeit stimmt vielleicht nicht. Mit WLAN verbinden oder in den Einstellungen stellen.",
  customise:"Anpassen",boxName:"Name der Box",logo:"Logo",save:"Sichern",customHint:"Der Name steht oben im Bild, das Logo auch beim Start. Der Name im Netzwerk bleibt gleich.",
@@ -100,6 +108,10 @@ de:{
  underVoltage:"Netzteil zu schwach",sleeping:"Schläft"
 },
 es:{
+ noPreview:"No hay vista previa para este tipo de archivo",noPlay:"La caja no puede reproducir este vídeo",noSound:"El sonido solo se oye en un móvil u ordenador",noSoundShort:"sin sonido",
+ fan:"Ventilador",fanOff:"Apagado, arranca a 45 °C",fanNone:"No encontrado",
+ sigGood:"Fuerte",sigOk:"Buena",sigWeak:"Débil",
+ updating:"Actualizando",updDownload:"Descargar",updCheck:"Comprobar",updInstall:"Instalar",updDownloading:"Descargando",updChecking:"Comprobando",updInstalling:"Instalando",updStay:"Deja la caja encendida. Puedes seguir usándola.",updReady:"Lista para reiniciar",updReadyHint:"El reinicio tarda un minuto.",updFailed:"La actualización falló",updFailedHint:"No se ha cambiado nada, la caja funciona como antes.",updLooking:"Buscando actualizaciones",updOffline:"Sin conexión con el servidor",updOfflineHint:"Revisa el Wi-Fi e inténtalo de nuevo.",updNow:"Actualizar",updHide:"Ocultar",updRestarting:"Reiniciando para actualizar",restartNow:"Reiniciar ahora",later:"Más tarde",tryAgain:"Reintentar",connecting:"Conectando…",pwShort:"La contraseña tiene al menos 8 caracteres",
  pillCheck:"Comprobando",pillMirror:"Segunda copia",pillDone:"Copia lista",pillFailed:"Copia fallida",pillStopped:"Detenida",
  warnings:"Avisos",lowPower:"Poca energía",lowPowerHint:"La fuente es débil. Usa una de 5 V / 5 A o las unidades pueden desconectarse.",tooHot:"Muy caliente",tooHotHint:"La caja va más lenta para enfriarse. Revisa el ventilador y deja pasar el aire.",driveFull:"Unidad casi llena",driveFullHint:"Libera espacio o conecta otra unidad.",clockHint:"La hora puede ser incorrecta. Conéctate al Wi-Fi o ajústala en Ajustes.",
  customise:"Personalizar",boxName:"Nombre de la caja",logo:"Logotipo",save:"Guardar",customHint:"El nombre aparece arriba en la pantalla; el logotipo, también al arrancar. El nombre en la red no cambia.",
@@ -149,6 +161,10 @@ es:{
  underVoltage:"Fuente débil",sleeping:"En reposo"
 },
 fr:{
+ noPreview:"Pas d'aperçu pour ce type de fichier",noPlay:"La box ne peut pas lire cette vidéo",noSound:"Le son n'est disponible que sur téléphone ou ordinateur",noSoundShort:"sans son",
+ fan:"Ventilateur",fanOff:"Arrêté, démarre à 45 °C",fanNone:"Introuvable",
+ sigGood:"Fort",sigOk:"Bon",sigWeak:"Faible",
+ updating:"Mise à jour",updDownload:"Télécharger",updCheck:"Vérifier",updInstall:"Installer",updDownloading:"Téléchargement",updChecking:"Vérification",updInstalling:"Installation",updStay:"Laissez la box allumée. Vous pouvez continuer à l'utiliser.",updReady:"Prête à redémarrer",updReadyHint:"Le redémarrage prend une minute.",updFailed:"Échec de la mise à jour",updFailedHint:"Rien n'a changé, la box fonctionne comme avant.",updLooking:"Recherche de mises à jour",updOffline:"Serveur injoignable",updOfflineHint:"Vérifiez le Wi-Fi et réessayez.",updNow:"Mettre à jour",updHide:"Masquer",updRestarting:"Redémarrage pour la mise à jour",restartNow:"Redémarrer",later:"Plus tard",tryAgain:"Réessayer",connecting:"Connexion…",pwShort:"Le mot de passe a au moins 8 caractères",
  pillCheck:"Vérifie",pillMirror:"Deuxième copie",pillDone:"Copie terminée",pillFailed:"Copie échouée",pillStopped:"Arrêtée",
  warnings:"Alertes",lowPower:"Courant faible",lowPowerHint:"L'alimentation est trop faible. Utilisez 5 V / 5 A, sinon les disques peuvent se déconnecter.",tooHot:"Trop chaud",tooHotHint:"La box ralentit pour refroidir. Vérifiez le ventilateur et laissez passer l'air.",driveFull:"Disque presque plein",driveFullHint:"Libérez de la place ou branchez un autre disque.",clockHint:"L'heure est peut-être fausse. Connectez le Wi-Fi ou réglez-la dans les réglages.",
  customise:"Personnaliser",boxName:"Nom de la box",logo:"Logo",save:"Enregistrer",customHint:"Le nom s'affiche en haut de l'écran, le logo aussi au démarrage. Le nom sur le réseau ne change pas.",

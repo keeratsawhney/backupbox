@@ -24,7 +24,7 @@ const SP = process.env.BBX_OUT || '.';
     await shot('02-wizard-client');
     const nsteps = await p.locator('.steps i').count();
     const kiosk = name === 'kiosk';
-    const adv = async () => kiosk ? p.click('#osk .act') : p.click('text=Next');
+    const adv = async () => { if (kiosk) await p.click('#osk .act'); await p.click('text=Next'); };
     if (nsteps === 4) {
       await p.fill('#nm', 'Acme'); await shot('02b-osk'); await adv();
       await p.waitForSelector('#nm'); await p.fill('#nm', 'Wedding'); await adv();
@@ -102,7 +102,7 @@ const SP = process.env.BBX_OUT || '.';
     await p.click('#tabs [data-tab=log]'); await p.waitForTimeout(600); await shot('17-log');
     // language
     await p.click('#tabs [data-tab=system]'); await p.click('[data-part=settings]'); await p.waitForTimeout(800);
-    await p.click('[data-part=settings]'); await p.waitForTimeout(800); await p.click('[data-open=update]'); await p.click('#chk'); await p.waitForTimeout(1500); await shot('17b-update'); await p.click('.scrim >> text=Close');
+    await p.click('[data-part=settings]'); await p.waitForTimeout(800); await p.click('[data-open=update]'); await p.waitForSelector('.update[data-state=latest],.update[data-state=offline],.update[data-state=available]'); await p.waitForTimeout(1500); await shot('17b-update'); await p.click('.sheet > .row.end .btn');
     await p.click('[data-open=language]');
     for (const l of ['de','es','fr','en']) {
       const sel = p.locator('select:has(option[value=de])'); await sel.selectOption(l); await p.waitForTimeout(900);

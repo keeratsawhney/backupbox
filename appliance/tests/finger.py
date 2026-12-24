@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A finger on the emulated 800x480 touch screen (boot-qemu.py --screen N --hold).
-  tests/finger.py QMP_PORT tap X Y [HOLD_MS [WOBBLE_PX]] | swipe X1 Y1 X2 Y2 [MS] | shot FILE.png | wait SECONDS ...   (several in a row)"""
+  tests/finger.py QMP_PORT tap X Y [HOLD_MS [WOBBLE_PX]] | swipe X1 Y1 X2 Y2 [MS] | shot FILE.png | wait SECONDS | pull | plug IMG ...   (several in a row)"""
 import json, socket, sys, time
 f = socket.create_connection(("127.0.0.1", int(sys.argv[1]))).makefile("rw"); f.readline()
 def q(c, **a):
@@ -32,5 +32,8 @@ while a:
         v = nums(4); x, y, ms, w = v + [80, 0][len(v) - 2:]; swipe(x, y, x + w, y + w, ms)
     elif c == "swipe": v = nums(5); swipe(*v[:4], v[4] if len(v) > 4 else 300)
     elif c == "shot": q("screendump", filename=a.pop(0), format="png")
+    elif c == "pull": q("device_del", id="stick")  # the drive of --usb, without "Eject"
+    elif c == "plug":
+        n = "d%d" % time.time(); q("blockdev-add", **{"driver": "raw", "node-name": n, "file": {"driver": "file", "filename": a.pop(0)}}); q("device_add", driver="usb-storage", drive=n, id="stick", removable=True)
     elif c == "wait": time.sleep(nums(1)[0])
     else: sys.exit(__doc__)

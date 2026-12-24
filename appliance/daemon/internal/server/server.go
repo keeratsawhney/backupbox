@@ -288,6 +288,7 @@ func (s *Server) routes() {
 		ok(w, t)
 	}))
 	m.HandleFunc("/api/v1/thumb", s.thumb)
+	m.HandleFunc("/api/v1/play", s.play)
 	m.HandleFunc("/api/v1/file", s.file)
 	m.HandleFunc("/api/v1/tasks", func(w http.ResponseWriter, r *http.Request) {
 		if id := r.URL.Query().Get("id"); id != "" {
@@ -423,13 +424,11 @@ func (s *Server) routes() {
 			fail(w, 409, "a backup is running")
 			return
 		}
-		t := a.Tasks.Start("update", "Updating", true, func(t *app.Task, upd func(int64, int64)) (any, error) {
-			err := a.Updater.Install(context.Background(), func(l string) { a.Log.Printf("update: %s", l) })
-			if err == nil {
-				a.MarkUpdateInstalled()
-			}
-			return nil, err
-		})
+		if a.UpdatePending() {
+			fail(w, 409, "the update is installed already, restart the box to use it")
+			return
+		}
+		t, _ := a.Tasks.Get(a.StartUpdate(context.Background()).ID)
 		ok(w, t)
 	}))
 
@@ -492,6 +491,52 @@ func (s *Server) thumb(w http.ResponseWriter, r *http.Request) {
 	default:
 		fail(w, 500, err.Error())
 	}
+}
+
+// play sends a video as single pictures (see thumbs.Play); with info=1 only its length and format.
+func (s *Server) play(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	p, err := s.A.FilePath(q.Get("medium"), q.Get("path"))
+	if err != nil {
+		fail(w, 404, err.Error())
+		return
+	}
+	if q.Get("info") == "1" {
+		v, err := s.A.Thumbs.Info(r.Context(), p)
+		if err != nil {
+			fail(w, 415, "this video cannot be played")
+			return
+		}
+		ok(w, v)
+		return
+	}
+	from, _ := strconv.ParseFloat(q.Get("from"), 64)
+	if !(from >= 0 && from < 1e6) {
+		from = 0
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	fw := &flushWriter{w: w}
+	if err := s.A.Thumbs.Play(r.Context(), p, from, 800, fw); err != nil && r.Context().Err() == nil && !errors.Is(err, context.Canceled) {
+		s.A.Log.Printf("video: %v", err)
+		if !fw.wrote {
+			fail(w, 415, "this video cannot be played")
+		}
+	}
+}
+
+type flushWriter struct {
+	w     http.ResponseWriter
+	wrote bool
+}
+
+func (f *flushWriter) Write(b []byte) (int, error) {
+	f.wrote = true
+	n, err := f.w.Write(b)
+	if fl, ok := f.w.(http.Flusher); ok {
+		fl.Flush()
+	}
+	return n, err
 }
 
 func (s *Server) file(w http.ResponseWriter, r *http.Request) {

@@ -24,7 +24,7 @@ var (
 	ErrTimeout = errors.New("making the preview took too long")
 )
 
-// Service makes and caches previews. One worker process at a time on the whole box.
+// Service makes and caches previews. One worker process at a time for small pictures, one for the big one.
 type Service struct {
 	Self      string        // executable that understands "thumb-worker" (default: this binary)
 	CacheDir  string        // where finished previews are kept
@@ -35,14 +35,17 @@ type Service struct {
 	CacheMax  int64         // bytes of cache kept (default 256 MiB)
 	UID, GID  uint32        // run workers as this user when non-zero
 
-	slot chan struct{}
+	slot chan struct{} // small pictures
+	big  chan struct{} // the picture somebody is looking at: never waits behind a folder full of small ones
 	mu   sync.Mutex
 	once sync.Once
+
+	playing context.CancelFunc // the film that plays now
 }
 
 func (s *Service) init() {
 	s.once.Do(func() {
-		s.slot = make(chan struct{}, 1)
+		s.slot, s.big = make(chan struct{}, 1), make(chan struct{}, 1)
 		if s.Self == "" {
 			s.Self, _ = os.Executable()
 		}
@@ -101,14 +104,18 @@ func (s *Service) Thumb(ctx context.Context, path string, edge int) ([]byte, err
 	// wait for our turn
 	wait := time.NewTimer(s.QueueWait)
 	defer wait.Stop()
+	slot := s.slot
+	if edge > 480 {
+		slot = s.big
+	}
 	select {
-	case s.slot <- struct{}{}:
+	case slot <- struct{}{}:
 	case <-wait.C:
 		return nil, ErrBusy
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
-	defer func() { <-s.slot }()
+	defer func() { <-slot }()
 	// someone else may have made it while we waited
 	if s.CacheDir != "" {
 		if b, err := os.ReadFile(s.cachePath(k)); err == nil {

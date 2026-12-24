@@ -82,6 +82,7 @@ type App struct {
 	batStatus   *battery.Status
 	cdPoweroff  func()
 	clockManual bool
+	updStart    sync.Mutex
 	pairing     string
 	pairingEnd  time.Time
 	wifiForced  time.Time
@@ -219,9 +220,13 @@ func (a *App) Run(ctx context.Context) {
 	go a.Media.Run(time.Second, stop)
 	a.FTP.apply(a.Settings.Get())
 	go func() { <-ctx.Done(); a.FTP.stop() }()
+	a.mu.Lock()
+	a.noteVersion()
+	a.mu.Unlock()
 	go a.markGoodLater(ctx, 90*time.Second)
 	if a.Cfg.RealPower {
 		go a.netTime(ctx)
+		go a.watchFan(ctx)
 	}
 	t := time.NewTicker(time.Second)
 	defer t.Stop()

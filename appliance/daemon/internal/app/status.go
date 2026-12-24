@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bbxd/internal/sysinfo"
 	"context"
 	"errors"
 	"fmt"
@@ -48,6 +49,7 @@ type StatusDoc struct {
 	Update     UpdateNote      `json:"update"`
 	Battery    *battery.Status `json:"battery"`
 	Temp       *float64        `json:"temp"`
+	Fan        sysinfo.Fan     `json:"fan"`
 	UnderVolt  bool            `json:"under_voltage"`
 	Power      power.State     `json:"power"`
 	Clock      clock.Status    `json:"clock"`
@@ -127,6 +129,7 @@ func (a *App) Status() StatusDoc {
 	if t, ok := a.Sys.CPUTemp(); ok {
 		doc.Temp = &t
 	}
+	doc.Fan = a.Sys.Fan()
 	doc.UnderVolt, _ = a.Sys.UnderVoltage()
 	doc.Tasks = a.Tasks.Running()
 	doc.FTP = a.FTP.status()

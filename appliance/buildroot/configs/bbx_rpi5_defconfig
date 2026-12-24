@@ -99,6 +99,8 @@ BR2_PACKAGE_LIBHEIF=y
 BR2_PACKAGE_LIBDE265=y
 BR2_PACKAGE_FFMPEG=y
 BR2_PACKAGE_FFMPEG_FFMPEG=y
+# the scaler: without it there is no preview of a video at all
+BR2_PACKAGE_FFMPEG_SWSCALE=y
 
 # ---- kiosk: cage (Wayland) + cog / WPE WebKit ----
 BR2_GLOBAL_PATCH_DIR="$(BR2_EXTERNAL_BBX_PATH)/patches"

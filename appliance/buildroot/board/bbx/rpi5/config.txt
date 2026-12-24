@@ -9,9 +9,11 @@ boot_delay=0
 arm_64bit=1
 enable_uart=0
 
-# Graphics, and the touch screen found by the firmware itself, on either connector, exactly as Raspberry Pi OS does.
-# (Naming the screen here as well would set it up twice.)
+# Graphics and the official 7" 800x480 touch screen. These lines are the ones proven on the real box: a wrong guess here
+# means a black screen that no update can repair, so do not change them without the hardware at hand.
 dtoverlay=vc4-kms-v3d
+dtoverlay=vc4-kms-dsi-7inch
+ignore_lcd=0
 display_auto_detect=1
 max_framebuffers=2
 
@@ -25,10 +27,12 @@ dtparam=rtc_bbat_vchg=3000000
 dtparam=spi=off
 dtparam=audio=off
 
-# Fan: the same curve as the old box, full speed from 60 C
-dtparam=fan_temp0=45000,fan_temp0_hyst=5000,fan_temp0_speed=100
-dtparam=fan_temp1=50000,fan_temp1_hyst=5000,fan_temp1_speed=160
-dtparam=fan_temp2=55000,fan_temp2_hyst=5000,fan_temp2_speed=210
+# Fan: always switched on (the firmware does it only when it notices the fan by itself), slow from 45 C, faster only
+# when it gets hotter, full speed from 60 C. The daemon watches it with the same steps (sysinfo/fan.go).
+dtparam=cooling_fan=on
+dtparam=fan_temp0=45000,fan_temp0_hyst=5000,fan_temp0_speed=75
+dtparam=fan_temp1=50000,fan_temp1_hyst=5000,fan_temp1_speed=125
+dtparam=fan_temp2=55000,fan_temp2_hyst=5000,fan_temp2_speed=190
 dtparam=fan_temp3=60000,fan_temp3_hyst=5000,fan_temp3_speed=255
 
 # NVMe on the PCIe connector, also on adapters that do not announce themselves

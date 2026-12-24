@@ -143,6 +143,8 @@ type Task struct {
 	Done    int64     `json:"done"`
 	Total   int64     `json:"total"`
 	Percent float64   `json:"percent"`
+	Stage   string    `json:"stage,omitempty"` // update: download, check, install
+	Version string    `json:"version,omitempty"`
 	Result  any       `json:"result,omitempty"`
 	Error   string    `json:"error,omitempty"`
 	Log     []string  `json:"log,omitempty"`
@@ -194,6 +196,28 @@ func (t *Tasks) Start(kind, title string, heavy bool, fn func(task *Task, update
 		t.hub.Publish("task", map[string]any{"id": task.ID, "state": task.State})
 	}()
 	return task
+}
+
+// Stage reports a named step of a task and its progress.
+func (t *Tasks) Stage(task *Task, stage string, done, total int64) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	task.Stage, task.Done, task.Total, task.Percent = stage, done, total, 0
+	if total > 0 {
+		task.Percent = float64(done) / float64(total) * 100
+	}
+}
+
+// Find returns the running task of a kind.
+func (t *Tasks) Find(kind string) *Task {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, x := range t.list {
+		if x.Kind == kind && x.State == TaskRunning {
+			return x
+		}
+	}
+	return nil
 }
 
 // Get returns a copy of a task.

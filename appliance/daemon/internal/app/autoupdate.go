@@ -16,6 +16,8 @@ type UpdateNote struct {
 	Latest    string `json:"latest,omitempty"`
 	Pending   bool   `json:"pending"` // installed in the other slot, waits for a restart
 	Checked   int64  `json:"checked,omitempty"`
+	Error     string `json:"error,omitempty"`   // why the last try to install failed
+	Updated   bool   `json:"updated,omitempty"` // this version runs for the first time
 }
 
 const (
@@ -59,7 +61,7 @@ func (a *App) autoUpdateTick(ctx context.Context, now time.Time) {
 	if !st.Online {
 		a.updChecked = now.Add(updateRetry - updateEvery) // offline: not another half day
 	}
-	a.updNote = UpdateNote{Available: st.Available, Latest: st.Latest, Checked: now.Unix()}
+	a.updNote.Available, a.updNote.Latest, a.updNote.Checked = st.Available, st.Latest, now.Unix()
 	a.mu.Unlock()
 	a.Hub.Publish("status", nil)
 	if !st.Available || !s.UpdateAutoInstall {
@@ -69,18 +71,57 @@ func (a *App) autoUpdateTick(ctx context.Context, now time.Time) {
 		return // this version was started once and the box came back with the old one: wait for a newer version
 	}
 	a.Log.Printf("update %s found, installing it into the other slot", st.Latest)
-	a.Tasks.Start("update", "Updating", true, func(t *Task, upd func(int64, int64)) (any, error) {
+	a.StartUpdate(ctx)
+}
+
+// StartUpdate downloads and installs the newest version into the other slot, and tells the screen how far it is.
+// There is only ever one at a time: a second call gets the one that runs.
+func (a *App) StartUpdate(ctx context.Context) *Task {
+	a.updStart.Lock()
+	defer a.updStart.Unlock()
+	if t := a.Tasks.Find("update"); t != nil {
+		return t
+	}
+	a.mu.Lock()
+	a.updNote.Error = ""
+	a.mu.Unlock()
+	task := a.Tasks.Start("update", "Updating", true, func(t *Task, _ func(int64, int64)) (any, error) {
+		var last time.Time
+		stage := ""
+		a.Updater.Progress = func(s string, done, total int64) {
+			a.Tasks.Stage(t, s, done, total)
+			if s != stage || time.Since(last) >= 700*time.Millisecond {
+				stage, last = s, time.Now()
+				a.Hub.Publish("task", map[string]any{"id": t.ID, "kind": "update", "state": TaskRunning})
+			}
+		}
 		err := a.Updater.Install(ctx, func(l string) { a.Log.Printf("update: %s", l) })
 		if err == nil {
 			a.MarkUpdateInstalled()
-			a.Hub.Publish("status", nil)
-		} else {
-			a.mu.Lock()
-			a.updChecked = time.Now().Add(time.Hour - updateEvery) // a lost connection: again in an hour
-			a.mu.Unlock()
+			return nil, nil
 		}
+		a.Log.Printf("update failed: %v", err)
+		a.mu.Lock()
+		a.updNote.Error = err.Error()
+		a.updChecked = time.Now().Add(time.Hour - updateEvery) // a lost connection: again in an hour
+		a.mu.Unlock()
 		return nil, err
 	})
+	a.Hub.Publish("status", nil)
+	return task
+}
+
+// noteVersion remembers the version that ran last, to say once that the box was updated.
+func (a *App) noteVersion() {
+	p := filepath.Join(a.Cfg.DataDir, "last-version")
+	b, err := os.ReadFile(p)
+	if old := strings.TrimSpace(string(b)); err == nil && old != a.Cfg.Version {
+		a.updNote.Updated = true
+		a.Log.Printf("updated from %s to %s", old, a.Cfg.Version)
+	}
+	if err != nil || strings.TrimSpace(string(b)) != a.Cfg.Version {
+		_ = os.WriteFile(p, []byte(a.Cfg.Version), 0o600)
+	}
 }
 
 // restartWait is how long an installed update waits before the box restarts by itself.

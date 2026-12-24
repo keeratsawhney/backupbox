@@ -250,6 +250,15 @@ Items marked `deferred` are not started and are **not** claimed as removed. They
 | R03 | No mouse arrow (the HDMI port reports a mouse) | **done, needs hardware confirmation** - seen in the emulator, which has a mouse too |
 | R04 | Box name and YWS logo (System > Settings > Customise), logo while starting | **done, boot logo needs hardware confirmation** - TestLogoIsDrawnAndTheChoiceIsRead, `keyboard.e2e.js` |
 | R05 | Time and time zone from the internet as soon as there is Wi-Fi | **done, needs hardware confirmation** - TestNetTime*, TestCountryAndZone; the emulator started in 2001 and corrected itself |
-| R06 | Bluetooth chip found: `8250.nr_uarts=0` had switched off the driver of its serial port | **needs hardware test**, the emulator has no Bluetooth |
-| R07 | Full USB power (`usb_max_current_enable=1`) | **needs hardware test** |
+| R06 | Bluetooth chip found: `8250.nr_uarts=0` had switched off the driver of its serial port | **needs hardware test**, the emulator has no Bluetooth. In the images only since 2026.12.4, see R16 |
+| R07 | Full USB power (`usb_max_current_enable=1`) | **needs hardware test**. In the images only since 2026.12.4, see R16 |
 | R08 | Warnings and backup status as pills | **done+tested** - `keyboard.e2e.js`; done / failed / stopped pill only through the UI test pages |
+| R09 | Update window: live progress (download, check, install), reason of a failure, "Restart now" / "Later", opened by the pill | **done+tested** - `update.e2e.js`; the version that is installed draws it, so it is seen from the update after 2026.12.4 on |
+| R10 | Keyboard: hide key, Done closes and keeps, never hides the field, accents, caps lock | **done+tested** - `keyboard.e2e.js`, `sweep.e2e.js` (every page, window and field in 4 languages, both themes) |
+| R11 | Back on every backup step, also above the keyboard; earlier answers are buttons | **done+tested** - `keyboard.e2e.js` |
+| R12 | Date and time with + and - | **done+tested** - `sweep.e2e.js` |
+| R13 | Photos on the whole screen: do not wait behind the small previews; soft picture first; WebP, GIF, BMP, text | **done+tested** - `view.e2e.js`; JPEG and NEF seen in the emulator with the box's real browser |
+| R14 | Videos on the box's screen, decoded by ffmpeg, without sound | **done, 4K speed needs hardware test** - TestVideo, `view.e2e.js`; seen in the emulator. Video previews never worked before: ffmpeg was built without its scaler |
+| R15 | Fan from 45 C, full from 60 C, watched by the daemon, shown on Status | **needs hardware test** - TestFanGuard |
+| R16 | Changes of config.txt / cmdline.txt reach the image (Buildroot had kept the first copy, so fan, Bluetooth and USB power were missing up to 2026.12.3) | **done** - `post-image.sh` copies them every time and stops when the image differs |
+| R17 | Cards pulled without Eject: clean detach, swaps, stop at once during a backup | **not in yet**, planned for the update after 2026.12.4; until then use Eject |

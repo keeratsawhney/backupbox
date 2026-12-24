@@ -59,7 +59,9 @@ func kindOf(path string) string {
 		return "heif"
 	case "mp4", "mov", "m4v", "mts", "m2ts", "mxf", "mkv", "3gp", "mpg", "mpeg", "avi", "webm":
 		return "video"
-	case "gif", "webp", "bmp", "txt", "xml", "xmp", "json", "log":
+	case "gif", "webp", "bmp":
+		return "other-image"
+	case "txt", "xml", "xmp", "json", "log":
 		return "unsupported"
 	}
 	return "raw" // everything else with an embedded preview: tiff based RAW, CR3, RAF, ...
@@ -69,7 +71,7 @@ func makePreview(path string, edge int) ([]byte, error) {
 	switch kindOf(path) {
 	case "unsupported":
 		return nil, ErrUnsupported
-	case "video":
+	case "video", "other-image":
 		return externalFrame(path, edge)
 	}
 	data, err := ReadLimited(path)
@@ -86,6 +88,13 @@ func makePreview(path string, edge int) ([]byte, error) {
 			}
 		}
 		// a picture that is smaller than what was asked for is of no use for the sharp preview, but better than nothing
+		if pick.Edge() >= 2*edge && pick.Edge() > 3000 {
+			if q := quickDecode(pick.Data, edge); q != nil {
+				if b, err := Render(q, edge, orient, 82); err == nil {
+					return b, nil
+				}
+			}
+		}
 		return Render(pick.Data, edge, orient, 82)
 	}
 	if kindOf(path) == "image" && bytes.HasPrefix(data, []byte("\x89PNG")) {
@@ -95,6 +104,37 @@ func makePreview(path string, edge int) ([]byte, error) {
 		return externalHeif(path, edge)
 	}
 	return nil, ErrNoPreview
+}
+
+// quickDecode lets ffmpeg decode a camera-sized JPEG at 1/2, 1/4 or 1/8 of its size: several times faster, and with
+// much less memory, than decoding all of it. nil: do it the normal way.
+func quickDecode(jp []byte, edge int) []byte {
+	bin, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		return nil
+	}
+	w, h, ok := jpegDims(jp)
+	if !ok {
+		return nil
+	}
+	n := 0
+	for n < 3 && max(w, h)>>(n+1) >= edge {
+		n++
+	}
+	if n == 0 {
+		return nil
+	}
+	var out bytes.Buffer
+	c := exec.Command(bin, "-v", "error", "-noautorotate", "-lowres", strconv.Itoa(n), "-f", "mjpeg", "-i", "pipe:0", "-frames:v", "1",
+		"-c:v", "mjpeg", "-q:v", "2", "-f", "image2pipe", "pipe:1")
+	c.Stdin, c.Stdout = bytes.NewReader(jp), &out
+	if err := runBounded(c, 15*time.Second); err != nil {
+		return nil
+	}
+	if gw, gh, ok := jpegDims(out.Bytes()); !ok || max(gw, gh) < edge || (gw > gh) != (w > h) {
+		return nil
+	}
+	return out.Bytes()
 }
 
 // externalHeif decodes with libheif's heif-dec (limits are inherited from this worker).

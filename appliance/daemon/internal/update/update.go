@@ -145,8 +145,11 @@ type Updater struct {
 	HTTP        *http.Client
 	Installer   Installer
 	TmpDir      string
+	size        int64
 	Pause       time.Duration // between two tries of a download (0 = 10 s)
-	Channel     string        // stable (default) or beta: sent to the server as ?channel=
+	// Progress, when set, hears about every step: download, check, install (with done and total; total 0 = unknown).
+	Progress func(stage string, done, total int64)
+	Channel  string // stable (default) or beta: sent to the server as ?channel=
 }
 
 // Installer installs a verified bundle into the inactive slot. The real one calls RAUC.
@@ -252,6 +255,7 @@ func (u *Updater) Install(ctx context.Context, log func(string)) error {
 		return errors.New("already up to date")
 	}
 	log("Downloading " + m.Version)
+	u.progress("download", 0, m.total())
 	dir := u.TmpDir
 	if dir == "" {
 		dir = os.TempDir()
@@ -278,7 +282,8 @@ func (u *Updater) Install(ctx context.Context, log func(string)) error {
 		return err
 	}
 	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
+	u.progress("check", 0, m.total())
+	if _, err := io.Copy(h, &counter{r: f, f: func(n int64) { u.progress("check", n, m.total()) }}); err != nil {
 		return err
 	}
 	if err := f.Close(); err != nil {
@@ -288,11 +293,57 @@ func (u *Updater) Install(ctx context.Context, log func(string)) error {
 		return errors.New("the download is damaged (checksum differs): nothing was installed")
 	}
 	log("Checksum ok, installing into the other slot")
-	if err := u.Installer.Install(ctx, f.Name(), log); err != nil {
+	u.progress("install", 0, 100)
+	if err := u.Installer.Install(ctx, f.Name(), func(l string) {
+		if p, ok := raucPercent(l); ok {
+			u.progress("install", int64(p), 100)
+		}
+		log(l)
+	}); err != nil {
 		return err
 	}
 	log("Done. The new version starts at the next restart; the old one stays as fall-back.")
 	return nil
+}
+
+func (u *Updater) progress(stage string, done, total int64) {
+	if u.Progress != nil {
+		u.Progress(stage, done, total)
+	}
+}
+
+func (m *Manifest) total() int64 {
+	if m.Size > 0 {
+		return m.Size
+	}
+	var n int64
+	for _, p := range m.Parts {
+		n += p.Size
+	}
+	return n
+}
+
+type counter struct {
+	r io.Reader
+	n int64
+	f func(int64)
+}
+
+func (c *counter) Read(b []byte) (int, error) {
+	n, err := c.r.Read(b)
+	c.n += int64(n)
+	c.f(c.n)
+	return n, err
+}
+
+// raucPercent reads the "  40% Copying image to rootfs.1" lines of rauc.
+func raucPercent(l string) (int, bool) {
+	n, _, ok := strings.Cut(strings.TrimSpace(l), "%")
+	if !ok {
+		return 0, false
+	}
+	p, err := strconv.Atoi(strings.TrimSpace(n))
+	return p, err == nil && p >= 0 && p <= 100
 }
 
 const (
@@ -309,6 +360,7 @@ func (u *Updater) download(ctx context.Context, m *Manifest, f *os.File, log fun
 		parts = []Part{{URL: m.BundleURL, Size: m.Size}}
 	}
 	var base int64
+	u.size = m.total()
 	tries := 0
 	for _, p := range parts {
 		var have int64
@@ -400,6 +452,7 @@ func (u *Updater) downloadPart(ctx context.Context, url string, f *os.File, base
 				return have, err
 			}
 			have += int64(n)
+			u.progress("download", base+have, u.size)
 		}
 		if rerr == io.EOF {
 			return have, nil
@@ -429,8 +482,19 @@ func (r RAUC) Install(ctx context.Context, bundle string, log func(string)) erro
 		return err
 	}
 	sc := bufio.NewScanner(out)
+	reason := ""
 	for sc.Scan() {
-		log(sc.Text())
+		l := strings.TrimSpace(sc.Text())
+		if v, ok := strings.CutPrefix(l, "LastError:"); ok && strings.TrimSpace(v) != "" {
+			reason = strings.TrimSpace(v)
+		}
+		log(l)
 	}
-	return cmd.Wait()
+	if err := cmd.Wait(); err != nil {
+		if reason != "" {
+			return errors.New(reason)
+		}
+		return fmt.Errorf("the installer stopped: %w", err)
+	}
+	return nil
 }

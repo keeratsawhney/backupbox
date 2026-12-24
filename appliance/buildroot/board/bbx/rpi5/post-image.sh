@@ -15,6 +15,10 @@ for k in DRM_VC4 DRM_V3D DRM_RP1_DSI SND_SOC TOUCHSCREEN_EDT_FT5X06 BRCMFMAC BT_
 	grep -q "^CONFIG_$k=[ym]" "$BUILD_DIR/linux-custom/.config" || { echo "post-image: the kernel lacks CONFIG_$k" >&2; exit 1; }
 done
 
+# Buildroot copies these two only when it builds the firmware package, never again: later changes (fan, Bluetooth, USB
+# power) once missed three releases that way. So take them fresh every time.
+cp "$B/config.txt" "$B/cmdline.txt" "$BIN/rpi-firmware/"
+
 # one cmdline per slot: only the root device differs
 sed 's#root=/dev/mmcblk0p[0-9]*#root=/dev/mmcblk0p5#' "$BIN/rpi-firmware/cmdline.txt" > "$BIN/cmdline-a.txt"
 sed 's#root=/dev/mmcblk0p[0-9]*#root=/dev/mmcblk0p6#' "$BIN/rpi-firmware/cmdline.txt" > "$BIN/cmdline-b.txt"
@@ -42,6 +46,11 @@ rm -rf "$TMP"
 ROOT="$(mktemp -d)"
 trap 'rm -rf "$ROOT"' EXIT
 genimage --rootpath "$ROOT" --tmppath "$TMP" --inputpath "$BIN" --outputpath "$BIN" --config "$BIN/genimage.cfg"
+
+# what is in the image must be what is in the repository
+for f in config.txt cmdline.txt; do
+	MTOOLS_SKIP_CHECK=1 mtype -i "$BIN/boot-a.vfat" "::$f" | cmp - "$B/$f" || { echo "post-image: the image has another $f" >&2; exit 1; }
+done
 
 # the update bundle: both slots of the new version (needs the signing key, never stored in the repo)
 if [ -n "${BBX_RAUC_KEY:-}" ] && [ -n "${BBX_RAUC_CERT:-}" ] && command -v rauc >/dev/null 2>&1; then
