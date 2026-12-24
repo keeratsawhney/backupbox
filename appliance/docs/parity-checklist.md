@@ -153,7 +153,7 @@ Statuses below are final for this delivery; the "Phase log" at the bottom says w
 | P05 | CPU temperature | status | `pkg/sysinfo` | **done+tested** — TestReader (fake sysfs) | |
 | P06 | Under-voltage warning pill | #13 | `pkg/sysinfo` (`hwmon` / `get_throttled`) | **done+tested** — TestUnderVoltage | |
 | P07 | Fan at full speed from 60 C | `install-fan.sh` #29 | `br` config.txt `dtparam=fan_temp*` | **done, needs hardware test** — same four steps as `install-fan.sh` (45/50/55/60 C); untested | |
-| P08 | Drive health (SMART), 80 % wear, 70 C | #125 | `pkg/sysinfo` via `smartctl -j` | **done, needs hardware test** — TestSmart (parser); smartctl on a real NVMe untested; shown under each drive since 2026.12.6 (`files.e2e.js`), read when connected and every 10 minutes | |
+| P08 | Drive health (SMART), 80 % wear, 70 C | #125 | `pkg/sysinfo` via `smartctl -j` | **done, needs hardware test** — TestSmart (parser); smartctl on a real NVMe untested; shown under each drive since 2026.12.5 (`files.e2e.js`), read when connected and every 10 minutes | |
 | P09 | Power-save: unused services off | #133 | minimal image has none of them | **done, needs hardware test** — only udev, dbus, wpa_supplicant, udhcpc, avahi, chrony, bluetoothd, seatd and bbxd start at boot (Samba, hostapd, dnsmasq only on demand); power draw unmeasured | |
 | P10 | RTC support | #123 | `br` dtoverlay | **done, needs hardware test** — dtoverlay i2c-rtc in config.txt; untested | |
 | P11 | System info page (version, uptime, IP, drives, kernel) | `sysinfo` | `/api/v1/sysinfo` | **done+tested** — Playwright system > status; /api/v1/system | |

@@ -578,9 +578,9 @@ function resultCard(j) {
   const r = j.report, ok = j.state === 'done' && r && r.complete;
   const title = j.state === 'stopped' ? t('stopped') : ok ? t('finished') : t('failedBackup');
   return h('div', { class: 'card result ' + (ok ? 'good' : 'bad') },
-    h('div', { class: 'row between' }, h('div', { class: 'big trunc' }, ico(ok ? 'check' : 'warn'), ' ' + title), S.backup_drive && j.folder && j.state !== 'failed' ? h('button', { class: 'btn small', 'data-act': 'check', onclick: () => openFiles(S.backup_drive.id, j.folder) }, ico('grid'), t('checkFiles')) : null),
+    h('div', { class: 'row between' }, h('div', { class: 'big trunc' }, ico(ok ? 'check' : 'warn'), ' ' + title), S.backup_drive && j.folder && j.state !== 'failed' ? h('button', { class: 'btn small', 'data-act': 'check', onclick: () => openFiles(S.backup_drive.id, j.folder) }, ico('grid'), t('files')) : null),
     h('div', { class: 'clamp' }, folderName(j.folder)),
-    r ? h('div', null, h('div', { class: 'clamp' }, ok ? t('verifiedAll') + ' ' + t('safeFormat') : '', (r.missing && r.missing.length) ? t('missN') + ': ' + r.missing.length + '. ' + t('dontFormat') + ' ' : '', (r.errors && r.errors.length) ? t('errN') + ': ' + r.errors.length + '. ' : ''),
+    r ? h('div', null, h('div', { class: 'clamp' }, ok ? t('safeFormat') : '', (r.missing && r.missing.length) ? t('missN') + ': ' + r.missing.length + '. ' + t('dontFormat') + ' ' : '', (r.errors && r.errors.length) ? t('errN') + ': ' + r.errors.length + '. ' : ''),
       h('div', { class: 'small muted' }, r.copied + ' ' + t('copiedN') + ' (' + bytes(r.copied_bytes) + ')' + (r.already ? ' · ' + r.already + ' ' + t('alreadyDone') : ''))) : (j.error ? h('div', { class: 'clamp' }, j.error) : null));
 }
 const cardsLeft = d => t('cardsLeft').replace('{n}', d.cards_left);

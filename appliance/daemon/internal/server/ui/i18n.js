@@ -1,6 +1,6 @@
 // Own strings for the four languages. Missing keys fall back to English.
 window.I18N = {
-en: { jumpFirst:"To the first files",jumpLast:"To the last files",noMatch:"No match",checkFiles:"Check files",safeFormat:"The card is safe to format.",dontFormat:"Do not format the card.",cardsLeft:"about {n} cards left",health:"Health",healthBad:"Check the drive",worn:"{n}% worn",ipAddr:"IP address",fullIn:"full in",sameAs:"Same as last time", mediumGone:"The card was removed",
+en: { jumpFirst:"To the first files",jumpLast:"To the last files",noMatch:"No match",checkFiles:"Check files",safeFormat:"All verified, the card is safe to format.",dontFormat:"Do not format the card.",cardsLeft:"about {n} cards left",health:"Health",healthBad:"Check the drive",worn:"{n}% worn",ipAddr:"IP address",fullIn:"full in",sameAs:"Same as last time", mediumGone:"The card was removed",
  noPreview:"There is no preview for this kind of file",noPlay:"This video cannot be played on the box",noSound:"Sound can only be played on a phone or computer",noSoundShort:"no sound",
  fan:"Fan",fanOff:"Off, starts at 45 °C",fanNone:"Not found",
  sigGood:"Strong",sigOk:"Good",sigWeak:"Weak",
@@ -54,7 +54,7 @@ en: { jumpFirst:"To the first files",jumpLast:"To the last files",noMatch:"No ma
  underVoltage:"Low power supply",
  sleeping:"Sleeping"
 },
-de:{ jumpFirst:"Zu den ersten Dateien",jumpLast:"Zu den letzten Dateien",noMatch:"Kein Treffer",checkFiles:"Dateien ansehen",safeFormat:"Die Karte kann formatiert werden.",dontFormat:"Karte nicht formatieren.",cardsLeft:"noch etwa {n} Karten",health:"Zustand",healthBad:"Laufwerk prüfen",worn:"{n}% abgenutzt",ipAddr:"IP-Adresse",fullIn:"voll in",sameAs:"Wie beim letzten Mal", mediumGone:"Die Karte wurde entfernt",
+de:{ jumpFirst:"Zu den ersten Dateien",jumpLast:"Zu den letzten Dateien",noMatch:"Kein Treffer",checkFiles:"Dateien ansehen",safeFormat:"Alles geprüft, Karte darf formatiert werden.",dontFormat:"Karte nicht formatieren.",cardsLeft:"noch etwa {n} Karten",health:"Zustand",healthBad:"Laufwerk prüfen",worn:"{n}% abgenutzt",ipAddr:"IP-Adresse",fullIn:"voll in",sameAs:"Wie beim letzten Mal", mediumGone:"Die Karte wurde entfernt",
  noPreview:"Für diese Dateiart gibt es keine Vorschau",noPlay:"Dieses Video kann die Box nicht abspielen",noSound:"Ton gibt es nur auf Handy oder Computer",noSoundShort:"ohne Ton",
  fan:"Lüfter",fanOff:"Aus, startet bei 45 °C",fanNone:"Nicht gefunden",
  sigGood:"Stark",sigOk:"Gut",sigWeak:"Schwach",
@@ -107,7 +107,7 @@ de:{ jumpFirst:"Zu den ersten Dateien",jumpLast:"Zu den letzten Dateien",noMatch
  copyOnly:"Nur kopieren: Sicherungen löschen nie etwas von der Karte.",
  underVoltage:"Netzteil zu schwach",sleeping:"Schläft"
 },
-es:{ jumpFirst:"A los primeros archivos",jumpLast:"A los últimos archivos",noMatch:"Sin resultados",checkFiles:"Ver archivos",safeFormat:"La tarjeta se puede formatear.",dontFormat:"No formatee la tarjeta.",cardsLeft:"quedan unas {n} tarjetas",health:"Estado",healthBad:"Revise la unidad",worn:"{n}% de desgaste",ipAddr:"Dirección IP",fullIn:"llena en",sameAs:"Igual que la última vez", mediumGone:"Se ha retirado la tarjeta",
+es:{ jumpFirst:"A los primeros archivos",jumpLast:"A los últimos archivos",noMatch:"Sin resultados",checkFiles:"Ver archivos",safeFormat:"Todo verificado: ya puede formatear la tarjeta.",dontFormat:"No formatee la tarjeta.",cardsLeft:"quedan unas {n} tarjetas",health:"Estado",healthBad:"Revise la unidad",worn:"{n}% de desgaste",ipAddr:"Dirección IP",fullIn:"llena en",sameAs:"Igual que la última vez", mediumGone:"Se ha retirado la tarjeta",
  noPreview:"No hay vista previa para este tipo de archivo",noPlay:"La caja no puede reproducir este vídeo",noSound:"El sonido solo se oye en un móvil u ordenador",noSoundShort:"sin sonido",
  fan:"Ventilador",fanOff:"Apagado, arranca a 45 °C",fanNone:"No encontrado",
  sigGood:"Fuerte",sigOk:"Buena",sigWeak:"Débil",
@@ -160,7 +160,7 @@ es:{ jumpFirst:"A los primeros archivos",jumpLast:"A los últimos archivos",noMa
  copyOnly:"Solo copia: las copias nunca borran nada de la tarjeta.",
  underVoltage:"Fuente débil",sleeping:"En reposo"
 },
-fr:{ jumpFirst:"Aux premiers fichiers",jumpLast:"Aux derniers fichiers",noMatch:"Aucun résultat",checkFiles:"Voir les fichiers",safeFormat:"La carte peut être formatée.",dontFormat:"Ne formatez pas la carte.",cardsLeft:"encore {n} cartes environ",health:"État",healthBad:"Vérifiez le disque",worn:"usé à {n}%",ipAddr:"Adresse IP",fullIn:"pleine dans",sameAs:"Comme la dernière fois", mediumGone:"La carte a été retirée",
+fr:{ jumpFirst:"Aux premiers fichiers",jumpLast:"Aux derniers fichiers",noMatch:"Aucun résultat",checkFiles:"Voir les fichiers",safeFormat:"Tout est vérifié, la carte peut être formatée.",dontFormat:"Ne pas formater.",cardsLeft:"encore {n} cartes environ",health:"État",healthBad:"Vérifiez le disque",worn:"usé à {n}%",ipAddr:"Adresse IP",fullIn:"pleine dans",sameAs:"Comme la dernière fois", mediumGone:"La carte a été retirée",
  noPreview:"Pas d'aperçu pour ce type de fichier",noPlay:"La box ne peut pas lire cette vidéo",noSound:"Le son n'est disponible que sur téléphone ou ordinateur",noSoundShort:"sans son",
  fan:"Ventilateur",fanOff:"Arrêté, démarre à 45 °C",fanNone:"Introuvable",
  sigGood:"Fort",sigOk:"Bon",sigWeak:"Faible",
