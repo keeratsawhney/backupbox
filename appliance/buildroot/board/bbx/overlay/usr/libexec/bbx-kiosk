@@ -1,7 +1,17 @@
 #!/bin/sh
 # The box's own screen: cage (a Wayland compositor that shows exactly one app) running cog (WPE WebKit).
 # Page scale 1.5: the 800x480 display shows a 533x320 pixel page.
+# variables for the screen (for example WLR_DRM_DEVICES) can be added in /data/bbx.conf
+set -a
+# shellcheck source=/dev/null
+. /etc/default/bbx
+# shellcheck source=/dev/null
+[ -f /data/bbx.conf ] && . /data/bbx.conf
+set +a
 export XDG_RUNTIME_DIR=/run/xdg
+# the system is read-only: everything the browser wants to keep goes to RAM
+export HOME=/run/xdg XDG_CACHE_HOME=/run/xdg/cache XDG_DATA_HOME=/run/xdg/data XDG_CONFIG_HOME=/run/xdg/config
+export WLR_RENDERER_ALLOW_SOFTWARE=1
 mkdir -p "$XDG_RUNTIME_DIR" && chmod 0700 "$XDG_RUNTIME_DIR"
 export LIBSEAT_BACKEND=seatd
 export WLR_NO_HARDWARE_CURSORS=1
@@ -14,4 +24,4 @@ while ! wget -q -O /dev/null http://127.0.0.1:8080/api/v1/ping 2>/dev/null; do
 	i=$((i + 1)); [ "$i" -gt 100 ] && break
 	sleep 0.2
 done
-exec cage -s -- cog --platform=fdo --scale=1.5 --enable-sandbox=0 http://127.0.0.1:8080/
+exec cage -s -- cog --platform=wl --scale=1.5 --webprocess-failure=restart http://127.0.0.1:8080/

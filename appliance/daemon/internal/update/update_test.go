@@ -213,3 +213,45 @@ func TestDownloadGoesOnAfterBrokenConnections(t *testing.T) {
 		t.Fatalf("left behind: %v", left)
 	}
 }
+
+func TestSeveralAddressesAndBundlesInParts(t *testing.T) {
+	data := make([]byte, 250_000)
+	for i := range data {
+		data[i] = byte(i * 13)
+	}
+	sum := sha256.Sum256(data)
+	broke := false
+	mux := http.NewServeMux()
+	mux.HandleFunc("/old/stable.json", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, `{"version":"2026.12.2","bundle_url":"http://%s/none","sha256":"%064d","size":1}`, r.Host, 0)
+	})
+	mux.HandleFunc("/new/stable.json", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, `{"version":"2027.1.0","sha256":"%s","size":%d,"parts":[{"url":"http://%s/p0","size":100000},{"url":"http://%s/p1","size":150000}]}`,
+			hex.EncodeToString(sum[:]), len(data), r.Host, r.Host)
+	})
+	mux.HandleFunc("/p0", func(w http.ResponseWriter, r *http.Request) { w.Write(data[:100_000]) })
+	mux.HandleFunc("/p1", func(w http.ResponseWriter, r *http.Request) {
+		if !broke {
+			broke = true
+			w.Write(data[100_000:180_000])
+			w.(http.Flusher).Flush()
+			panic(http.ErrAbortHandler)
+		}
+		if r.Header.Get("Range") != "bytes=80000-" {
+			t.Errorf("range %q", r.Header.Get("Range"))
+		}
+		w.WriteHeader(206)
+		w.Write(data[180_000:])
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	fi := &fakeInstaller{}
+	u := &Updater{ManifestURL: srv.URL + "/gone/stable.json " + srv.URL + "/old/stable.json " + srv.URL + "/new/stable.json",
+		Installed: "2026.12.1", Installer: fi, TmpDir: t.TempDir(), Pause: time.Millisecond}
+	if st := u.Check(context.Background()); !st.Online || st.Latest != "2027.1.0" {
+		t.Fatalf("%+v", st)
+	}
+	if err := u.Install(context.Background(), func(string) {}); err != nil {
+		t.Fatal(err)
+	}
+}

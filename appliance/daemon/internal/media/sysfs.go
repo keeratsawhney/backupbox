@@ -12,7 +12,6 @@ import (
 // Sysfs finds devices from /sys, the udev database and /proc. The roots can be moved for tests.
 type Sysfs struct {
 	Sys, Udev, Mountinfo, Dev string
-	RootDev                   string // block device that holds the system ("/dev/mmcblk0p2"): never offered
 	PreferBackup              func(disk string) bool
 }
 
@@ -74,6 +73,28 @@ func (s *Sysfs) mounts() map[string][2]string {
 	return out
 }
 
+// systemDisks are the disks the box itself runs from: whatever holds "/", "/data" or "/boot...". None of
+// their partitions is ever listed, whatever it is called: mounting, ejecting or formatting one of them
+// would take the running system down.
+func (s *Sysfs) systemDisks(entries []os.DirEntry, mounts map[string][2]string) map[string]bool {
+	out := map[string]bool{}
+	for _, e := range entries {
+		dir := filepath.Join(s.Sys, "class/block", e.Name())
+		m, ok := mounts[readTrim(filepath.Join(dir, "dev"))]
+		if !ok || (m[0] != "/" && m[0] != "/data" && !strings.HasPrefix(m[0], "/boot")) {
+			continue
+		}
+		disk := e.Name()
+		if readTrim(filepath.Join(dir, "partition")) != "" {
+			if real, err := filepath.EvalSymlinks(dir); err == nil {
+				disk = filepath.Base(filepath.Dir(real))
+			}
+		}
+		out[disk] = true
+	}
+	return out
+}
+
 // List implements Provider.
 func (s *Sysfs) List() ([]Device, error) {
 	entries, err := os.ReadDir(filepath.Join(s.Sys, "class/block"))
@@ -81,6 +102,7 @@ func (s *Sysfs) List() ([]Device, error) {
 		return nil, err
 	}
 	mounts := s.mounts()
+	system := s.systemDisks(entries, mounts)
 	var out []Device
 	for _, e := range entries {
 		name := e.Name()
@@ -98,6 +120,9 @@ func (s *Sysfs) List() ([]Device, error) {
 		} else if hasPartitions(dir, name) {
 			continue
 		}
+		if system[disk] {
+			continue
+		}
 		devnum := readTrim(filepath.Join(dir, "dev"))
 		props := ParseUdev(filepath.Join(s.Udev, "b"+devnum))
 		fstype := props["ID_FS_TYPE"]
@@ -105,9 +130,6 @@ func (s *Sysfs) List() ([]Device, error) {
 			continue
 		}
 		devPath := filepath.Join(s.Dev, name)
-		if s.RootDev != "" && devPath == s.RootDev {
-			continue
-		}
 		if props["ID_FS_LABEL"] == "bbx-boot" || props["ID_FS_LABEL"] == "bbx-root" || props["ID_FS_LABEL"] == "bbx-data" || props["ID_FS_LABEL"] == "bootfs" {
 			continue
 		}
@@ -151,7 +173,7 @@ func classify(disk string, props map[string]string, removable bool) Kind {
 	case strings.HasPrefix(disk, "nvme"):
 		return KindBackup
 	case strings.HasPrefix(disk, "mmcblk"):
-		return KindCard // the system SD card is excluded through RootDev
+		return KindCard // the box's own SD card never gets here, see systemDisks
 	case props["ID_DRIVE_FLASH_SD"] == "1", props["ID_DRIVE_FLASH_CF"] == "1", props["ID_DRIVE_FLASH_MS"] == "1", props["ID_DRIVE_FLASH_SM"] == "1":
 		return KindCard
 	case strings.Contains(model, "card reader"), strings.Contains(model, "card_reader"), strings.Contains(model, "sd/mmc"), strings.Contains(model, "multi-card"):

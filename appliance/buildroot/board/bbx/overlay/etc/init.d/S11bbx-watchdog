@@ -1,0 +1,6 @@
+#!/bin/sh
+# Resets the box when the whole system hangs for 15 seconds.
+case "$1" in
+start) [ -c /dev/watchdog ] && watchdog -t 5 -T 15 /dev/watchdog ;;
+esac
+exit 0

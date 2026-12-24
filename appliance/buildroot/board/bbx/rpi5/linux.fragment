@@ -28,7 +28,6 @@ CONFIG_DRM_FBDEV_EMULATION=y
 CONFIG_CGROUPS=y
 CONFIG_DEBUG_INFO_NONE=y
 # less to initialise at boot
-# CONFIG_SOUND is not set
 # CONFIG_MEDIA_SUPPORT is not set
 # CONFIG_WIRELESS_EXT is not set
 # RAUC mounts its signed bundles through dm-verity, before any module could be loaded by hand
@@ -47,3 +46,12 @@ CONFIG_VIRTIO=y
 CONFIG_VIRTIO_PCI=y
 CONFIG_VIRTIO_NET=y
 CONFIG_RTC_DRV_PL031=y
+CONFIG_DRM_VIRTIO_GPU=m
+CONFIG_VIRTIO_INPUT=m
+# The display driver of the Pi (vc4) needs the sound core: without SND_SOC there is NO PICTURE.
+CONFIG_SOUND=y
+CONFIG_SND=m
+CONFIG_SND_SOC=m
+CONFIG_DRM_VC4=m
+CONFIG_DRM_V3D=m
+CONFIG_DRM_RP1_DSI=m

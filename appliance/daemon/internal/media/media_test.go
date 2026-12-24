@@ -18,7 +18,7 @@ func write(t *testing.T, p, s string) {
 }
 
 // fixture builds a fake /sys, udev db and mountinfo for: nvme0n1p1 (backup), sda1 (card reader),
-// sdb1 (USB SSD), mmcblk0p2 (the system, excluded), a disk with partitions (its whole-disk node must not count)
+// sdb1 (USB SSD), mmcblk0 (the system, excluded with all its partitions), a disk with partitions (its whole-disk node must not count)
 func fixture(t *testing.T) *Sysfs {
 	root := t.TempDir()
 	sys := filepath.Join(root, "sys")
@@ -42,10 +42,14 @@ func fixture(t *testing.T) *Sysfs {
 	blk("nvme0n1", "nvme0n1p1", "259:1", "0", 1000, "E:ID_FS_TYPE=exfat\nE:ID_FS_UUID=NVME-UUID\nE:ID_FS_LABEL=BACKUP\n")
 	blk("sda", "sda1", "8:1", "1", 500, "E:ID_FS_TYPE=exfat\nE:ID_FS_UUID=CARD-UUID\nE:ID_MODEL=Multi_Card_Reader\nE:ID_BUS=usb\nE:ID_DRIVE_FLASH_SD=1\n")
 	blk("sdb", "sdb1", "8:17", "0", 800, "E:ID_FS_TYPE=ntfs\nE:ID_FS_UUID=SSD-UUID\nE:ID_MODEL=Portable_SSD\nE:ID_BUS=usb\n")
-	blk("mmcblk0", "mmcblk0p2", "179:2", "0", 100, "E:ID_FS_TYPE=ext4\nE:ID_FS_LABEL=bbx-root\n")
+	blk("mmcblk0", "mmcblk0p2", "179:2", "0", 100, "E:ID_FS_TYPE=vfat\nE:ID_FS_LABEL=BOOT-A\nE:ID_FS_UUID=SYS-2\n")
+	// the slots as the real image has them: only p5 is mounted at "/", its neighbours belong to the system too
+	blk("mmcblk0", "mmcblk0p5", "179:5", "0", 100, "E:ID_FS_TYPE=ext4\nE:ID_FS_LABEL=rootfs\nE:ID_FS_UUID=SYS-5\n")
+	blk("mmcblk0", "mmcblk0p6", "179:6", "0", 100, "E:ID_FS_TYPE=ext4\nE:ID_FS_LABEL=rootfs\nE:ID_FS_UUID=SYS-6\n")
+	blk("mmcblk0", "mmcblk0p7", "179:7", "0", 100, "E:ID_FS_TYPE=ext4\nE:ID_FS_LABEL=data\nE:ID_FS_UUID=SYS-7\n")
 	blk("sdc", "sdc1", "8:33", "0", 5, "E:ID_FS_TYPE=swap\n")
-	write(t, filepath.Join(root, "mountinfo"), "36 1 8:1 / /run/media/CARD-UUID ro,nosuid shared:1 - exfat /dev/sda1 ro\n")
-	return &Sysfs{Sys: sys, Udev: udev, Mountinfo: filepath.Join(root, "mountinfo"), Dev: "/dev", RootDev: "/dev/mmcblk0p2"}
+	write(t, filepath.Join(root, "mountinfo"), "20 1 179:5 / / ro,noatime shared:1 - ext4 /dev/root ro\n36 1 8:1 / /run/media/CARD-UUID ro,nosuid shared:1 - exfat /dev/sda1 ro\n")
+	return &Sysfs{Sys: sys, Udev: udev, Mountinfo: filepath.Join(root, "mountinfo"), Dev: "/dev"}
 }
 
 func TestSysfsDiscovery(t *testing.T) {

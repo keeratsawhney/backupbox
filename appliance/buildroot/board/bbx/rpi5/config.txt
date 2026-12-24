@@ -9,10 +9,9 @@ boot_delay=0
 arm_64bit=1
 enable_uart=0
 
-# DSI touch display (official 7" 800x480) and the V3D GPU
+# Graphics, and the touch screen found by the firmware itself, on either connector, exactly as Raspberry Pi OS does.
+# (Naming the screen here as well would set it up twice.)
 dtoverlay=vc4-kms-v3d
-dtoverlay=vc4-kms-dsi-7inch
-ignore_lcd=0
 display_auto_detect=1
 max_framebuffers=2
 

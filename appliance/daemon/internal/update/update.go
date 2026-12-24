@@ -110,6 +110,12 @@ func WhatsNew(entries []Entry, installed string, max int) []Entry {
 	return out
 }
 
+// Part is one piece of a bundle.
+type Part struct {
+	URL  string `json:"url"`
+	Size int64  `json:"size"`
+}
+
 // Manifest is published next to every release.
 type Manifest struct {
 	Version   string `json:"version"`
@@ -117,6 +123,9 @@ type Manifest struct {
 	SHA256    string `json:"sha256"`
 	Size      int64  `json:"size"`
 	Changelog string `json:"changelog_url"`
+	// Parts are used instead of BundleURL when the host limits the size of a file: put together in this
+	// order they are the bundle. SHA256 and Size are always those of the whole bundle.
+	Parts []Part `json:"parts,omitempty"`
 }
 
 // Status is the answer of a check.
@@ -131,7 +140,7 @@ type Status struct {
 
 // Updater talks to the release server and to the installer.
 type Updater struct {
-	ManifestURL string
+	ManifestURL string // one address, or several separated by spaces: the newest version wins
 	Installed   string
 	HTTP        *http.Client
 	Installer   Installer
@@ -184,8 +193,28 @@ func (u *Updater) get(ctx context.Context, url string) (io.ReadCloser, error) {
 	return resp.Body, nil
 }
 
+// manifest asks every address. One that does not answer does not matter as long as another one does, so
+// the boxes can be moved to another host without ever losing them.
 func (u *Updater) manifest(ctx context.Context) (*Manifest, error) {
-	url := u.ManifestURL
+	var best *Manifest
+	err := errors.New("no update server configured")
+	for _, url := range strings.Fields(u.ManifestURL) {
+		m, e := u.manifestFrom(ctx, url)
+		if e != nil {
+			err = e
+			continue
+		}
+		if best == nil || CompareVersions(m.Version, best.Version) > 0 {
+			best = m
+		}
+	}
+	if best != nil {
+		return best, nil
+	}
+	return nil, err
+}
+
+func (u *Updater) manifestFrom(ctx context.Context, url string) (*Manifest, error) {
 	if u.Channel != "" && u.Channel != "stable" {
 		// static hosting ignores the query, so a stable.json manifest has a beta.json sibling
 		if strings.HasSuffix(url, "/stable.json") {
@@ -206,7 +235,7 @@ func (u *Updater) manifest(ctx context.Context) (*Manifest, error) {
 	if err := json.NewDecoder(io.LimitReader(r, 1<<20)).Decode(&m); err != nil {
 		return nil, err
 	}
-	if m.Version == "" || m.BundleURL == "" || len(m.SHA256) != 64 {
+	if m.Version == "" || (m.BundleURL == "" && len(m.Parts) == 0) || len(m.SHA256) != 64 {
 		return nil, errors.New("manifest incomplete")
 	}
 	return &m, nil
@@ -271,38 +300,47 @@ const (
 	downloadTries = 20
 )
 
-// download writes the bundle to f. There is no limit on the whole time (a slow Wi-Fi is fine), but a
-// connection that delivers nothing for a minute is dropped. After a break it goes on where it stopped.
+// download writes the bundle to f, part after part. There is no limit on the whole time (a slow Wi-Fi is
+// fine), but a connection that delivers nothing for a minute is dropped. After a break it goes on where
+// it stopped.
 func (u *Updater) download(ctx context.Context, m *Manifest, f *os.File, log func(string)) error {
-	var have int64
-	var last error
-	for try := 0; try < downloadTries; try++ {
-		if try > 0 {
-			log(fmt.Sprintf("Connection lost (%v), going on at %d MB", last, have>>20))
+	parts := m.Parts
+	if len(parts) == 0 {
+		parts = []Part{{URL: m.BundleURL, Size: m.Size}}
+	}
+	var base int64
+	tries := 0
+	for _, p := range parts {
+		var have int64
+		for {
+			n, err := u.downloadPart(ctx, p.URL, f, base, have)
+			have = n
+			if err == nil && (p.Size <= 0 || have >= p.Size) {
+				break
+			}
+			if err == nil {
+				err = io.ErrUnexpectedEOF
+			}
+			var se statusError
+			if errors.As(err, &se) && se >= 400 && se < 500 {
+				return err
+			}
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if tries++; tries >= downloadTries {
+				return err
+			}
+			log(fmt.Sprintf("Connection lost (%v), going on at %d MB", err, (base+have)>>20))
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
 			case <-time.After(u.retryPause()):
 			}
 		}
-		n, err := u.downloadPart(ctx, m.BundleURL, f, have)
-		have = n
-		if err == nil && (m.Size <= 0 || have >= m.Size) {
-			return nil
-		}
-		if err == nil {
-			err = io.ErrUnexpectedEOF
-		}
-		var se statusError
-		if errors.As(err, &se) && se >= 400 && se < 500 {
-			return err
-		}
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		last = err
+		base += have
 	}
-	return last
+	return nil
 }
 
 func (u *Updater) retryPause() time.Duration {
@@ -316,8 +354,9 @@ type statusError int
 
 func (e statusError) Error() string { return fmt.Sprintf("server answered %d", int(e)) }
 
-// downloadPart fetches from byte `have` on and returns how much of the file is there now.
-func (u *Updater) downloadPart(ctx context.Context, url string, f *os.File, have int64) (int64, error) {
+// downloadPart fetches one part from its byte `have` on, writes it to f behind the `base` bytes of the
+// parts before it, and returns how much of the part is there now.
+func (u *Updater) downloadPart(ctx context.Context, url string, f *os.File, base, have int64) (int64, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	stall := time.AfterFunc(time.Minute, cancel)
@@ -343,10 +382,10 @@ func (u *Updater) downloadPart(ctx context.Context, url string, f *os.File, have
 	default:
 		return have, statusError(resp.StatusCode)
 	}
-	if err := f.Truncate(have); err != nil {
+	if err := f.Truncate(base + have); err != nil {
 		return have, err
 	}
-	if _, err := f.Seek(have, io.SeekStart); err != nil {
+	if _, err := f.Seek(base+have, io.SeekStart); err != nil {
 		return have, err
 	}
 	buf := make([]byte, 1<<20)
@@ -354,7 +393,7 @@ func (u *Updater) downloadPart(ctx context.Context, url string, f *os.File, have
 		n, rerr := resp.Body.Read(buf)
 		if n > 0 {
 			stall.Reset(time.Minute)
-			if have+int64(n) > maxBundle {
+			if base+have+int64(n) > maxBundle {
 				return have, errors.New("the bundle is too large")
 			}
 			if _, err := f.Write(buf[:n]); err != nil {

@@ -37,6 +37,9 @@ start)
 	mkdir -p /data
 	grow
 	open_data
+	mkdir -p /data/bluetooth /data/chrony /data/seedrng
+	chmod 0700 /data/bluetooth /data/seedrng
+	chown chrony:chrony /data/chrony 2>/dev/null
 	mkdir -p /data/log /data/wifi /data/samba /data/rauc /data/thumbs /data/update
 	;;
 stop)

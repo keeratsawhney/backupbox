@@ -1,7 +1,0 @@
-#!/bin/sh
-# Sets the clock from the internet whenever there is a connection (HTTPS updates need a correct clock).
-case "$1" in
-start) ntpd -p 0.pool.ntp.org -p 1.pool.ntp.org -p time.cloudflare.com ;;
-stop) killall ntpd 2>/dev/null ;;
-esac
-exit 0

@@ -1,7 +1,9 @@
 # Settings read by /usr/libexec/bbx-run-bbxd. This file is on the read-only image;
 # put overrides in /data/bbx.conf (same syntax) instead.
-# release manifest: stable.json (beta users read beta.json next to it)
-BBX_UPDATE_URL="https://github.com/keeratsawhney/backupbox/releases/download/updates/stable.json"
+# Update manifests, separated by spaces; the newest version wins and one address may be missing. A box on the
+# beta channel reads beta.json next to each stable.json. Bundles are signed, so the host need not be trusted.
+#  1. GitHub Releases (tools/release.sh)   2. the development branch (tools/publish-branch.sh)
+BBX_UPDATE_URL="https://github.com/keeratsawhney/backupbox/releases/download/updates/stable.json https://raw.githubusercontent.com/keeratsawhney/backupbox/claude/dazzling-cannon-z5ptob/appliance/dist/updates/stable.json"
 BBX_I2C_BUS=1
 # developer / admin image: boxes that never chose a channel follow the beta channel
 BBX_DEFAULT_CHANNEL="beta"

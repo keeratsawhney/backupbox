@@ -22,8 +22,9 @@ gh release upload "$TAG" "$BUNDLE" --repo "$REPO" --clobber
 
 TMP=$(mktemp -d)
 cat > "$TMP/$CH.json" <<EOF
-{"version":"$VER","bundle_url":"https://github.com/$REPO/releases/download/$TAG/$(basename "$BUNDLE")","sha256":"$SHA","size":$SIZE,"changelog_url":"https://raw.githubusercontent.com/$REPO/main/appliance/daemon/changelog/CHANGELOG.md"}
+{"version":"$VER","bundle_url":"https://github.com/$REPO/releases/download/$TAG/$(basename "$BUNDLE")","sha256":"$SHA","size":$SIZE,"changelog_url":"https://github.com/$REPO/releases/download/updates/$CH-changelog.md"}
 EOF
 gh release view updates --repo "$REPO" >/dev/null 2>&1 || gh release create updates --repo "$REPO" --title "Update channels" --notes "Manifests read by the boxes. Do not delete." --latest=false
-gh release upload updates "$TMP/$CH.json" --repo "$REPO" --clobber
+cp "$(dirname "$0")/../daemon/changelog/CHANGELOG.md" "$TMP/$CH-changelog.md"
+gh release upload updates "$TMP/$CH-changelog.md" "$TMP/$CH.json" --repo "$REPO" --clobber
 echo "published $VER to $CH: https://github.com/$REPO/releases/download/updates/$CH.json"

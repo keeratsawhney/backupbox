@@ -209,8 +209,8 @@ async function refresh() {
     S = await api('status');
     for (const k of ['cards', 'drives', 'tasks']) if (!Array.isArray(S[k])) S[k] = [];
     clockBase = { unix: S.clock.unix, offset: S.clock.offset, at: Date.now() };
-    $('#clock').textContent = clockText(); drawTop(); drawPowerLayers();
-    if (view && view.status) view.status();
+    drawPowerLayers();
+    if (!DARK()) { drawClock(); drawTop(); if (view && view.status) view.status(); }
   } catch (e) { drawTop(true); }
   refreshing = false;
   if (again) { again = false; setTimeout(refresh, 100); }
@@ -221,7 +221,7 @@ function connectWS() {
   try { ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/v1/ws'); } catch (e) { return; }
   ws.onmessage = ev => {
     let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
-    if (m.type === 'progress' && S && S.job) { S.job.progress = m.data.progress; S.job.state = m.data.state; if (view && view.status) view.status(); return; }
+    if (m.type === 'progress' && S && S.job) { S.job.progress = m.data.progress; S.job.state = m.data.state; if (!DARK() && view && view.status) view.status(); return; }
     if (m.type === 'power' && m.data && m.data.state) { showBig(m.data.state === 'reboot' ? t('restarting') : t('poweringOff')); return; }
     clearTimeout(wsTimer); wsTimer = setTimeout(refresh, 150);
   };
@@ -229,7 +229,11 @@ function connectWS() {
 }
 
 function drawTop(offline) {
-  const p = $('#pills'); p.replaceChildren();
+  const old = $('#pills'), p = old.cloneNode(false);
+  fillTop(p, offline);
+  if (p.innerHTML !== old.innerHTML) old.replaceChildren(...p.childNodes);
+}
+function fillTop(p, offline) {
   if (offline) { p.append(h('span', { class: 'pill bad' }, ico('warn'), ' offline')); return; }
   if (S.pairing && KIOSK) p.append(h('span', { class: 'pill good', 'data-pairing': S.pairing }, ico('bluetooth'), ' ' + t('btCode') + ' ' + S.pairing.slice(0, 3) + ' ' + S.pairing.slice(3)));
   { const j = S.job, busy = S.running || (j && ['planning', 'copying', 'verifying', 'mirror'].includes(j.state));
@@ -242,7 +246,16 @@ function drawTop(offline) {
   const b = S.battery;
   if (b && b.present) p.append(h('span', { class: 'pill ' + (b.level === 'critical' ? 'bad' : b.level === 'low' ? 'warn' : 'good') }, ico(b.state === 'charging' ? 'bolt' : 'battery'), ' ' + b.percent + '%' + (b.minutes != null ? ' · ' + Math.floor(b.minutes / 60) + ':' + String(b.minutes % 60).padStart(2, '0') : '')));
 }
-setInterval(() => { $('#clock').textContent = clockText(); }, 1000);
+// Power: a page that does not change is not drawn again and the graphics chip sleeps. So nothing is written to
+// the page unless it is different, and the box is asked rarely while nothing happens (events still come at once).
+const DARK = () => KIOSK && S && S.power && (S.power.screen === 'off' || S.power.sleeping);
+const drawClock = () => { const v = clockText(), c = $('#clock'); if (!DARK() && c.textContent !== v) c.textContent = v; };
+setInterval(drawClock, 1000);
+function pollIn() {
+  if (!S || S.running || (S.job && ['planning', 'copying', 'verifying', 'mirror'].includes(S.job.state)) || S.tasks.length || (S.transfer && S.transfer.active) || (S.power && S.power.countdown > 0)) return 3000;
+  return DARK() ? 30000 : 10000;
+}
+function poll() { setTimeout(async () => { await refresh(); poll(); }, pollIn()); }
 
 let wakeEl = null, bigEl = null, cdEl = null;
 function drawPowerLayers() {
@@ -791,7 +804,7 @@ async function boot() {
   await refresh();
   go('home');
   connectWS();
-  setInterval(refresh, 3000);
+  poll();
   // tell the daemon about touches on the box's own screen (idle timers)
   if (KIOSK) { let last = 0; document.addEventListener('pointerdown', () => { const n = Date.now(); if (n - last > 4000) { last = n; fetch('/api/v1/screen/touch', { method: 'POST', body: '{}' }).catch(() => { }); } }, true); }
   window.__bbx = { go, get S() { return S; } };

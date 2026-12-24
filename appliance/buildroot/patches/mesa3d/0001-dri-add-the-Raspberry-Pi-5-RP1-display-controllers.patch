@@ -1,0 +1,30 @@
+Raspberry Pi 5: the touch screen connector (DSI) is a display controller of its own (RP1), rendering is
+done by v3d. Without an entry here the compositor finds no driver for that display.
+
+Upstream: N/A, written for this project; same mechanism as the other split display controllers
+Signed-off-by: Backup Box <noreply@example.invalid>
+
+diff -Naur a/src/gallium/targets/dri/meson.build b/src/gallium/targets/dri/meson.build
+--- a/src/gallium/targets/dri/meson.build	2026-12-24 14:15:24.108509640 +0000
++++ b/src/gallium/targets/dri/meson.build	2026-12-24 14:15:24.113351179 +0000
+@@ -70,6 +70,8 @@
+ 
+ foreach d : [[with_gallium_kmsro, [
+                'armada-drm_dri.so',
++               'drm-rp1-dpi_dri.so',
++               'drm-rp1-dsi_dri.so',
+                'exynos_dri.so',
+                'gm12u320_dri.so',
+                'hdlcd_dri.so',
+diff -Naur a/src/gallium/targets/dri/target.c b/src/gallium/targets/dri/target.c
+--- a/src/gallium/targets/dri/target.c	2026-12-24 14:15:24.108545181 +0000
++++ b/src/gallium/targets/dri/target.c	2026-12-24 14:15:24.115435764 +0000
+@@ -98,6 +98,8 @@
+ 
+ #if defined(GALLIUM_KMSRO)
+ DEFINE_LOADER_DRM_ENTRYPOINT(armada_drm)
++DEFINE_LOADER_DRM_ENTRYPOINT(drm_rp1_dpi)
++DEFINE_LOADER_DRM_ENTRYPOINT(drm_rp1_dsi)
+ DEFINE_LOADER_DRM_ENTRYPOINT(exynos)
+ DEFINE_LOADER_DRM_ENTRYPOINT(gm12u320)
+ DEFINE_LOADER_DRM_ENTRYPOINT(hdlcd)

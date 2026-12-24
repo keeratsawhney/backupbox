@@ -86,7 +86,7 @@ func Open(path string) *Store {
 		// First start: write the defaults down. They come from the image, and a later update must not
 		// change what this box follows (a developer box stays on beta, a user's box on stable).
 		if b, err := json.MarshalIndent(st.cur, "", " "); err == nil {
-			_ = os.WriteFile(path, b, 0o600)
+			_ = writeAtomic(path, b)
 		}
 	}
 	return st

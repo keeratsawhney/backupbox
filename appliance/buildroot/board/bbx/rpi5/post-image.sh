@@ -8,6 +8,13 @@ BIN="${BINARIES_DIR:-$1}"
 BBX_VERSION="${BBX_VERSION:-$(sed -n 's/^BR2_PACKAGE_BBXD_VERSION_STRING="\(.*\)"/\1/p' "${BR2_CONFIG:-/dev/null}")}"
 TMP="${BUILD_DIR:-/tmp}/genimage.tmp"
 
+# The kernel configuration drops an option without a word when something it needs is off (that once cost the
+# picture). Stop here instead of making an image without a screen, Wi-Fi, network, drives or updates.
+for k in DRM_VC4 DRM_V3D DRM_RP1_DSI SND_SOC TOUCHSCREEN_EDT_FT5X06 BRCMFMAC BT_HCIUART MACB MFD_RP1 BLK_DEV_NVME \
+	USB_STORAGE USB_UAS EXFAT_FS NTFS3_FS SENSORS_PWM_FAN I2C_CHARDEV BCM2835_WDT DM_VERITY SQUASHFS BLK_DEV_LOOP; do
+	grep -q "^CONFIG_$k=[ym]" "$BUILD_DIR/linux-custom/.config" || { echo "post-image: the kernel lacks CONFIG_$k" >&2; exit 1; }
+done
+
 # one cmdline per slot: only the root device differs
 sed 's#root=/dev/mmcblk0p[0-9]*#root=/dev/mmcblk0p5#' "$BIN/rpi-firmware/cmdline.txt" > "$BIN/cmdline-a.txt"
 sed 's#root=/dev/mmcblk0p[0-9]*#root=/dev/mmcblk0p6#' "$BIN/rpi-firmware/cmdline.txt" > "$BIN/cmdline-b.txt"

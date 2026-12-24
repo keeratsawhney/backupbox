@@ -8,17 +8,19 @@ display, Wi-Fi, Bluetooth, NVMe, fan. The bootloader part (autoboot.txt, tryboot
 Without --bundle: boots, checks /data and the daemon. With it: installs the bundle over HTTP, restarts into it and
 checks which version stays. Needs qemu-system-aarch64, mtools, e2fsprogs, sfdisk.
 """
-import argparse, base64, hashlib, http.server, json, os, re, shutil, subprocess, sys, threading, time, urllib.request
+import argparse, base64, hashlib, http.server, json, os, re, shutil, socket, subprocess, sys, threading, time, urllib.request
 
 ap = argparse.ArgumentParser()
 ap.add_argument("img"); ap.add_argument("work")
 ap.add_argument("--bundle"); ap.add_argument("--version"); ap.add_argument("--expect-rollback", action="store_true")
+ap.add_argument("--screen", type=int, metavar="SECONDS", help="also start the 800x480 screen (software drawing, very slow) and save WORKDIR/screen.png after that time")
 ap.add_argument("--port", type=int, default=18180)
 a = ap.parse_args()
 os.makedirs(a.work, exist_ok=True)
 disk = os.path.join(a.work, "disk.img")
 subprocess.run(["cp", "--sparse=always", a.img, disk], check=True)
 os.truncate(disk, 8 << 30)
+open(os.path.join(a.work, "console.log"), "w").close()
 WEB = a.port + 1
 
 
@@ -31,7 +33,18 @@ def fat(n, name):
     return subprocess.run(["mtype", "-i", f"{disk}@@{parts()[n][0]}", "::" + name], stdout=subprocess.PIPE, check=True, env={**os.environ, "MTOOLS_SKIP_CHECK": "1"}).stdout
 
 
+def data_copy():
+    """/data as it would look after a restart: a copy with its journal played back."""
+    o, n = parts()[7]
+    f = os.path.join(a.work, "data.img")
+    subprocess.run(["dd", f"if={disk}", f"of={f}", "bs=4M", "iflag=skip_bytes,count_bytes", f"skip={o}", f"count={n}", "conv=sparse", "status=none"], check=True)
+    subprocess.run(["e2fsck", "-fy", f], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return f
+
+
 def ext(cmd, write=False):
+    if not write:
+        return subprocess.run(["debugfs", "-R", cmd, data_copy()], stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout.decode(errors="replace")
     o = parts()[7][0]
     r = subprocess.run(["debugfs"] + (["-w"] if write else []) + ["-R", cmd, f"{disk}?offset={o}"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     return r.stdout.decode(errors="replace")
@@ -50,12 +63,13 @@ def boot(trybt):
     print(f"== bootloader: partition {n} ({'tryboot' if trybt else 'normal'}) {re.search('root=[^ ]*', cmd).group(0)}", flush=True)
     log = open(os.path.join(a.work, "console.log"), "ab")
     return subprocess.Popen(["qemu-system-aarch64", "-M", "virt,gic-version=3", "-cpu", "cortex-a76", "-smp", "2", "-accel", "tcg,thread=multi", "-m", "1536",
-        "-kernel", k, "-append", cmd, "-device", "sdhci-pci", "-device", "sd-card,drive=sd", "-drive", f"if=none,id=sd,format=raw,file={disk}",
-        "-netdev", f"user,id=n,hostfwd=tcp:127.0.0.1:{a.port}-:8080", "-device", "virtio-net-pci,netdev=n", "-display", "none", "-serial", "stdio", "-no-reboot"],
+        "-kernel", k, "-append", cmd, "-device", "sdhci-pci", "-device", "sd-card,drive=sd", "-drive", f"if=none,id=sd,format=raw,cache=unsafe,file={disk}",
+        "-netdev", f"user,id=n,hostfwd=tcp:127.0.0.1:{a.port}-:8080", "-device", "virtio-net-pci,netdev=n", "-display", "none", "-serial", "stdio", "-no-reboot"] + (["-device", "virtio-gpu-pci,xres=800,yres=480", "-device", "virtio-tablet-pci",
+        "-qmp", f"tcp:127.0.0.1:{a.port + 2},server,nowait"] if a.screen else []),
         stdin=subprocess.DEVNULL, stdout=log, stderr=log)
 
 
-def req(path, body=None, auth=None, timeout=8):
+def req(path, body=None, auth=None, timeout=60):
     r = urllib.request.Request(f"http://127.0.0.1:{a.port}{path}", data=None if body is None else json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     if auth: r.add_header("Authorization", "Basic " + base64.b64encode(auth.encode()).decode())
     return json.load(urllib.request.urlopen(r, timeout=timeout))
@@ -66,9 +80,17 @@ def wait_up(q, limit=240):
     while time.time() - t0 < limit:
         if q.poll() is not None: return None
         try:
-            req("/api/v1/ping"); return time.time() - t0
+            req("/api/v1/ping", timeout=8); return time.time() - t0
         except Exception: time.sleep(1)
     return None
+
+
+def qmp(*cmds):
+    f = socket.create_connection(("127.0.0.1", a.port + 2)).makefile("rw")
+    f.readline()
+    for c, args in (("qmp_capabilities", {}),) + cmds:
+        f.write(json.dumps({"execute": c, "arguments": args}) + "\n"); f.flush()
+        while "return" not in (l := f.readline()) and "error" not in l: pass
 
 
 def tail(n=40):
@@ -95,27 +117,39 @@ if a.bundle:
     conf = os.path.join(a.work, "bbx.conf"); open(conf, "w").write(f'BBX_UPDATE_URL="http://10.0.2.2:{WEB}/stable.json"\n')
     ext(f"write {conf} bbx.conf", True)
 
+import atexit
 q = boot(False)
+atexit.register(lambda: q.poll() is None and q.kill())
 up = wait_up(q)
 if up is None: die("the daemon never answered")
 print(f"daemon answers after {up:.0f} s (emulated CPU, not the Pi's speed)")
 time.sleep(5)
 json.dump({"pid": q.pid}, open(os.path.join(a.work, "pid"), "w"))
+if a.screen:
+    time.sleep(a.screen)
+    qmp(("screendump", {"filename": os.path.join(a.work, "screen.png"), "format": "png"}))
+    print("screen saved")
 if not a.bundle:
+    time.sleep(35)
     os.kill(q.pid, 15); q.wait()
     size = parts()[7][1]
     if size < 3 << 30: die(f"/data was not grown: {size >> 20} MB")
     print(f"/data partition grown to {size >> 20} MB"); print(ext("ls -l /")); sys.exit(0)
 
 # the password is made at the first start; read it from the disk like the owner reads it from the screen
-subprocess.run(["sleep", "8"])
-ident = ext("cat identity.json")
+time.sleep(35)  # /data writes its journal every 30 s
+ident = ext("cat identity/identity.json")
 m = json.loads(ident[ident.index("{"):])
 auth = "box:" + m["password"]
 print("installed version:", req("/api/v1/update", auth=auth)["data"])
 req("/api/v1/update/install", {}, auth)
 t0 = time.time()
-while not req("/api/v1/status", auth=auth)["data"].get("update", {}).get("pending"):
+def pending():
+    try: return req("/api/v1/status", auth=auth, timeout=30)["data"]["update"]["pending"]
+    except OSError: return False  # the emulated CPU is busy unpacking
+
+
+while not pending():
     if time.time() - t0 > 900: die("the update was not installed")
     time.sleep(5)
 print(f"installed into the other slot after {time.time() - t0:.0f} s")

@@ -80,17 +80,34 @@ func Load(dir string) (*Identity, error) {
 		HotspotPSK:  randString(10),
 	}
 	b, _ := json.MarshalIndent(id, "", " ")
-	tmp := p + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return nil, err
-	}
-	if err := os.Rename(tmp, p); err != nil {
+	if err := writeSynced(p, b, 0o600); err != nil {
 		return nil, err
 	}
 	if err := ensureCert(dir, &id); err != nil {
 		return nil, err
 	}
 	return &id, nil
+}
+
+// writeSynced makes sure the file is complete on the disk before it gets its name: a power cut right after
+// the first start must not leave the box with a new name and password at every boot.
+func writeSynced(p string, b []byte, mode os.FileMode) error {
+	tmp := p + ".tmp"
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(tmp, p)
 }
 
 func ensureCert(dir string, id *Identity) error {
@@ -120,10 +137,10 @@ func ensureCert(dir string, id *Identity) error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(k, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: kb}), 0o600); err != nil {
+	if err := writeSynced(k, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: kb}), 0o600); err != nil {
 		return err
 	}
-	return os.WriteFile(c, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o644)
+	return writeSynced(c, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o644)
 }
 
 // TLSConfig loads the box's certificate.
