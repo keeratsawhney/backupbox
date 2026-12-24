@@ -247,6 +247,7 @@ func (e *ExecRadio) Renew() {
 	}
 	_ = syscall.Kill(pid, syscall.SIGUSR2)
 	time.Sleep(200 * time.Millisecond)
+	_ = e.run("ip", "addr", "flush", "dev", e.Iface) // the address of the network before must not be taken for a new one
 	_ = syscall.Kill(pid, syscall.SIGUSR1)
 }
 

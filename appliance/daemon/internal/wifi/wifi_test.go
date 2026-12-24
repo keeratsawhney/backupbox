@@ -257,3 +257,19 @@ func TestPolicy(t *testing.T) {
 		t.Fatal("stop when disabled")
 	}
 }
+
+func TestScanWhileWpaSupplicantSearchesByItself(t *testing.T) {
+	n := 0
+	w := &WPA{Pause: time.Millisecond, Run: func(a ...string) (string, error) {
+		if a[0] == "scan" {
+			return "FAIL-BUSY\n", fmt.Errorf("exit status 255")
+		}
+		if n++; n < 3 {
+			return "bssid / frequency / signal level / flags / ssid\n", nil
+		}
+		return scanOut, nil
+	}}
+	if ns, err := w.Scan(); err != nil || len(ns) == 0 {
+		t.Fatal(ns, err)
+	}
+}

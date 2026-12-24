@@ -171,11 +171,10 @@ func (w *WPA) Saved() ([]Saved, error) {
 
 // Scan asks for a fresh scan, waits for it and returns the networks; the result is kept for hotspot mode.
 func (w *WPA) Scan() (ns []Network, err error) {
-	// right after the radio came on the first search can find nothing
-	for try := 0; try < 3 && len(ns) == 0; try++ {
-		if _, err = w.cli("scan"); err != nil {
-			return nil, err
-		}
+	// right after the radio came on the first search can find nothing, and "scan" is refused while wpa_supplicant
+	// searches by itself: its results are as good
+	for try := 0; try < 4 && len(ns) == 0; try++ {
+		_, _ = w.cli("scan")
 		time.Sleep(12 * w.pause())
 		out, err := w.cli("scan_results")
 		if err != nil {
