@@ -2,6 +2,20 @@
 
 Format: `## <version> (<date>)`, then one line per change: `- **Title**: what it does`.
 
+## 2026.12.4 (2026-12-24)
+- **Photos**: JPG, RAW and other pictures open at once on the whole screen, also while the small previews are still being made; WebP, GIF, BMP and text files open too
+- **Videos**: play on the box's own screen, with pause and a slider (without sound: the box has no loudspeaker)
+- **Backup**: Back is on every step, also above the keyboard; earlier answers are buttons; what was typed is kept
+- **Update**: a new window with live progress (download, check, install) and a clear "Restart now" or "Later"; tap the pill on top to open it
+- **Update**: says why when it fails, and never runs twice at the same time
+- **Keyboard**: a key to hide it; "Done" always closes it and keeps what was typed; it no longer hides the field
+- **Keyboard**: accents and the missing signs, capitals lock with a double tap, tap the typed text to move the cursor
+- **Clock**: date and time are set with + and -, in the right time zone
+- **Wi-Fi**: shows that it is connecting and why it failed; the signal in words
+- **Fan**: slow from 45 °C, faster only when it gets hotter, full speed from 60 °C; its speed is on the Status page
+- **Bluetooth, USB power**: the settings for Bluetooth and full USB power, missing in the last versions by mistake, are really in now
+- **Touch**: a finger stops a gliding page at once; a double tap no longer skips a step
+
 ## 2026.12.3 (2026-12-24)
 - **Touch**: scrolling follows the finger and glides on; taps are no longer lost; buttons and keys show that they are pressed
 - **Keyboard**: a line above the keys shows what you type, the letter jumps out above the finger, hold the delete key to go on
