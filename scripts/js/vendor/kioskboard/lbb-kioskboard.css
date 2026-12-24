@@ -183,3 +183,75 @@
 	justify-content: center !important;
 	line-height: 1 !important;
 }
+
+/* the symbols panel: the keys in a wrapping grid (every key was a full row, one column cut off at the bottom) */
+#KioskBoard-VirtualKeyboard .kioskboard-row-specialcharacters {
+	padding: 8px 44px 6px 10px !important;
+	box-sizing: border-box !important;
+}
+
+#KioskBoard-VirtualKeyboard .kioskboard-specialcharacters-content {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	align-content: flex-start !important;
+	gap: 4px !important;
+	padding-right: 0 !important;
+	overflow-x: hidden !important;
+	overflow-y: auto !important;
+}
+
+#KioskBoard-VirtualKeyboard .kioskboard-row-specialcharacters span.kioskboard-key {
+	flex: 0 0 auto !important;
+	width: 42px !important;
+	min-width: 0 !important;
+	max-width: none !important;
+	height: 34px !important;
+	min-height: 0 !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	font-size: 17px !important;
+}
+
+/* the close button: dark round button of the theme, clear of the keys */
+#KioskBoard-VirtualKeyboard .kioskboard-row-specialcharacters span.kioskboard-specialcharacter-close {
+	width: 34px !important;
+	height: 34px !important;
+	top: 6px !important;
+	right: 6px !important;
+	background: var(--surface-2, var(--m-surface-2, #1e211a)) !important;
+	border: 1px solid var(--border, var(--m-border, #2c3025)) !important;
+	border-radius: 50% !important;
+	box-shadow: none !important;
+}
+
+#KioskBoard-VirtualKeyboard .kioskboard-row-specialcharacters span.kioskboard-specialcharacter-close svg {
+	fill: var(--text, var(--m-fg, #ece9df)) !important;
+}
+
+#KioskBoard-VirtualKeyboard .kioskboard-row-specialcharacters span.kioskboard-specialcharacter-close:hover {
+	transform: none !important;
+}
+
+@media (max-height: 520px) {
+	#KioskBoard-VirtualKeyboard .kioskboard-row-specialcharacters {
+		padding: 6px 44px 4px 8px !important;
+	}
+
+	#KioskBoard-VirtualKeyboard .kioskboard-specialcharacters-content {
+		gap: 3px !important;
+	}
+
+	html #KioskBoard-VirtualKeyboard .kioskboard-row-specialcharacters span.kioskboard-key {
+		width: 39px !important;
+		max-width: none !important;
+		height: 30px !important;
+		font-size: 16px !important;
+		line-height: 1 !important;
+	}
+}
+
+/* the keys start at the top of the panel (the row centred them vertically) */
+#KioskBoard-VirtualKeyboard .kioskboard-row-specialcharacters {
+	align-items: flex-start !important;
+	justify-content: flex-start !important;
+}
