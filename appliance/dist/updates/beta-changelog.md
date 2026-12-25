@@ -2,6 +2,10 @@
 
 Format: `## <version> (<date>)`, then one line per change: `- **Title**: what it does`.
 
+## 2026.12.11 (2026-12-26)
+- **Files: New folder** button, also in the window of Copy to
+- **Top bar**: the clock, Wi-Fi and Bluetooth keep their place; with many messages at once the pills become shorter instead
+
 ## 2026.12.10 (2026-12-25)
 - **New kernel** that saves power: idle processor cores sleep longer, and parts only developers need are gone
 - **Failsafe**: a frozen or crashed system restarts by itself, also while it is starting; a new version that does not get going leads back to the one that worked
