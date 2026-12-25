@@ -289,5 +289,6 @@ Items marked `deferred` are not started and are **not** claimed as removed. They
 | R44 | Cameras send photos over Wi-Fi (FTP, passive and active), own login, own folder, cannot delete or replace | tested (`TestCameraInbox`, `TestActiveModeOnlyToTheClientItself`); **needs a real Sony, Nikon and Canon** |
 | R45 | Failsafe kernel: hardware watchdog from the start, panic on lockups, less waking; processor speed by need | start and update in the emulator; `TestPace`, `TestAnUncleanEndIsNoted`; **watchdog, power use, heat and picture need the real box** |
 | R46 | Top bar: clock and signs keep their place, pills shorten by importance | `tests/topbar.e2e.js` (4 languages, box and phone) |
+| R47 | Files: New folder in the bar and in "Copy to", refuses names a drive cannot take, shows the new folder | `TestMkdirNames`, `tests/files.e2e.js` |
 | R30 | NEW badge also after "Copy to", names kept as soon as typed, crews read from the drive | **done+tested** - TestCopyReportsOneProgressAndCanBeStopped, `wizard.e2e.js` |
 | R26 | System user `bbx` for Samba (missing up to 2026.12.5: cable transfer could not work) | **done, needs hardware confirmation** - user in the image, login with a renamed user tried against a real smbd |

@@ -250,3 +250,23 @@ func TestSortByType(t *testing.T) {
 		t.Fatal(got, err)
 	}
 }
+
+func TestMkdirNames(t *testing.T) {
+	r := t.TempDir()
+	if err := Mkdir(r, "", "Wedding Müller 12"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Mkdir(r, "Wedding Müller 12", "Crew A"); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"", ".", "..", "a/b", `a\b`, "a:b", "a?", ".hidden", "end.", " a", "Wedding Müller 12"} {
+		if Mkdir(r, "", n) == nil {
+			t.Fatalf("%q was made", n)
+		}
+	}
+	// a path that wants to leave the drive ends inside it
+	_ = Mkdir(r, "../..", "x")
+	if _, err := os.Stat(filepath.Join(r, "../../x")); err == nil {
+		t.Fatal("made outside of the drive")
+	}
+}

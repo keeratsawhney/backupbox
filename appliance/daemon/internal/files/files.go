@@ -325,6 +325,10 @@ func Mkdir(root, rel, name string) error {
 	if err := validName(name); err != nil {
 		return err
 	}
+	// exFAT, Windows and Macs do not take these; with a dot in front the folder would be invisible here
+	if strings.ContainsAny(name, `:*?"<>|`) || strings.HasPrefix(name, ".") || strings.HasSuffix(name, ".") || strings.TrimSpace(name) != name {
+		return errors.New("not a valid name")
+	}
 	parent, err := Jail(root, rel)
 	if err != nil {
 		return err

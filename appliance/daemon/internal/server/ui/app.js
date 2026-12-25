@@ -59,6 +59,7 @@ const ICON_PATHS = {
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/>',
   warn: '<path d="M12 3l10 18H2zM12 10v5M12 18v.01"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  folderplus: '<path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M12 10v6M9 13h6"/>',
   totop: '<path d="M12 20V8m0 0l-5 5m5-5l5 5M5 4h14"/>',
   toend: '<path d="M12 4v12m0 0l-5-5m5 5l5-5M5 20h14"/>',
   up: '<path d="M10 7l-5 5 5 5M5 12h14"/>',
@@ -914,7 +915,7 @@ VIEWS.files = function (root) {
   function tools() { // the field stays the same one, so that the keyboard stays open
     btns.replaceChildren(...(FS.find
       ? [h('span', { class: 'fcount num' }), h('button', { class: 'btn small', 'data-find': 'prev', onclick: () => match(at - 1) }, '‹'), h('button', { class: 'btn small', 'data-find': 'next', onclick: () => match(at + 1) }, '›'), h('button', { class: 'btn small', 'data-find-close': 1, onclick: () => { input.value = ''; search(''); } }, ico('close'))]
-      : [h('button', { class: 'btn small', 'data-view': 1, onclick: viewDlg }, ico('grid'), t('view')), h('button', { class: 'btn small', onclick: () => pickMode(true) }, ico('select'), t('selectMode')), h('button', { class: 'btn small', 'data-info': 1, onclick: hereInfo }, ico('info'), t('infoBtn'))]));
+      : [h('button', { class: 'btn small', 'data-newfolder': 1, 'aria-label': t('newFolder'), onclick: () => newFolder(FS.medium, FS.path, reveal) }, ico('folderplus', 1.3)), h('button', { class: 'btn small', 'data-view': 1, onclick: viewDlg }, ico('grid'), t('view')), h('button', { class: 'btn small', onclick: () => pickMode(true) }, ico('select'), t('selectMode')), h('button', { class: 'btn small', 'data-info': 1, onclick: hereInfo }, ico('info'), t('infoBtn'))]));
     found();
   }
   const row = h('div', { class: 'row tools' }, h('div', { class: 'grow' }, input), btns);
@@ -1006,15 +1007,24 @@ VIEWS.files = function (root) {
     const n = FS.sel.size;
     const run = async (op, extra) => { try { const tk = await api('files/op', Object.assign({ op, medium: FS.medium, paths: [...FS.sel].map(x => FS.path ? FS.path + '/' + x : x) }, extra)); FS.sel.clear(); tellWork(tk); workDlg(tk, op === 'copy' ? { medium: extra.dest_medium, path: extra.dest_path } : null); await watchWork(tk); if (tab === 'files' && root.isConnected) await load(); } catch (e) { fail(e); } };
     return h('div', { class: 'actionbar' },
-      h('button', { class: 'btn small', onclick: nameDlg.bind(null, t('newFolder'), '', v => api('files/op', { op: 'mkdir', medium: FS.medium, path: FS.path, name: v }).then(load).catch(fail)) }, t('newFolder')),
+      h('button', { class: 'btn small', onclick: () => newFolder(FS.medium, FS.path, reveal) }, t('newFolder')),
       h('button', { class: 'btn small', disabled: n !== 1, onclick: () => { const nm = [...FS.sel][0]; nameDlg(t('rename'), nm, v => api('files/op', { op: 'rename', medium: FS.medium, path: FS.path ? FS.path + '/' + nm : nm, name: v }).then(() => { FS.sel.clear(); load(); }).catch(fail)); } }, t('rename')),
       h('button', { class: 'btn small', disabled: !n, onclick: () => pickFolder(async (m, p) => run('copy', { dest_medium: m, dest_path: p })) }, t('copyTo')),
       h('button', { class: 'btn small', 'data-selsize': 1, onclick: () => n ? selInfo() : hereInfo() }, t('infoBtn')),
       h('button', { class: 'btn small danger', disabled: !n, onclick: () => confirmDlg(t('deleteQ'), t('selected') + ': ' + n + '. ' + t('deleteText'), t('delete_'), true, () => run('delete', {})) }, t('delete_')));
   }
+  // Names that not every drive or computer can take are refused before the box tries; the window stays open to correct them.
+  function newFolder(medium, path, then) {
+    nameDlg(t('newFolder'), '', v => { if (/[\\/:*?"<>|]/.test(v) || /^\.|\.$/.test(v)) return t('badName'); api('files/op', { op: 'mkdir', medium, path, name: v }).then(() => then(v)).catch(e => toast(/exists/.test(e.message) ? t('nameTaken') : /read-only/.test(e.message) ? t('readOnly') : e.message, true)); });
+  }
+  async function reveal(n) { // shows the new folder in the list, wherever the sorting puts it
+    clearFind(); tools();
+    try { const l = await ask(0, 1, n); for (const i of (l.matches || []).slice(0, 40)) { const e = ((await ask(i, 1)).entries || [])[0]; if (e && e.name === n) return load(Math.max(0, i - 30), i); } } catch (e) { /* the list is shown anyway */ }
+    load();
+  }
   function nameDlg(title, val, cb) {
-    const inp = h('input', { type: 'text', value: val, autocomplete: 'off', placeholder: title, 'data-names': 1, maxlength: 120 });
-    const s = sheet(title, h('label', { class: 'field' }, inp), c => [h('button', { class: 'btn', onclick: c }, t('cancel')), h('button', { class: 'btn primary', onclick: () => { const x = inp.value.trim(); if (x) { c(); cb(x); } } }, t('ok'))], { center: true });
+    const inp = h('input', { type: 'text', value: val, autocomplete: 'off', placeholder: title, 'data-names': 1, maxlength: 120 }), err = h('div', { class: 'small', style: 'color:var(--bad-text)' });
+    const s = sheet(title, h('div', null, h('label', { class: 'field' }, inp), err), c => [h('button', { class: 'btn', onclick: c }, t('cancel')), h('button', { class: 'btn primary', onclick: () => { const x = inp.value.trim(); if (!x) return; const bad = cb(x); if (typeof bad === 'string') err.textContent = bad; else c(); } }, t('ok'))], { center: true });
     setTimeout(() => { inp.focus(); const dot = val.lastIndexOf('.'); inp.setSelectionRange(dot > 0 ? dot : val.length, dot > 0 ? dot : val.length); if (KIOSK) oskShow(); }, 50); // before the .jpg
   }
   function pickFolder(cb) {
@@ -1028,6 +1038,7 @@ VIEWS.files = function (root) {
       body.replaceChildren(h('div', { class: 'subtabs' }, media().map(x => h('button', { class: 'chip' + (x.id === m ? ' on' : ''), onclick: () => { m = x.id; p = ''; ld(); } }, x.name)), cl.map(x => h('button', { class: 'chip', 'data-tocloud': x.name, onclick: () => toCloud(x.name) }, ico('cloud'), '\u00a0' + CLOUDS[x.name]))),
         h('div', { class: 'small muted' }, '/' + p),
         h('div', { class: 'list' }, p ? h('div', { class: 'item tap', onclick: () => { p = p.split('/').slice(0, -1).join('/'); ld(); } }, ico('up', 1.4), h('span', { class: 'grow' }, t('back'))) : null,
+          h('div', { class: 'item tap', 'data-newfolder': 'here', onclick: () => newFolder(m, p, n => { p = p ? p + '/' + n : n; ld(); }) }, ico('folderplus', 1.4), h('span', { class: 'grow' }, t('newFolder'))),
           (l.entries || []).filter(x => x.dir).map(x => h('div', { class: 'item tap', onclick: () => { p = p ? p + '/' + x.name : x.name; ld(); } }, ico('folder', 1.4), h('span', { class: 'grow trunc' }, x.name)))));
     }
     ld();
