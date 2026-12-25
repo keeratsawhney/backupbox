@@ -368,8 +368,8 @@ body.osk input{scroll-margin:6px}
 .item.joined{background:var(--tint);border-radius:12px}
 #stat{display:flex;flex:none;align-items:center;margin:0 -2px}#stat:empty{display:none}
 #stat button{display:flex;align-items:center;gap:3px;height:34px;min-width:30px;padding:0 5px;justify-content:center;background:none;border:0;color:var(--text);cursor:pointer;position:relative}
-#stat .sig{display:flex;align-items:flex-end;gap:2px;height:12px}#stat .sig i{width:3px;border-radius:1px;background:var(--edge)}#stat .sig i.lit{background:var(--accent-text)}
-#stat .sig i:nth-child(1){height:4px}#stat .sig i:nth-child(2){height:6px}#stat .sig i:nth-child(3){height:9px}#stat .sig i:nth-child(4){height:12px}
+/* the arcs of the Wi-Fi sign fill with its strength */
+#stat [data-bars="1"] path:nth-child(n+2),#stat [data-bars="2"] path:nth-child(n+3),#stat [data-bars="3"] path:nth-child(4){opacity:.28}
 #stat [data-state=none],#stat [data-state=off]{color:var(--muted)}#stat [data-state=own],#stat [data-stat=bt][data-state=on]{color:var(--accent-text)}#stat [data-state=joining] svg{animation:fade 1s infinite alternate}
 #stat [data-state=off]::after{content:"";position:absolute;left:50%;top:50%;width:22px;height:2px;margin:-1px 0 0 -11px;background:currentColor;box-shadow:0 0 0 1.5px var(--bg);transform:rotate(45deg)}
 .field[hidden]{display:none}.sheet::-webkit-scrollbar-track{margin:20px 0}.scroll::-webkit-scrollbar-track{margin:4px 0}

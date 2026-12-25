@@ -4,6 +4,7 @@ Format: `## <version> (<date>)`, then one line per change: `- **Title**: what it
 
 ## 2026.12.9 (2026-12-25)
 - **An update stays**, however the box is switched off: OK on the "Updated" message or switching off keeps the new version at once, and an installed update that was not started yet, or lost its power while starting, starts by itself the next time the box is turned on
+- **Wi-Fi sign** in the top bar: its arcs fill with the signal strength, without separate bars
 
 ## 2026.12.8 (2026-12-24)
 - **Wi-Fi connects at once** and says how it went: connected, wrong password, no answer. A saved network no longer loses its password, and the other saved networks stay usable

@@ -37,6 +37,7 @@ const ICON_PATHS = {
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
   play: '<path d="M7 4l13 8-13 8z"/>',
   bolt: '<path d="M13 2L5 14h6l-1 8 8-12h-6z"/>',
+  wifiarcs: '<path d="M12 19.5h.01"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M2 9a15 15 0 0 1 20 0"/>', // from weak to strong
   bluetooth: '<path d="M7 7l10 10-5 5V2l5 5L7 17"/>',
   battery: '<rect x="2" y="8" width="17" height="9" rx="2"/><path d="M21 11v3"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
@@ -427,7 +428,7 @@ function drawStat() {
   const key = JSON.stringify([w.available, st, n, b, lang]); if (el.dataset.key === key) return; el.dataset.key = key;
   const word = { joining: 'connecting', off: 'ccOff', own: 'ccOwn', none: 'ccNoNet' }[st];
   el.replaceChildren(...[
-    w.available ? h('button', { 'data-stat': 'wifi', 'data-state': st, 'data-bars': n, 'aria-label': t('wifi') + ': ' + (word ? t(word) : w.ssid), onclick: wifiDlg }, ico('wifi', 1.25), st === 'on' ? h('i', { class: 'sig' }, [1, 2, 3, 4].map(k => h('i', { class: k <= n ? 'lit' : '' }))) : null) : null,
+    w.available ? h('button', { 'data-stat': 'wifi', 'data-state': st, 'data-bars': n, 'aria-label': t('wifi') + ': ' + (word ? t(word) : w.ssid), onclick: wifiDlg }, ico(st === 'on' ? 'wifiarcs' : 'wifi', 1.35)) : null,
     b ? h('button', { 'data-stat': 'bt', 'data-state': !b.on ? 'off' : b.phones ? 'on' : 'none', 'aria-label': 'Bluetooth', onclick: btDlg }, ico('bluetooth', 1.15)) : null].filter(Boolean));
 }
 function btDlg() { const b = S.bluetooth || {}; sheet('Bluetooth', h('div', { class: 'muted' }, t(!b.on ? 'btOff' : b.phones ? 'btPhone' : 'btReady')), c => [h('button', { class: 'btn', onclick: c }, t('close'))], { center: true }); }
