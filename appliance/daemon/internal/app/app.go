@@ -98,6 +98,7 @@ type App struct {
 	screenUp          atomic.Bool
 	powerLog          powerLog
 	pace              pace
+	heat              heatLog
 	lastPower         power.State
 	updStart          sync.Mutex
 	pairing           string
@@ -341,6 +342,9 @@ func (a *App) tick(now time.Time, n int) {
 	}
 	running := a.job != nil && a.job.running()
 	if a.Cfg.RealPower {
+		if n%10 == 5 {
+			a.heatTick(now)
+		}
 		temp, _ := a.Sys.CPUTemp()
 		b := a.batteryStatus()
 		if l := a.pace.Set(running || a.Tasks.Busy() || a.Meter.Active(), b != nil && b.State == "discharging", temp); l != "" {
