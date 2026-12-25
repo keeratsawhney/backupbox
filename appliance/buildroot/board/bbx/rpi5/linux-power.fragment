@@ -1,0 +1,15 @@
+# Not built in yet: comes with its own update, after a test of the start on a real box.
+# power: idle cores are left asleep (deferred kernel work waits for a core that is awake anyway), and nothing that is
+# only for developers or virtual machines runs in every function call
+CONFIG_WQ_POWER_EFFICIENT_DEFAULT=y
+CONFIG_RCU_EXPERT=y
+CONFIG_RCU_NOCB_CPU=y
+CONFIG_RCU_NOCB_CPU_DEFAULT_ALL=y
+CONFIG_RCU_LAZY=y
+CONFIG_NR_CPUS=4
+# CONFIG_FTRACE is not set
+# CONFIG_KPROBES is not set
+# CONFIG_PROFILING is not set
+# CONFIG_SCHEDSTATS is not set
+# CONFIG_VIRTUALIZATION is not set
+# CONFIG_PM_DEBUG is not set
