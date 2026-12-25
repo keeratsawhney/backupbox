@@ -94,6 +94,7 @@ type App struct {
 	bootLook          splash.Look
 	leaving           atomic.Bool
 	screenUp          atomic.Bool
+	powerLog          powerLog
 	lastPower         power.State
 	updStart          sync.Mutex
 	pairing           string
@@ -333,6 +334,17 @@ func (a *App) tick(now time.Time, n int) {
 	in := power.Inputs{BackupRunning: running, TaskRunning: a.Tasks.Busy(), TransferActive: a.Meter.Active()}
 	a.Power.Update(now, in)
 	a.tellPower(now)
+	if b := a.batteryStatus(); n%2 == 0 && b != nil {
+		kind := "screen on"
+		if running || in.TaskRunning || in.TransferActive {
+			kind = "copying"
+		} else if a.Power.State(now).Sleeping {
+			kind = "asleep"
+		}
+		if l := a.powerLog.add(now, *b, kind); l != "" {
+			a.Log.Printf("%s", l)
+		}
+	}
 	if b := a.batteryStatus(); b != nil && !a.leaving.Load() && battery.ShouldShutdown(*b, a.Settings.Get().Battery.ShutdownPercent) {
 		a.Log.Printf("battery at %d %%: safe shutdown", b.Percent)
 		a.Power.Shutdown()
