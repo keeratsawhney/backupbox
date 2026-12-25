@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -76,5 +77,17 @@ func TestSwitchingOffKeepsAVersionThatWorks(t *testing.T) {
 	os.WriteFile(a.triedFile(), []byte(a.Cfg.Version+"\n"), 0o600)
 	if a.keepNow() {
 		t.Fatal("started by itself: it has to get online first")
+	}
+}
+
+// Closing the drives makes the box's own data read-only, so the new version has to be marked good before.
+func TestLeavingMarksGoodBeforeTheDataIsClosed(t *testing.T) {
+	b, err := os.ReadFile("leave.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	keep, close := strings.Index(string(b), "a.keepOnLeave()"), strings.Index(string(b), "a.closeDrives(")
+	if keep < 0 || close < 0 || keep > close {
+		t.Fatal("keepOnLeave must come before closeDrives")
 	}
 }

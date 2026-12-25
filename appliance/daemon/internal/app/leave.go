@@ -12,8 +12,8 @@ func (a *App) leave(end func()) {
 		return
 	}
 	go func() {
+		a.keepOnLeave() // first: afterwards the box's own data is read-only and nothing can be noted any more
 		a.closeDrives(10*time.Second, 4*time.Second)
-		a.keepOnLeave()
 		end()
 	}()
 }

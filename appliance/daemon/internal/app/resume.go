@@ -1,11 +1,13 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"bbxd/internal/update"
 )
@@ -93,7 +95,9 @@ func (a *App) keepNow() bool {
 }
 
 func (a *App) markGood() {
-	if out, err := exec.Command("rauc", "status", "mark-good").CombinedOutput(); err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second) // switching off must not wait for ever
+	defer cancel()
+	if out, err := exec.CommandContext(ctx, "rauc", "status", "mark-good").CombinedOutput(); err != nil {
 		a.Log.Printf("rauc mark-good: %v: %s", err, strings.TrimSpace(string(out)))
 		return
 	}

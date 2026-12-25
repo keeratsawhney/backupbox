@@ -2,13 +2,11 @@
 
 Format: `## <version> (<date>)`, then one line per change: `- **Title**: what it does`.
 
-## 2026.12.10 (2026-12-25)
-- **Files: View** as large pictures, normal, small or as a list with type, size and date; sort by type too. The box remembers it
-- **Power use** on battery is written to the log for screen on, copying and asleep; the system lets idle processor cores sleep longer
-
 ## 2026.12.9 (2026-12-25)
 - **An update stays**, however the box is switched off: OK on the "Updated" message or switching off keeps the new version at once, and an installed update that was not started yet, or lost its power while starting, starts by itself the next time the box is turned on
 - **Wi-Fi sign** in the top bar: its arcs fill with the signal strength, without separate bars
+- **Files: View** as large pictures, normal, small or as a list with type, size and date; sort by type too. The box remembers it
+- **Power use** on battery is written to the log for screen on, copying and asleep
 
 ## 2026.12.8 (2026-12-24)
 - **Wi-Fi connects at once** and says how it went: connected, wrong password, no answer. A saved network no longer loses its password, and the other saved networks stay usable
