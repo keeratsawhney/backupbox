@@ -3,6 +3,7 @@
 Format: `## <version> (<date>)`, then one line per change: `- **Title**: what it does`.
 
 ## 2026.12.11 (2026-12-26)
+- **Top bar**: the clock, Wi-Fi and Bluetooth keep their place; with many messages at once the pills become shorter instead
 - **Cloud**: finished backups and photos from cameras go to OneDrive, Google Drive or Dropbox by themselves when the box is online; also by hand with Copy to in Files
 - **Camera**: Sony, Nikon and Canon cameras with FTP send their photos to the box over Wi-Fi
 

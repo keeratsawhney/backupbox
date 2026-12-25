@@ -169,7 +169,8 @@ h2.sec{font-size:17px;margin:4px 2px 8px}.ask{margin:0;font-size:20px;letter-spa
 .blk{display:block}
 .pill{font-size:13px;font-weight:600;padding:3px 9px}
 .pill.warn{background:var(--warn-bg)}.pill.bad{background:var(--bad-bg)}.pill.good{background:var(--good-bg)}
-#title{flex:0 1 auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#pills{flex:1 0 auto}
+#title{flex:0 1 auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#pills{flex:1 1 0;min-width:0;overflow:hidden}#stat,#clock,#mark{flex:none}#clock{white-space:nowrap}#pills .pill{flex:none;font-variant-numeric:tabular-nums}
+#top.tight #mark{display:none}#top.tight #pills,#top.tight>.fit{gap:4px}#top.tight .pill{padding:3px 7px}#top>.fit{position:absolute;left:0;top:0;visibility:hidden;display:flex;gap:6px;width:max-content}#top>.fit .pill{flex:none;font-variant-numeric:tabular-nums}
 
 .btn{border-color:var(--edge);transition:transform .16s var(--ease),background-color .12s}
 .btn:is(:active,.press){background:var(--press)}

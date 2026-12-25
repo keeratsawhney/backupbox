@@ -381,7 +381,7 @@ async function refresh() {
     for (const k of ['cards', 'drives', 'tasks']) if (!Array.isArray(S[k])) S[k] = [];
     clockBase = { unix: S.clock.unix, offset: S.clock.offset, at: Date.now() };
     drawPowerLayers();
-    if (!DARK()) { drawClock(); drawTop(); drawStat(); tellUpdate(); if (view && view.status) view.status(); updViews.forEach(f => f()); }
+    if (!DARK()) { drawClock(); drawStat(); drawTop(); tellUpdate(); if (view && view.status) view.status(); updViews.forEach(f => f()); }
     { const x = workTask(); if (x) watchWork(x); }
   } catch (e) { drawTop(true); }
   refreshing = false;
@@ -402,14 +402,28 @@ function connectWS() {
 }
 
 function drawTop(offline) {
-  const old = $('#pills'), p = old.cloneNode(false);
-  fillTop(p, offline);
+  const old = $('#pills'), top = $('#top'), title = $('#title');
+  let p = old.cloneNode(false); fillTop(p, offline, 0);
+  // the clock and the signs keep their place: when it gets tight the pills become shorter, the least important first
+  const key = [innerWidth, $('#clock').textContent.length, $('#stat').childElementCount, title.textContent, $('#mark').hidden, p.innerHTML].join('|');
+  if (key === old._key) return;
+  old._key = key; title.hidden = false;
+  let lvl = 0;
+  for (; ; lvl++) {
+    if (lvl) { p = old.cloneNode(false); fillTop(p, offline, lvl); }
+    if (lvl === 1) title.hidden = true;
+    top.classList.toggle('tight', lvl === 8);
+    const m = p.cloneNode(true); m.removeAttribute('id'); m.className = 'fit'; top.append(m); const need = m.getBoundingClientRect().width; m.remove();
+    const room = old.getBoundingClientRect().width; // what the title, the signs and the clock leave
+    if (need <= room || lvl === 8) break;
+  }
+  old.dataset.fit = lvl;
   if (p.innerHTML === old.innerHTML) return;
   // a pill that only counts on keeps its element: a new one under the finger would swallow the tap
   const kind = x => x.className + Object.keys(x.dataset).join();
   if (p.childNodes.length === old.childNodes.length && [...p.childNodes].every((x, i) => kind(x) === kind(old.childNodes[i]))) {
     [...p.childNodes].forEach((x, i) => { const o = old.childNodes[i]; if (x.outerHTML === o.outerHTML) return; for (const a of x.attributes) o.setAttribute(a.name, a.value); if (x.childNodes.length === o.childNodes.length && x.lastChild.nodeType === 3 && o.lastChild.nodeType === 3 && x.childNodes.length === 2 && x.firstChild.outerHTML === o.firstChild.outerHTML) o.lastChild.data = x.lastChild.data; else o.replaceChildren(...x.childNodes); });
-  } else { $('#title').hidden = p.childNodes.length > 2 && innerWidth < 700; old.replaceChildren(...p.childNodes); }
+  } else old.replaceChildren(...p.childNodes);
 }
 function warnings() {
   const w = [], full = (S.drives || []).filter(d => d.mounted && d.total > 0 && d.free / d.total < 0.05);
@@ -438,30 +452,37 @@ function drawStat() {
     b ? h('button', { 'data-stat': 'bt', 'data-state': !b.on ? 'off' : b.phones ? 'on' : 'none', 'aria-label': 'Bluetooth', onclick: btDlg }, ico('bluetooth', 1.15)) : null].filter(Boolean));
 }
 function btDlg() { const b = S.bluetooth || {}; sheet('Bluetooth', h('div', { class: 'muted' }, t(!b.on ? 'btOff' : b.phones ? 'btPhone' : 'btReady')), c => [h('button', { class: 'btn', onclick: c }, t('close'))], { center: true }); }
-function fillTop(p, offline) {
+// lvl: how short. 1 no box name, 2 no normal temperature, 3 battery without its time, 4 no "Ready", 5 updates and cloud as signs,
+// 6 warnings as a sign with their number, 7 the work as a percentage, 8 (phones) no logo, and no temperature next to its own warning. What is wrong or running never disappears.
+function fillTop(p, offline, lvl) {
   if (offline) { p.append(h('span', { class: 'pill bad' }, ico('warn'), ' ' + t('noConn'))); return; }
   if (S.pairing && KIOSK) p.append(h('span', { class: 'pill good', 'data-pairing': S.pairing }, ico('bluetooth'), ' ' + t('btCode') + ' ' + S.pairing.slice(0, 3) + ' ' + S.pairing.slice(3)));
   { const j = S.job, busy = S.running || (j && ['planning', 'copying', 'verifying', 'mirror'].includes(j.state));
     // when a backup is over its result stays until the card is taken out
     const over = !busy && j && ['done', 'failed', 'stopped'].includes(j.state) && (!j.card || S.cards.some(c => c.id === j.card));
     const good = over && j.state === 'done' && j.report && j.report.complete, st = busy ? 'busy' : !over ? 'ready' : good ? 'done' : j.state === 'stopped' ? 'stopped' : 'failed';
+    if (st === 'ready' && lvl >= 4 && !pillTask()) return fillRest(p, lvl);
     const pc = j && j.progress && j.progress.percent ? ' ' + Math.round(j.progress.percent) + '%' : '';
     const tx = busy ? (j && j.state === 'verifying' ? t('pillCheck') : j && j.state === 'mirror' ? t('pillMirror') : t('stBusy')) + pc : t({ ready: 'stReady', done: 'pillDone', stopped: 'pillStopped', failed: 'pillFailed' }[st]);
     const wk = !busy && pillTask();
-    if (wk) p.append(h('span', { class: 'pill tap warn', 'data-workpill': wk.id }, h('span', { class: 'dot' }), ' ' + workName(wk) + (wk.kind === 'drive' ? '' : ' ' + Math.floor(wk.percent || 0) + '%')));
-    else p.append(h('span', { class: 'pill tap state ' + (st === 'failed' ? 'bad' : busy || st === 'stopped' ? 'warn' : 'good'), 'data-state': st }, over ? ico(good ? 'check' : 'warn') : h('span', { class: 'dot' }), ' ' + tx)); }
-  { const c = S.cloud, j = S.job; if (c && c.state === 'sending' && !S.running && !(j && j.state === 'mirror') && !pillTask()) p.append(h('span', { class: 'pill tap good', 'data-cloud': 1 }, ico('cloud'), ' ' + c.done + '/' + c.files)); }
+    if (wk) p.append(h('span', { class: 'pill tap warn', 'data-workpill': wk.id }, h('span', { class: 'dot' }), ' ' + (lvl >= 7 && wk.kind !== 'drive' ? '' : workName(wk)) + (wk.kind === 'drive' ? '' : ' ' + Math.floor(wk.percent || 0) + '%')));
+    else p.append(h('span', { class: 'pill tap state ' + (st === 'failed' ? 'bad' : busy || st === 'stopped' ? 'warn' : 'good'), 'data-state': st }, over ? ico(good ? 'check' : 'warn') : h('span', { class: 'dot' }), ' ' + (lvl < 7 ? tx : busy && pc ? pc.trim() : ''))); }
+  fillRest(p, lvl);
+}
+function fillRest(p, lvl) {
+  const word = x => lvl >= 5 ? '' : ' ' + x;
+  { const c = S.cloud, j = S.job; if (c && c.state === 'sending' && !S.running && !(j && j.state === 'mirror') && !pillTask()) p.append(h('span', { class: 'pill tap good', 'data-cloud': 1 }, ico('cloud'), word(c.done + '/' + c.files))); }
   const up = updTask();
-  if (up) p.append(h('span', { class: 'pill tap warn', 'data-update': 'running' }, ico('restart'), ' ' + t('updating') + ' ' + Math.round(up.percent || 0) + '%'));
-  else if (S.update && S.update.error) p.append(h('span', { class: 'pill tap bad', 'data-update': 'failed' }, ico('warn'), ' ' + t('updFailed')));
-  else if (S.update && S.update.pending) p.append(h('span', { class: 'pill tap warn', 'data-update': 'pending' }, ico('bolt'), ' ' + t('updRestart')));
-  else if (S.update && S.update.available) p.append(h('span', { class: 'pill tap good', 'data-update': 'available' }, ico('bolt'), ' ' + t('updAvail')));
+  if (up) p.append(h('span', { class: 'pill tap warn', 'data-update': 'running' }, ico('restart'), word(t('updating')) + ' ' + Math.round(up.percent || 0) + '%'));
+  else if (S.update && S.update.error) p.append(h('span', { class: 'pill tap bad', 'data-update': 'failed' }, ico('warn'), word(t('updFailed'))));
+  else if (S.update && S.update.pending) p.append(h('span', { class: 'pill tap warn', 'data-update': 'pending' }, ico('restart'), word(t('updRestart'))));
+  else if (S.update && S.update.available) p.append(h('span', { class: 'pill tap good', 'data-update': 'available' }, ico('bolt'), word(t('updAvail'))));
   // all warnings share one pill: the worst one by name, "+1" when there are more, a tap explains them
   const w = warnings();
-  if (w.length) p.append(h('span', { class: 'pill tap ' + (w[0].bad ? 'bad' : 'warn'), 'data-warn': w.map(x => x.id).join(' ') }, ico(w[0].icon), ' ' + w[0].text + (w.length > 1 ? ' +' + (w.length - 1) : '')));
-  if (S.temp != null) p.append(h('span', { class: 'pill' + (S.temp > 75 ? ' bad' : S.temp > 65 ? ' warn' : '') }, Math.round(S.temp) + '°C'));
+  if (w.length) p.append(h('span', { class: 'pill tap ' + (w[0].bad ? 'bad' : 'warn'), 'data-warn': w.map(x => x.id).join(' ') }, ico(w[0].icon), lvl >= 6 ? (w.length > 1 ? ' ' + w.length : '') : ' ' + w[0].text + (w.length > 1 ? ' +' + (w.length - 1) : '')));
+  if (S.temp != null && (lvl < 2 || S.temp > 65 && (lvl < 8 || S.temp <= 75))) p.append(h('span', { class: 'pill' + (S.temp > 75 ? ' bad' : S.temp > 65 ? ' warn' : '') }, Math.round(S.temp) + '°C'));
   const b = S.battery;
-  if (b && b.present) p.append(h('span', { class: 'pill ' + (b.level === 'critical' ? 'bad' : b.level === 'low' ? 'warn' : 'good') }, ico(b.state === 'charging' ? 'bolt' : 'battery'), ' ' + b.percent + '%' + (b.minutes != null ? ' · ' + Math.floor(b.minutes / 60) + ':' + String(b.minutes % 60).padStart(2, '0') : '')));
+  if (b && b.present) p.append(h('span', { class: 'pill ' + (b.level === 'critical' ? 'bad' : b.level === 'low' ? 'warn' : 'good') }, ico(b.state === 'charging' ? 'bolt' : 'battery'), ' ' + b.percent + '%' + (b.minutes != null && lvl < 3 ? ' · ' + Math.floor(b.minutes / 60) + ':' + String(b.minutes % 60).padStart(2, '0') : '')));
 }
 // Power: a page that does not change is not drawn again and the graphics chip sleeps. So nothing is written to
 // the page unless it is different, and the box is asked rarely while nothing happens (events still come at once).
