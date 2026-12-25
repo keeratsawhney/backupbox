@@ -32,6 +32,7 @@ get-primary) primary ;;
 set-primary)
 	new="$2"
 	good="$(cat "$STATE/good" 2>/dev/null || echo A)"
+	rm -f "$STATE/failed" # what the version before did there
 	echo "$new" > "$STATE/primary"
 	# first boot of the new slot is a trial: if it never marks itself good, the Pi falls back to $good
 	if [ "$new" = "$good" ]; then

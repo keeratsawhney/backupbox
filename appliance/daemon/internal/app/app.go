@@ -8,9 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -229,6 +227,7 @@ func (a *App) PowerAction(action string) error {
 		tryboot := a.UpdatePending()
 		if v := a.updateNote().Latest; tryboot && v != "" {
 			_ = os.WriteFile(filepath.Join(a.Cfg.DataDir, "update-started"), []byte(v), 0o600)
+			a.saveReady(v, 1)
 		}
 		if a.Cfg.RealPower {
 			a.leave(func() { doReboot(tryboot) })
@@ -252,7 +251,9 @@ func (a *App) Run(ctx context.Context) {
 	go a.Media.Run(time.Second, stop)
 	a.FTP.apply(a.Settings.Get())
 	go func() { <-ctx.Done(); a.FTP.stop() }()
-	a.noteVersion()
+	if !a.resumeUpdate() {
+		a.noteVersion()
+	}
 	a.trustClock()
 	go a.markGoodLater(ctx, 90*time.Second)
 	if a.Cfg.RealPower {
@@ -439,7 +440,13 @@ func (a *App) SetClock(t time.Time, tz string) error {
 }
 
 // MarkUpdateInstalled remembers that the next restart should try the freshly installed slot.
-func (a *App) MarkUpdateInstalled() { a.mu.Lock(); a.updPending = true; a.mu.Unlock() }
+func (a *App) MarkUpdateInstalled() {
+	a.mu.Lock()
+	a.updPending = true
+	v := a.updNote.Latest
+	a.mu.Unlock()
+	a.saveReady(v, 0)
+}
 
 // UpdatePending tells whether an installed update waits for a restart.
 func (a *App) UpdatePending() bool { a.mu.Lock(); defer a.mu.Unlock(); return a.updPending }
@@ -459,9 +466,7 @@ func (a *App) markGoodLater(ctx context.Context, after time.Duration) {
 		a.Log.Printf("this version cannot reach the update server or shows nothing on the screen: leaving it unmarked, the old one comes back")
 		return
 	}
-	if out, err := exec.Command("rauc", "status", "mark-good").CombinedOutput(); err != nil {
-		a.Log.Printf("rauc mark-good: %v: %s", err, strings.TrimSpace(string(out)))
-		return
+	if !a.leaving.Load() {
+		a.markGood()
 	}
-	a.Log.Printf("this version is marked good")
 }

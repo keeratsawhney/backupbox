@@ -12,6 +12,7 @@ echo "bbx-trial: new version on trial" > /dev/kmsg
 sleep "${TRIAL:-600}"
 on_trial || exit 0
 echo "bbx-trial: not marked good, going back to the old version" > /dev/kmsg
+date > /data/rauc/boot-state/failed
 sync
 reboot
 sleep 60

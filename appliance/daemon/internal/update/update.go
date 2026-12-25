@@ -146,6 +146,7 @@ type Updater struct {
 	Installer   Installer
 	TmpDir      string
 	size        int64
+	Ready       string        // the version the last Install put into the other slot
 	Pause       time.Duration // between two tries of a download (0 = 10 s)
 	// Progress, when set, hears about every step: download, check, install (with done and total; total 0 = unknown).
 	Progress func(stage string, done, total int64)
@@ -302,6 +303,7 @@ func (u *Updater) Install(ctx context.Context, log func(string)) error {
 	}); err != nil {
 		return err
 	}
+	u.Ready = m.Version
 	log("Done. The new version starts at the next restart; the old one stays as fall-back.")
 	return nil
 }

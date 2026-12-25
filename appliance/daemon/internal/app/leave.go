@@ -13,6 +13,7 @@ func (a *App) leave(end func()) {
 	}
 	go func() {
 		a.closeDrives(10*time.Second, 4*time.Second)
+		a.keepOnLeave()
 		end()
 	}()
 }

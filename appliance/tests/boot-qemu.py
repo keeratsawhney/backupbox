@@ -17,6 +17,7 @@ ap.add_argument("--screen", type=int, metavar="SECONDS", help="also start the 80
 ap.add_argument("--hold", action="store_true", help="with --screen: keep running until killed (drive it with tests/finger.py)")
 ap.add_argument("--rtc", metavar="DATE", help="start with this clock, e.g. 2001-01-01, like a box without a clock battery")
 ap.add_argument("--usb", metavar="IMG", help="a drive image on a USB port, e.g. a memory card")
+ap.add_argument("--switch-off", action="store_true", help="with --bundle: power off instead of restarting, cut the power during the first start, power off early in the second one: the new version must stay")
 ap.add_argument("--port", type=int, default=18180)
 a = ap.parse_args()
 os.makedirs(a.work, exist_ok=True)
@@ -158,6 +159,32 @@ while not pending():
     if time.time() - t0 > 900: die("the update was not installed")
     time.sleep(5)
 print(f"installed into the other slot after {time.time() - t0:.0f} s")
+def power(action):
+    try: req("/api/v1/power", {"action": action}, auth)
+    except Exception: pass
+    q.wait(timeout=120)
+
+
+def console(since): return open(os.path.join(a.work, "console.log"), "rb").read()[since:].decode(errors="replace")
+
+
+if a.switch_off:
+    power("off"); print("switched off with the update installed")
+    for n in (1, 2):
+        mark = os.path.getsize(os.path.join(a.work, "console.log"))
+        q = boot(False)
+        try: q.wait(timeout=240)
+        except subprocess.TimeoutExpired: die("the old version does not start the update")
+        if "tryboot" not in console(mark): die("the box did not ask for tryboot")
+        q = boot(True)
+        if wait_up(q) is None: die("the new version did not start")
+        if n == 1:
+            time.sleep(8); q.kill(); q.wait(); print("power cut during the first start")
+    time.sleep(8); power("off"); print("switched off early")
+    q = boot(False)
+    if wait_up(q) is None: die("no start at the end")
+    v = req("/api/v1/update", auth=auth)["data"]["installed"]; q.terminate(); q.wait()
+    print("version that stays:", v); print("OK" if v == a.version else "FAILED: wrong version"); sys.exit(v != a.version)
 mark = os.path.getsize(os.path.join(a.work, "console.log"))
 try: req("/api/v1/power", {"action": "reboot"}, auth)
 except Exception: pass

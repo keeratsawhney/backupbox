@@ -100,6 +100,9 @@ func (a *App) StartUpdate(ctx context.Context) *Task {
 		}
 		err := a.Updater.Install(ctx, func(l string) { a.Log.Printf("update: %s", l) })
 		if err == nil {
+			a.mu.Lock()
+			a.updNote.Latest = a.Updater.Ready
+			a.mu.Unlock()
 			a.MarkUpdateInstalled()
 			return nil, nil
 		}
@@ -150,6 +153,7 @@ func (a *App) noteVersion() {
 
 // UpdateSeen: the message about the update was read.
 func (a *App) UpdateSeen() {
+	a.keepOnLeave() // somebody read it on the screen and tapped: no need to wait for the trial time
 	_ = os.Remove(filepath.Join(a.Cfg.DataDir, "update-message"))
 	a.mu.Lock()
 	a.updNote.Updated, a.updNote.Back, a.updNote.Other = false, false, ""
