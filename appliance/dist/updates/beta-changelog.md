@@ -2,6 +2,12 @@
 
 Format: `## <version> (<date>)`, then one line per change: `- **Title**: what it does`.
 
+## 2026.12.10 (2026-12-25)
+- **New kernel** that saves power: idle processor cores sleep longer, and parts only developers need are gone
+- **Failsafe**: a frozen or crashed system restarts by itself, also while it is starting; a new version that does not get going leads back to the one that worked
+- **Processor speed**: 1.8 GHz on battery while nothing is copied, slower when the box is hot, always full speed for backups and copies
+- **Log** says when the box was not switched off properly the last time, and every half hour how warm the processor and the SSD are and what keeps the processor busy
+
 ## 2026.12.9 (2026-12-25)
 - **An update stays**, however the box is switched off: OK on the "Updated" message or switching off keeps the new version at once, and an installed update that was not started yet, or lost its power while starting, starts by itself the next time the box is turned on
 - **Wi-Fi sign** in the top bar: its arcs fill with the signal strength, without separate bars
