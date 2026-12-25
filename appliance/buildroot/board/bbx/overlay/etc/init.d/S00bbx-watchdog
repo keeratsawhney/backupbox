@@ -1,5 +1,6 @@
 #!/bin/sh
-# Resets the box when the whole system hangs for 15 seconds.
+# Resets the box when the whole system hangs for 15 seconds. The kernel guards the start until here, at most 60 seconds, so this
+# comes before /data is grown or repaired: that may take minutes and must never be cut off.
 case "$1" in
 start)
 	# look for stuck cores every 8 seconds instead of every 4: fewer wake-ups
