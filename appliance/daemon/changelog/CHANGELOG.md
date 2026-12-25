@@ -2,11 +2,13 @@
 
 Format: `## <version> (<date>)`, then one line per change: `- **Title**: what it does`.
 
+## 2026.12.12 (2026-12-26)
+- **Cloud**: finished backups and photos from cameras go to OneDrive, Google Drive or Dropbox by themselves when the box is online; also by hand with Copy to in Files
+- **Camera**: Sony, Nikon and Canon cameras with FTP send their photos to the box over Wi-Fi
+
 ## 2026.12.11 (2026-12-26)
 - **Files: New folder** button, also in the window of Copy to
 - **Top bar**: the clock, Wi-Fi and Bluetooth keep their place; with many messages at once the pills become shorter instead
-- **Cloud**: finished backups and photos from cameras go to OneDrive, Google Drive or Dropbox by themselves when the box is online; also by hand with Copy to in Files
-- **Camera**: Sony, Nikon and Canon cameras with FTP send their photos to the box over Wi-Fi
 
 ## 2026.12.10 (2026-12-25)
 - **New kernel** that saves power: idle processor cores sleep longer, and parts only developers need are gone
