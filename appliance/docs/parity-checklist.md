@@ -284,5 +284,6 @@ Items marked `deferred` are not started and are **not** claimed as removed. They
 | R39 | Clock trusted when the box's own clock kept the time through a restart | tested (`TestClockKeptThroughARestart`); **needs the real clock** |
 | R40 | An installed update survives power off and power cuts | tested (`TestAnInstalledUpdateSurvivesSwitchingOff`, `TestSwitchingOffKeepsAVersionThatWorks`, `boot-qemu.py --switch-off`); **needs the real bootloader** |
 | R41 | Power use on battery in the log (screen on, copying, asleep); kernel options that let idle cores sleep longer | log tested (`TestPowerLogKeepsWhatTheBoxDoesApart`); the saving **needs readings from the real box** |
+| R42 | Files as large, normal, small or list; sort by type; remembered | tested (`looks.e2e.js`, `TestSortByType`) |
 | R30 | NEW badge also after "Copy to", names kept as soon as typed, crews read from the drive | **done+tested** - TestCopyReportsOneProgressAndCanBeStopped, `wizard.e2e.js` |
 | R26 | System user `bbx` for Samba (missing up to 2026.12.5: cable transfer could not work) | **done, needs hardware confirmation** - user in the image, login with a renamed user tried against a real smbd |

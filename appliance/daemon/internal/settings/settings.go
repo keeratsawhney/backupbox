@@ -14,6 +14,8 @@ import (
 
 // Settings are all user-changeable options. Zero values are safe; Defaults fills the useful ones.
 type Settings struct {
+	FilesView         string `json:"files_view"`          // large, grid, small, list: how Files looks on the box's own screen
+	FilesSort         string `json:"files_sort"`          // name, date, size, type; with - in front: the other way round
 	Theme             string `json:"theme"`               // dark, light
 	BoxName           string `json:"box_name"`            // shown on the screen; the network name stays
 	Logo              string `json:"logo"`                // yws, none
@@ -71,7 +73,7 @@ var DefaultUnattended bool
 // Defaults returns the factory settings.
 func Defaults() Settings {
 	s := Settings{
-		BoxName: "Backup Box", Logo: "yws", Language: "en", Theme: "dark", BrightnessPct: 100, ScreenOffMin: 5, LightSleep: true, AfterBackup: "stay",
+		FilesView: "grid", FilesSort: "name", BoxName: "Backup Box", Logo: "yws", Language: "en", Theme: "dark", BrightnessPct: 100, ScreenOffMin: 5, LightSleep: true, AfterBackup: "stay",
 		AfterTransfer: "stay", Timezone: "UTC", HotspotFallback: true, FTPPort: 21, UpdateAutoCheck: true, UpdateChannel: DefaultChannel,
 		UpdateAutoInstall: DefaultUnattended, UpdateAutoRestart: DefaultUnattended,
 	}
@@ -136,6 +138,10 @@ func Validate(n Settings) error {
 		return fmt.Errorf("the box name must have 1 to 24 characters")
 	case n.Logo != "yws" && n.Logo != "none":
 		return fmt.Errorf("logo must be yws or none")
+	case n.FilesView != "large" && n.FilesView != "grid" && n.FilesView != "small" && n.FilesView != "list":
+		return fmt.Errorf("files view must be large, grid, small or list")
+	case !strings.Contains(" name date size type ", " "+strings.TrimPrefix(n.FilesSort, "-")+" "):
+		return fmt.Errorf("files must be sorted by name, date, size or type")
 	case n.Theme != "dark" && n.Theme != "light":
 		return fmt.Errorf("theme must be dark or light")
 	case n.BrightnessPct < 5 || n.BrightnessPct > 100:

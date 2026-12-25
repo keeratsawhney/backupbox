@@ -81,7 +81,7 @@ type Entry struct {
 
 // ListOpts controls a listing.
 type ListOpts struct {
-	Sort     string // name, date, size
+	Sort     string // name, date, size, type
 	Desc     bool
 	Offset   int
 	Limit    int      // 0 = 400
@@ -227,6 +227,9 @@ func sortEntries(es []Entry, by string, desc bool) {
 			less, eq = a.mt.Before(b.mt), a.mt.Equal(b.mt)
 		case "size":
 			less, eq = a.Size < b.Size, a.Size == b.Size
+		case "type":
+			x, y := strings.ToLower(filepath.Ext(a.Name)), strings.ToLower(filepath.Ext(b.Name))
+			less, eq = x < y, x == y || a.Dir
 		default:
 			less, eq = naturalLess(a.Name, b.Name), false
 		}

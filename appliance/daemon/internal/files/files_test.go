@@ -233,3 +233,20 @@ func TestSystemFoldersSortLast(t *testing.T) {
 		t.Fatal("system folder moved up when sorting by date")
 	}
 }
+
+func TestSortByType(t *testing.T) {
+	d := t.TempDir()
+	for _, n := range []string{"b.NEF", "a.mp4", "c.jpg", "a.nef", "d.JPG"} {
+		os.WriteFile(filepath.Join(d, n), nil, 0o644)
+	}
+	os.MkdirAll(filepath.Join(d, "z.old"), 0o755)
+	os.MkdirAll(filepath.Join(d, "y"), 0o755)
+	l, err := List(d, "", ListOpts{Sort: "type"})
+	got := ""
+	for _, e := range l.Entries {
+		got += e.Name + " "
+	}
+	if err != nil || got != "y z.old c.jpg d.JPG a.mp4 a.nef b.NEF " {
+		t.Fatal(got, err)
+	}
+}

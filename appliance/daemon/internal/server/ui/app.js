@@ -48,6 +48,9 @@ const ICON_PATHS = {
   download: '<path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   check: '<path d="M5 12l5 5 9-10"/>',
+  one: '<rect x="4" y="4" width="16" height="16" rx="2"/>',
+  dots: '<path d="M5 5h.01M12 5h.01M19 5h.01M5 12h.01M12 12h.01M19 12h.01M5 19h.01M12 19h.01M19 19h.01" stroke-width="4"/>',
+  rows: '<path d="M4 6h.01M4 12h.01M4 18h.01M9 6h11M9 12h11M9 18h11"/>',
   sort: '<path d="M8 4v16m0 0l-3-3m3 3l3-3M16 20V4m0 0l-3 3m3-3l3 3"/>',
   select: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 12l3 3 5-6"/>',
   star: '<path d="M12 3l2.7 5.8 6.3.8-4.6 4.3 1.2 6.2L12 17l-5.6 3.1 1.2-6.2L3 9.6l6.3-.8z"/>',
@@ -788,17 +791,24 @@ VIEWS.log = function (root) {
 
 // ---------- FILES ----------
 const FS = { medium: null, path: '', sort: 'name', desc: false, find: '', select: false, sel: new Set() }, PAGE = 200;
+// How Files looks: the box keeps its own choice, a phone or computer keeps its own.
+const keep = (k, v) => { if (KIOSK) return setCfg(k, v); try { localStorage.setItem(k, v); } catch (e) {} }, kept = k => { if (KIOSK) return CFG[k]; try { return localStorage.getItem(k); } catch (e) { return null; } };
+const FVIEWS = [['large', 'one'], ['grid', 'grid'], ['small', 'dots'], ['list', 'rows']];
 function openFiles(medium, path) { Object.assign(FS, { medium, path: path || '', find: '', select: false }); FS.sel.clear(); go('files'); }
 VIEWS.files = function (root) {
   const sc = scroller(), foot = h('div', { class: 'footbar' }); root.append(sc, foot); // the buttons for a selection float over the list and never move
   const media = () => [S.backup_drive, S.mirror_drive, ...(S.cards || []), ...((S.drives || []).filter(d => d !== S.backup_drive))].filter(Boolean).filter((d, i, a) => a.findIndex(x => x.id === d.id) === i && d.mounted !== false);
   // `entries` are the loaded part of the folder, from number `start` on; both ends grow when they come into view
   let when = 0, entries = [], start = 0, total = 0, viewer = null, turn = 0, busy = false, matches = [], at = 0;
-  const seen = new Map(), g = h('div', { class: 'files' }), head = h('div', { class: 'fhead' }), upper = h('div', { class: 'edge' }), lower = h('div', { class: 'edge' });
+  let look = FVIEWS.some(x => x[0] === kept('files_view')) ? kept('files_view') : 'grid';
+  { const o = kept('files_sort') || 'name'; FS.sort = o.replace('-', ''); FS.desc = o[0] === '-'; }
+  const seen = new Map(), g = h('div', { class: 'files', 'data-look': look }), head = h('div', { class: 'fhead' }), upper = h('div', { class: 'edge' }), lower = h('div', { class: 'edge' });
   const jump = jumper(root, sc, () => start > 0 ? load(0) : (sc.scrollTop = 0), () => start + entries.length < total ? load(Math.max(0, total - PAGE), 'end') : (sc.scrollTop = sc.scrollHeight));
   const ask = (offset, limit, find) => api('files?medium=' + encodeURIComponent(FS.medium) + '&path=' + encodeURIComponent(FS.path) + '&sort=' + FS.sort + '&desc=' + (FS.desc ? 1 : 0) + '&offset=' + offset + '&limit=' + limit + (find ? '&find=' + encodeURIComponent(find) : ''));
   const name = () => (media().find(m => m.id === FS.medium) || {}).name || '/';
+  let ab = new AbortController(); const drop = () => { ab.abort(); ab = new AbortController(); }; // small pictures nobody waits for any more must not hold up the next folder
   async function load(offset, to) {
+    drop();
     const ms = media(), my = ++turn;
     if (!ms.length) { sc.replaceChildren(h('div', { class: 'empty' }, h('b', null, ico('card', 2.4)), t('noDrive'))); return; }
     if (!FS.medium || !ms.find(m => m.id === FS.medium)) { FS.medium = ms[0].id; FS.path = ''; }
@@ -879,7 +889,7 @@ VIEWS.files = function (root) {
   function tools() { // the field stays the same one, so that the keyboard stays open
     btns.replaceChildren(...(FS.find
       ? [h('span', { class: 'fcount num' }), h('button', { class: 'btn small', 'data-find': 'prev', onclick: () => match(at - 1) }, '‹'), h('button', { class: 'btn small', 'data-find': 'next', onclick: () => match(at + 1) }, '›'), h('button', { class: 'btn small', 'data-find-close': 1, onclick: () => { input.value = ''; search(''); } }, ico('close'))]
-      : [h('button', { class: 'btn small', onclick: sortDlg }, ico('sort'), t('sort')), h('button', { class: 'btn small', onclick: () => pickMode(true) }, ico('select'), t('selectMode')), h('button', { class: 'btn small', 'data-info': 1, onclick: hereInfo }, ico('info'), t('infoBtn'))]));
+      : [h('button', { class: 'btn small', 'data-view': 1, onclick: viewDlg }, ico('grid'), t('view')), h('button', { class: 'btn small', onclick: () => pickMode(true) }, ico('select'), t('selectMode')), h('button', { class: 'btn small', 'data-info': 1, onclick: hereInfo }, ico('info'), t('infoBtn'))]));
     found();
   }
   const row = h('div', { class: 'row tools' }, h('div', { class: 'grow' }, input), btns);
@@ -913,7 +923,7 @@ VIEWS.files = function (root) {
     const f = h('div', { class: 'f' + (FS.sel.has(en.name) ? ' sel' : ''), 'data-kind': en.dir ? 'dir' : en.kind, onclick: () => {
       if (FS.select) { FS.sel.has(en.name) ? FS.sel.delete(en.name) : FS.sel.add(en.name); f.classList.toggle('sel', FS.sel.has(en.name)); draw(); return; }
       if (en.dir) { FS.path = rel(en); clearFind(); load(); } else open(en);
-    } }, th, h('div', { class: 'nm trunc' }, en.name), en.new ? h('span', { class: 'tag' }, t('newTag')) : null, h('span', { class: 'ck' }, ico('check', 0.9)));
+    } }, th, h('div', { class: 'nm trunc' }, en.name), look === 'list' ? h('div', { class: 'inf num trunc' }, [en.dir ? t('folder') : (/\.([^.]+)$/.exec(en.name) || ['', ''])[1].toUpperCase(), en.dir ? '' : bytes(en.size), en.mtime > 0 ? fmtDate(en.mtime) : ''].filter(Boolean).join(' · ')) : null, en.new ? h('span', { class: 'tag' }, t('newTag')) : null, h('span', { class: 'ck' }, ico('check', 0.9)));
     f._n = en.name;
     const hold = e => { e.preventDefault(); if (!FS.select) pickMode(true, en.name); }; // a long press selects
     f.addEventListener('bbxhold', hold); f.addEventListener('contextmenu', hold);
@@ -921,10 +931,12 @@ VIEWS.files = function (root) {
   }
   const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); e.target._go && e.target._go(); } }), { root: sc, rootMargin: '200px' }) : null;
   function lazyThumb(el, p) {
+    const sig = ab.signal;
     el._go = async () => {
-      const url = '/api/v1/thumb?medium=' + encodeURIComponent(FS.medium) + '&path=' + encodeURIComponent(p) + '&edge=240';
+      const url = '/api/v1/thumb?medium=' + encodeURIComponent(FS.medium) + '&path=' + encodeURIComponent(p) + '&edge=' + (look === 'large' ? 480 : 240);
       for (let n = 0; n < 8; n++) {
-        const r = await fetch(url).catch(() => null);
+        const r = await fetch(url, { signal: sig }).catch(() => null);
+        if (sig.aborted) return;
         if (r && r.ok) { el.style.backgroundImage = 'url(' + URL.createObjectURL(await r.blob()) + ')'; el.replaceChildren(); return; }
         if (!r || r.status !== 503) return;
         await new Promise(x => setTimeout(x, 1500));
@@ -933,8 +945,15 @@ VIEWS.files = function (root) {
     };
     io ? io.observe(el) : el._go();
   }
-  function sortDlg() {
-    const s = sheet(t('sort'), h('div', { class: 'chips' }, [['name', t('name')], ['date', t('date')], ['size', t('size')]].map(([k, l]) => h('button', { class: 'chip' + (FS.sort === k ? ' on' : ''), onclick: () => { if (FS.sort === k) FS.desc = !FS.desc; else { FS.sort = k; FS.desc = k !== 'name'; } s.close(); clearFind(); load(); } }, l + (FS.sort === k ? (FS.desc ? ' ↓' : ' ↑') : '')))), c => [h('button', { class: 'btn', onclick: c }, t('close'))]);
+  function setLook(k) { // at once, from what is loaded, and the file at the top stays there
+    const line = () => head.getBoundingClientRect().bottom, i = sc.scrollTop > 10 ? [...g.children].findIndex(x => x.getBoundingClientRect().bottom > line() + 4) : -1;
+    drop(); look = k; g.dataset.look = k; keep('files_view', k); g.replaceChildren(...entries.map(tile));
+    if (i >= 0) sc.scrollTop += g.children[i].getBoundingClientRect().top - line() - 6;
+    edges(); fillUp();
+  }
+  function viewDlg() {
+    const s = sheet(t('view'), h('div', null, h('div', { class: 'looks' }, FVIEWS.map(([k, ic]) => h('button', { class: 'chip' + (look === k ? ' on' : ''), 'data-look': k, onclick: () => { s.close(); if (look === k) return; setLook(k); } }, ico(ic, 1.5), h('span', null, t('view_' + k))))),
+      h('div', { class: 'setlabel' }, t('sort')), h('div', { class: 'chips' }, [['name', t('name')], ['date', t('date')], ['size', t('size')], ['type', t('ftype')]].map(([k, l]) => h('button', { class: 'chip' + (FS.sort === k ? ' on' : ''), 'data-sort': k, onclick: () => { if (FS.sort === k) FS.desc = !FS.desc; else { FS.sort = k; FS.desc = k === 'date' || k === 'size'; } s.close(); keep('files_sort', (FS.desc ? '-' : '') + k); clearFind(); load(); } }, l + (FS.sort === k ? (FS.desc ? ' ↓' : ' ↑') : ''))))), c => [h('button', { class: 'btn', onclick: c }, t('close'))]);
   }
   // the size of folders and files (paths), counted by the box
   // Name, place, date and size of what is selected, or of the open folder. Counting a big folder takes a moment, the rest is there at once.
