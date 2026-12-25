@@ -52,6 +52,7 @@ type StatusDoc struct {
 	Wifi       WifiNote        `json:"wifi"`
 	Bluetooth  *BTNote         `json:"bluetooth,omitempty"`
 	FTP        FTPStatus       `json:"ftp"`
+	Cloud      *CloudBrief     `json:"cloud,omitempty"`
 	Update     UpdateNote      `json:"update"`
 	Battery    *battery.Status `json:"battery"`
 	Temp       *float64        `json:"temp"`
@@ -151,6 +152,7 @@ func (a *App) Status() StatusDoc {
 	}
 	doc.Tasks = a.Tasks.Running()
 	doc.FTP = a.FTP.status()
+	doc.Cloud = a.Cloud.brief()
 	doc.Update = a.updateNote()
 	if a.PowerSys.BrightnessAvailable() {
 		p := a.PowerSys.Brightness()
@@ -326,6 +328,7 @@ func (a *App) Eject(id string) error {
 	if a.BackupRunning() || a.Tasks.Busy() {
 		return ErrBusy
 	}
+	a.Cloud.Hold(5 * time.Second)
 	return a.Media.Eject(id)
 }
 

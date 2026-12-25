@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"path/filepath"
 
 	"bbxd/internal/identity"
@@ -18,6 +19,9 @@ func (a *App) SetLogins(l identity.Logins) error {
 	a.identMu.Lock()
 	old := *a.Identity
 	id, err := old.With(l)
+	if err == nil && id.SMBUser == cameraUser {
+		err = errors.New("this name is reserved for cameras")
+	}
 	if err == nil && id != old {
 		if err = id.Save(filepath.Join(a.Cfg.DataDir, "identity")); err == nil {
 			*a.Identity = id

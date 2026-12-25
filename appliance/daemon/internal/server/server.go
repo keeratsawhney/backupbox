@@ -374,6 +374,50 @@ func (s *Server) routes() {
 		}
 		ok(w, map[string]any{"device": a.Device(), "version": a.Cfg.Version})
 	})
+	// cameras that send photos over Wi-Fi
+	m.HandleFunc("/api/v1/camera", func(w http.ResponseWriter, r *http.Request) { ok(w, a.Camera()) })
+	// OneDrive, Google Drive, Dropbox: GET the page, POST {do: ...}
+	m.HandleFunc("/api/v1/cloud", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			var b struct {
+				Do, Service, ID, Secret, Code, What, Medium, Path string
+				On                                                *bool
+				Job                                               int
+			}
+			if decode(r, &b) != nil {
+				fail(w, 400, "bad request")
+				return
+			}
+			var err error
+			switch b.Do {
+			case "app":
+				err = a.Cloud.SetApp(b.Service, b.ID, b.Secret)
+			case "begin":
+				err = a.Cloud.Begin(r.Context(), b.Service)
+			case "code":
+				err = a.Cloud.Finish(r.Context(), b.Service, b.Code)
+			case "out":
+				err = a.Cloud.SignOut(b.Service)
+			case "set":
+				err = a.Cloud.Set(b.Service, b.On, b.What)
+			case "send":
+				if _, err = a.FilePath(b.Medium, b.Path); err == nil {
+					err = a.Cloud.Add(b.Service, b.Medium, b.Path)
+				}
+			case "retry":
+				a.Cloud.Retry(b.Job)
+			case "remove":
+				a.Cloud.Remove(b.Job)
+			default:
+				err = errors.New("unknown")
+			}
+			if err != nil {
+				fail(w, 400, err.Error())
+				return
+			}
+		}
+		ok(w, a.Cloud.Doc())
+	})
 	m.HandleFunc("/api/v1/system", func(w http.ResponseWriter, r *http.Request) { ok(w, s.system()) })
 	m.HandleFunc("/api/v1/log", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {

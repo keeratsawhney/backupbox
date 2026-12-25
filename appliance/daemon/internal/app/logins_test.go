@@ -10,6 +10,7 @@ import (
 	"bbxd/internal/backup"
 	"bbxd/internal/files"
 	"bbxd/internal/identity"
+	"bbxd/internal/settings"
 )
 
 func TestNewLoginsReachTheFileTransfer(t *testing.T) {
@@ -25,6 +26,8 @@ func TestNewLoginsReachTheFileTransfer(t *testing.T) {
 	if f.ups != 2 || f.downs != 1 || f.user != "studio" || f.pw != "new password 7" {
 		t.Fatalf("%+v", f)
 	}
+	e.a.Settings.Update(func(s *settings.Settings) { s.FTPEnabled, s.FTPPort = true, 42122 })
+	defer e.a.FTP.stop()
 	if !e.a.ftpAuth("studio", "new password 7") || e.a.ftpAuth("bbx", "new password 7") {
 		t.Fatal("FTP keeps the old login")
 	}

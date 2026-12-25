@@ -218,7 +218,7 @@ Statuses below are final for this delivery; the "Phase log" at the bottom says w
 |---|---|---|---|
 | N01 | Mail after backup (SMTP, HTML) | `lib_mail.py` | **deferred** — owner decision needed |
 | N02 | Social/messenger: Telegram, Matrix, Bluesky, Mastodon | `lib_socialmedia_*.py` | **deferred** — owner decision needed |
-| N03 | Cloud backup (rclone) / rsync-server target | `lib_backup.py`, `conf_RSYNC_*` | **deferred** — owner decision needed |
+| N03 | Cloud backup (rclone) / rsync-server target | `lib_backup.py`, `conf_RSYNC_*` | cloud: see R43; rsync server: **deferred** — owner decision needed |
 | N04 | VPN (OpenVPN/WireGuard) for cloud | `lib_vpn.py` | **deferred** — owner decision needed |
 | N05 | ProFTPD FTP server source | `lib_proftpd.py` | `internal/ftpd` (stdlib FTP server) | **done+tested** — passive-only FTP (no PORT/EPRT), login = the transfer user and password, one virtual root with the connected drives by name, every path jailed (symlinks included), cards read-only, resume (REST), MKD/RMD/DELE/RNFR/RNTO, 4 connections at most, 3 wrong passwords close the connection. Off by default; Settings > FTP server switch (port 21, `ftp_port`). Tested with the Go tests, an in-process client, Python `ftplib` against the real binary and Playwright. Unencrypted by nature: the UI says so. Not tested: real network clients such as FileZilla or camera apps |
 | N06 | Tiny File Manager, rclone GUI, classic gallery web UI | `install-tinyfilemanager.sh`, `gallery.php` | **deferred** — replaced by the Files browser; owner to confirm |
@@ -285,5 +285,7 @@ Items marked `deferred` are not started and are **not** claimed as removed. They
 | R40 | An installed update survives power off and power cuts | tested (`TestAnInstalledUpdateSurvivesSwitchingOff`, `TestSwitchingOffKeepsAVersionThatWorks`, `boot-qemu.py --switch-off`); **needs the real bootloader** |
 | R41 | Power use on battery in the log (screen on, copying, asleep) (kernel options for longer sleep: `linux-power.fragment`, not built in yet) | log tested (`TestPowerLogKeepsWhatTheBoxDoesApart`); the saving **needs readings from the real box** |
 | R42 | Files as large, normal, small or list; sort by type; remembered | tested (`looks.e2e.js`, `TestSortByType`) |
+| R43 | Cloud: finished backups and camera photos to OneDrive, Google Drive, Dropbox; queue goes on after restarts and lost connections; hash of every file compared where the service gives one | tested against a stand-in (`internal/cloud`, `cloud_test.go`, `cloud.e2e.js`); **needs real accounts and app keys** (`docs/cloud-setup.md`) |
+| R44 | Cameras send photos over Wi-Fi (FTP, passive and active), own login, own folder, cannot delete or replace | tested (`TestCameraInbox`, `TestActiveModeOnlyToTheClientItself`); **needs a real Sony, Nikon and Canon** |
 | R30 | NEW badge also after "Copy to", names kept as soon as typed, crews read from the drive | **done+tested** - TestCopyReportsOneProgressAndCanBeStopped, `wizard.e2e.js` |
 | R26 | System user `bbx` for Samba (missing up to 2026.12.5: cable transfer could not work) | **done, needs hardware confirmation** - user in the image, login with a renamed user tried against a real smbd |

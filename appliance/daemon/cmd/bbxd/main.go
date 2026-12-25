@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"bbxd/internal/app"
+	"bbxd/internal/cloud"
 	"bbxd/internal/identity"
 	"bbxd/internal/server"
 	"bbxd/internal/thumbs"
@@ -73,6 +74,9 @@ func main() {
 		}
 		fmt.Println(id.Hostname)
 		return
+	}
+	if u := os.Getenv("BBX_CLOUD_TEST"); u != "" && *dev != "" && !*real {
+		cloud.TestURL = u
 	}
 	cfg := app.Config{DataDir: *data, MediaBase: *media, DevRoot: *dev, Version: version, ManifestURL: *manifest, RealPower: *real, I2CBus: *i2c, BootTime: time.Now()}
 	a, err := app.New(cfg)

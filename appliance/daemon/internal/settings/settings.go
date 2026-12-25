@@ -41,6 +41,7 @@ type Settings struct {
 	WifiOff           bool   `json:"wifi_off"`            // switched off in the control center
 	MacMode           bool   `json:"mac_mode"`            // Samba's additions for Macs, off until proven on a real one
 	FTPEnabled        bool   `json:"ftp_enabled"`         // FTP server for the drives, off by default
+	CameraFTP         bool   `json:"camera_ftp"`          // cameras may send photos over Wi-Fi, off by default
 	FTPPort           int    `json:"ftp_port"`            // 21 unless changed
 	// what "Copy to" in Files made last; the newer one of this and the last backup carries the NEW tag
 	LastCopy struct {

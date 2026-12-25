@@ -27,6 +27,7 @@ type Inputs struct {
 	BackupRunning  bool
 	TaskRunning    bool // copy / delete / drive task
 	TransferActive bool // files are moving over the network cable
+	Online         bool // a cloud upload or a camera sending photos: no idle power-off, nothing else changes
 }
 
 // Config is the part of the settings that matters here.
@@ -177,6 +178,9 @@ func (c *Controller) Update(now time.Time, in Inputs) State {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.in = in
+	if in.Online {
+		c.lastUse = now
+	}
 	if c.busy() {
 		c.lastUse = now
 		if c.sleeping {

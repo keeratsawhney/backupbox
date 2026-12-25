@@ -21,6 +21,7 @@ func (a *App) leave(end func()) {
 // closeDrives gives running work up to work to stop, and every drive up to busy to be let go.
 func (a *App) closeDrives(work, busy time.Duration) {
 	// only a low battery gets here with a backup running: it stops after the file it is at, the next one continues
+	a.Cloud.Hold(time.Hour)
 	_ = a.StopBackup()
 	for _, x := range a.Tasks.Running() {
 		a.Tasks.Stop(x.ID)

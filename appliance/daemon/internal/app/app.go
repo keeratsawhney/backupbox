@@ -57,6 +57,8 @@ type App struct {
 	Projects              *projects.Store
 	Media                 *media.Manager
 	FTP                   *ftpState
+	Cloud                 *Cloud
+	camera                cameraState
 	updNote               UpdateNote
 	updChecked            time.Time
 	MaintRun              media.Runner // overrides the program runner for drive maintenance (tests)
@@ -173,6 +175,7 @@ func New(cfg Config) (*App, error) {
 	a.Settings.Subscribe(a.applyPowerConfig)
 	a.FTP = newFTPState(a)
 	a.Settings.Subscribe(a.FTP.apply)
+	a.Cloud = newCloud(a)
 
 	var prov media.Provider
 	var mnt media.Mounter
@@ -251,6 +254,7 @@ func (a *App) Run(ctx context.Context) {
 	go func() { <-ctx.Done(); close(stop) }()
 	go a.Media.Run(time.Second, stop)
 	a.FTP.apply(a.Settings.Get())
+	go a.Cloud.Run(ctx)
 	go func() { <-ctx.Done(); a.FTP.stop() }()
 	if !a.resumeUpdate() {
 		a.noteVersion()
@@ -331,7 +335,7 @@ func (a *App) tick(now time.Time, n int) {
 		a.keepBootLogo()
 	}
 	running := a.job != nil && a.job.running()
-	in := power.Inputs{BackupRunning: running, TaskRunning: a.Tasks.Busy(), TransferActive: a.Meter.Active()}
+	in := power.Inputs{BackupRunning: running, TaskRunning: a.Tasks.Busy(), TransferActive: a.Meter.Active(), Online: a.Cloud.Sending() || a.cameraActive(now)}
 	a.Power.Update(now, in)
 	a.tellPower(now)
 	if b := a.batteryStatus(); n%2 == 0 && b != nil {

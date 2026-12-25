@@ -33,6 +33,8 @@ const ICON_PATHS = {
   drive: '<rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 13h.01M11 13h6"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+  cloud: '<path d="M7 18.5a4.5 4.5 0 0 1-.6-8.96 6 6 0 0 1 11.5 1.2A3.9 3.9 0 0 1 17.5 18.5z"/>',
+  camera: '<path d="M4 7.5h3.5L9 5h6l1.5 2.5H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8.500a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.500"/>',
   wifi: '<path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><path d="M12 19.5h.01"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
   play: '<path d="M7 4l13 8-13 8z"/>',
@@ -418,6 +420,7 @@ function warnings() {
   return w;
 }
 $('#pills').addEventListener('click', e => {
+  if (e.target.closest('[data-cloud]')) { cloudDlg(); return; }
   if (e.target.closest('[data-state]')) { document.querySelector('#tabs [data-tab=home]').click(); return; }
   if (e.target.closest('[data-workpill]')) { const x = pillTask(); if (!x) return; if (x.kind !== 'drive') workDlg(x); else if (driveUI) driveUI.open(); else sheet(t('driveBusy'), h('div', { class: 'bar thick going' }, h('i')), c => [h('button', { class: 'btn', onclick: c }, t('close'))], { center: true }); return; }
   if (e.target.closest('[data-update]')) { updateDlg(); return; }
@@ -447,6 +450,7 @@ function fillTop(p, offline) {
     const wk = !busy && pillTask();
     if (wk) p.append(h('span', { class: 'pill tap warn', 'data-workpill': wk.id }, h('span', { class: 'dot' }), ' ' + workName(wk) + (wk.kind === 'drive' ? '' : ' ' + Math.floor(wk.percent || 0) + '%')));
     else p.append(h('span', { class: 'pill tap state ' + (st === 'failed' ? 'bad' : busy || st === 'stopped' ? 'warn' : 'good'), 'data-state': st }, over ? ico(good ? 'check' : 'warn') : h('span', { class: 'dot' }), ' ' + tx)); }
+  { const c = S.cloud, j = S.job; if (c && c.state === 'sending' && !S.running && !(j && j.state === 'mirror') && !pillTask()) p.append(h('span', { class: 'pill tap good', 'data-cloud': 1 }, ico('cloud'), ' ' + c.done + '/' + c.files)); }
   const up = updTask();
   if (up) p.append(h('span', { class: 'pill tap warn', 'data-update': 'running' }, ico('restart'), ' ' + t('updating') + ' ' + Math.round(up.percent || 0) + '%'));
   else if (S.update && S.update.error) p.append(h('span', { class: 'pill tap bad', 'data-update': 'failed' }, ico('warn'), ' ' + t('updFailed')));
@@ -993,11 +997,14 @@ VIEWS.files = function (root) {
     setTimeout(() => { inp.focus(); const dot = val.lastIndexOf('.'); inp.setSelectionRange(dot > 0 ? dot : val.length, dot > 0 ? dot : val.length); if (KIOSK) oskShow(); }, 50); // before the .jpg
   }
   function pickFolder(cb) {
-    let m = FS.medium, p = '';
+    let m = FS.medium, p = '', cl = [];
+    const from = FS.medium, picked = [...FS.sel].map(x => FS.path ? FS.path + '/' + x : x), card = (S.cards || []).some(c => c.id === from);
+    if (!card) api('cloud').then(d => { cl = d.services.filter(x => x.in); if (cl.length) ld(); }).catch(() => {});
+    const toCloud = async n => { s.close(); try { for (const x of picked) await api('cloud', { do: 'send', service: n, medium: from, path: x }); toast(t('clQueued')); FS.sel.clear(); FS.select = false; load(); } catch (e) { fail(e); } };
     const body = h('div'), s = sheet(t('chooseFolder'), body, c => [h('button', { class: 'btn', onclick: c }, t('cancel')), h('button', { class: 'btn primary', onclick: () => { c(); cb(m, p); } }, t('copyHere'))]);
     async function ld() {
       let l; try { l = await api('files?medium=' + encodeURIComponent(m) + '&path=' + encodeURIComponent(p) + '&limit=300'); } catch (e) { fail(e); return; }
-      body.replaceChildren(h('div', { class: 'subtabs' }, media().map(x => h('button', { class: 'chip' + (x.id === m ? ' on' : ''), onclick: () => { m = x.id; p = ''; ld(); } }, x.name))),
+      body.replaceChildren(h('div', { class: 'subtabs' }, media().map(x => h('button', { class: 'chip' + (x.id === m ? ' on' : ''), onclick: () => { m = x.id; p = ''; ld(); } }, x.name)), cl.map(x => h('button', { class: 'chip', 'data-tocloud': x.name, onclick: () => toCloud(x.name) }, ico('cloud'), '\u00a0' + CLOUDS[x.name]))),
         h('div', { class: 'small muted' }, '/' + p),
         h('div', { class: 'list' }, p ? h('div', { class: 'item tap', onclick: () => { p = p.split('/').slice(0, -1).join('/'); ld(); } }, ico('up', 1.4), h('span', { class: 'grow' }, t('back'))) : null,
           (l.entries || []).filter(x => x.dir).map(x => h('div', { class: 'item tap', onclick: () => { p = p ? p + '/' + x.name : x.name; ld(); } }, ico('folder', 1.4), h('span', { class: 'grow trunc' }, x.name)))));
@@ -1191,6 +1198,8 @@ const PARTS = {
       })),
       btn('language', 'globe', t('language'), () => window_(t('language'), bx => bx.append(row(t('language'), sel('language', [['en', 'English'], ['de', 'Deutsch'], ['es', 'Español'], ['fr', 'Français']]))))),
       btn('backup', 'drive', t('backup'), () => window_(t('backup'), bx => bx.append(row(t('backupDrive'), sel('backup_drive', dr())), row(t('deepVerify'), sw('deep_verify'))))),
+      btn('cloud', 'cloud', 'Cloud', cloudDlg),
+      btn('camera', 'camera', t('camTitle'), cameraDlg),
       btn('ftp', 'folder', t('transfer'), () => window_(t('transfer'), bx => {
         const ftpLine = h('div', { class: 'small muted' }), ftpErr = h('div', { class: 'small err' });
         const ftpShow = f => { f = f || {}; ftpLine.dataset.ftp = f.running ? 'on' : 'off'; ftpLine.textContent = f.running ? t('ftpRunning').replace('{p}', f.port) : t('ftpHint'); ftpErr.textContent = f.error || ''; };
@@ -1295,6 +1304,63 @@ async function deviceDlg() {
 // ---------- Wi-Fi ----------
 const wifiSay = { 'wrong wifi password': 'wifiWrong', 'wifi does not answer': 'wifiNoAnswer', 'wifi gives no address': 'wifiNoAddr', 'wifi needs wpa3': 'wifiWpa3' };
 let joining = false;
+// ---------- cloud and cameras ----------
+const CLOUDS = { onedrive: 'OneDrive', gdrive: 'Google Drive', dropbox: 'Dropbox' };
+const boxAddr = () => 'http://' + (((S && S.ips) || [])[0] || (S && S.hostname) + '.local') + ':8080';
+// A window that asks the box again every few seconds, but is only drawn when something is different and nobody types.
+function liveDlg(title, get, draw, every) {
+  const body = h('div', { class: 'col live' }); let key = '', on = true;
+  const s = sheet(title, body, c => [h('button', { class: 'btn', onclick: c }, t('close'))], { center: true, onclose: () => { on = false; } });
+  const show = d => { const k = JSON.stringify(d); if (k === key || !on) return; key = k; const top = s.el.scrollTop; body.replaceChildren(...draw(d, act).filter(Boolean)); s.el.scrollTop = top; };
+  const act = async (b, back) => { try { show(await api(get, b)); if (back) back(); } catch (e) { fail(e); } };
+  const again = async () => { if (!on || !body.isConnected) return; if (!DARK() && !(body.contains(document.activeElement) && document.activeElement.matches('input'))) try { show(await api(get)); } catch (e) { } setTimeout(again, every || 2000); };
+  again(); return s;
+}
+function cloudDlg() {
+  liveDlg('Cloud', 'cloud', (d, act) => [
+    h('div', { class: 'small muted' }, t('clHint')),
+    ...d.services.map(x => cloudCard(x, act)),
+    h('div', { class: 'setrow' }, h('div', { class: 'setlabel' }, t('clWhat')), h('div', { class: 'chips' }, [['jpg', t('clJpg')], ['all', t('clAll')]].map(([v, l]) => h('button', { class: 'chip' + (d.what === v ? ' on' : ''), 'data-what': v, onclick: () => act({ do: 'set', what: v }) }, l)))),
+    h('div', { class: 'setlabel' }, t('clQueue')),
+    d.now.state === 'waiting' && d.now.why ? note('info', t('cw_' + d.now.why)) : null,
+    d.queue.length ? h('div', { class: 'card list' }, d.queue.slice(0, 12).map(j => h('div', { class: 'item', 'data-job': j.state }, h('div', { class: 'grow' }, h('b', { class: 'trunc blk' }, folderName(j.folder)),
+      h('div', { class: 'small muted num' }, CLOUDS[j.service] + (j.files ? ' · ' + j.done + '/' + j.files + (j.state === 'sending' ? ' · ' + bytes(j.sent) + ' / ' + bytes(j.bytes) + (d.now.mbps ? ' · ' + d.now.mbps + ' MB/s' : '') : '') : '')),
+      j.error ? h('div', { class: 'small err' }, j.error) : null, j.state === 'sending' ? h('div', { class: 'bar' }, h('i', { style: 'width:' + (j.bytes ? 100 * j.sent / j.bytes : 0) + '%' })) : null),
+      j.state === 'failed' ? h('button', { class: 'btn small', 'data-retry': 1, onclick: () => act({ do: 'retry', job: j.id }) }, t('clRetry')) : badge(j.state === 'done' ? 'good' : 'warn', t('cs_' + j.state)),
+      j.state === 'done' ? null : h('button', { class: 'btn small icon', 'data-drop': 1, 'aria-label': t('cancel'), onclick: () => act({ do: 'remove', job: j.id }) }, ico('close'))))) : h('div', { class: 'small muted' }, t('clNone')),
+  ]);
+}
+function cloudCard(x, act) {
+  const n = CLOUDS[x.name], g = x.sign_in, sp = x.space || {};
+  const c = h('div', { class: 'card', 'data-service': x.name }, h('div', { class: 'row between' }, h('b', { class: 'grow' }, n),
+    x.in ? h('button', { class: 'btn small', 'data-out': 1, onclick: () => confirmDlg(t('clSignOut') + '?', n + '. ' + t('clOutText'), t('clSignOut'), true, () => act({ do: 'out', service: x.name })) }, t('clSignOut'))
+      : !x.app ? h('button', { class: 'btn small', 'data-setup': 1, onclick: () => cloudKeyDlg(x.name, act) }, t('clSetup'))
+        : g ? null : h('button', { class: 'btn small', 'data-in': 1, onclick: () => act({ do: 'begin', service: x.name }) }, t('clSignIn'))));
+  if (x.error) c.append(h('div', { class: 'small err' }, x.error));
+  if (x.in) c.append(h('div', { class: 'opt' }, h('span', { class: 'grow' }, t('clAuto')), h('div', { class: 'sw' + (x.on ? ' on' : ''), role: 'switch', onclick: () => act({ do: 'set', service: x.name, on: !x.on }) })), sp.total ? h('div', { class: 'small muted num' }, bytes(Math.max(0, sp.total - sp.used)) + ' ' + t('free')) : null);
+  else if (g && g.code) c.append(h('div', { class: 'signin' }, h('div', { class: 'small muted' }, t('clOpen')), h('b', null, g.url.replace(/^https:\/\/(www\.)?/, '')), h('div', { class: 'small muted' }, t('clType')), h('div', { class: 'big num code' }, g.code)));
+  else if (g && KIOSK) c.append(h('div', { class: 'signin' }, h('div', { class: 'small muted' }, t('clPhone')), h('b', null, boxAddr()), h('div', { class: 'small muted' }, t('system') + ' › ' + t('settings') + ' › Cloud')));
+  else if (g) {
+    const inp = h('input', { type: 'text', autocomplete: 'off', placeholder: t('clPaste'), 'data-code': 1 });
+    c.append(h('div', { class: 'signin' }, h('a', { class: 'btn', href: g.url, target: '_blank', rel: 'noopener noreferrer' }, t('clOpenBox')), h('label', { class: 'field' }, inp), h('button', { class: 'btn primary', 'data-act': 'code', onclick: () => { const v = inp.value.trim(); inp.blur(); if (v) act({ do: 'code', service: x.name, code: v }); } }, t('ok'))));
+  }
+  return c;
+}
+function cloudKeyDlg(name, act) {
+  const id = h('input', { type: 'text', autocomplete: 'off', placeholder: t('clKey'), 'data-key-id': 1 }), sec = h('input', { type: 'text', autocomplete: 'off', placeholder: t('clSecret') });
+  sheet(CLOUDS[name], h('div', { class: 'col' }, h('div', { class: 'small muted' }, t('clSetupText').replace('{s}', CLOUDS[name]) + (KIOSK ? ' ' + t('clEasier') + ' ' + boxAddr() : '')), h('label', { class: 'field' }, id), name === 'gdrive' ? h('label', { class: 'field' }, sec) : null),
+    c => [h('button', { class: 'btn', onclick: c }, t('cancel')), h('button', { class: 'btn primary', onclick: () => { if (!id.value.trim()) return; c(); act({ do: 'app', service: name, id: id.value, secret: sec.value }); } }, t('save'))], { center: true });
+}
+function cameraDlg() {
+  liveDlg(t('camTitle'), 'camera', d => {
+    const sw = h('div', { class: 'sw' + (d.on ? ' on' : ''), role: 'switch', 'data-sw': 'camera', onclick: async () => { try { CFG = await api('settings', { camera_ftp: !d.on }); d.on = !d.on; sw.classList.toggle('on', d.on); } catch (e) { fail(e); } } });
+    return [h('div', { class: 'opt' }, h('span', { class: 'grow' }, t('camOn')), sw), h('div', { class: 'small muted' }, t('camHint')),
+      d.on && !d.drive ? note('warn', t('camNoDrive')) : null, S.ftp && d.on && S.ftp.error ? note('bad', S.ftp.error) : null,
+      d.on ? h('div', { class: 'card pairs' }, kv(t('camServer'), ((S.ips || []).join(', ')) || t('noConn')), kv(t('camPort'), d.port), kv(t('camUser'), d.user), kv(t('camPass'), d.password), kv(t('camMode'), 'FTP'), kv(t('camPassive'), t('camYes'))) : null,
+      d.on ? h('div', { class: 'small muted' }, 'Sony, Nikon, Canon: ' + t('camSteps')) : null,
+      d.received ? note('good', d.received + ' ' + t('camGot') + ' · ' + d.file) : null];
+  });
+}
 function wifiDlg() { const body = h('div', { class: 'col' }); sheet(t('wifi'), body, c => [h('button', { class: 'btn', onclick: c }, t('close'))], { center: true }); wifiCard(body, true); }
 async function wifiCard(box, first) {
   if (!box.childNodes.length) box.append(h('div', { class: 'card muted' }, '…'));

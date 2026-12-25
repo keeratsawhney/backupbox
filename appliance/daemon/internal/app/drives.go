@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"bbxd/internal/media"
 )
@@ -39,6 +40,7 @@ func (a *App) DriveAction(r DriveAction) (*Task, error) {
 	if !ok {
 		return nil, errors.New("no such drive")
 	}
+	a.Cloud.Hold(3 * time.Second) // by then the task runs and the uploads wait for it
 	mt := a.maint()
 	title := d.Label
 	if title == "" {

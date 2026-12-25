@@ -2,13 +2,15 @@
 //
 // What it shows: one virtual root whose folders are the connected drives and cards (by name). Every
 // path is resolved with files.Jail, so nothing outside a drive is reachable, not even through links.
-// Cards are read-only. The login is the box's own file-transfer user and password. Only passive mode
-// exists (PORT and EPRT are refused: no bounce attacks). FTP is not encrypted: it is off by default
+// Cards are read-only. The login is the box's own file-transfer user and password. A camera has a login of its own: it
+// sees one folder (an inbox), where nothing can be deleted or replaced. In active mode (PORT, EPRT) the box connects only
+// to the address the client itself comes from: no bounce attacks. FTP is not encrypted: it is off by default
 // and meant for a cable or a trusted network.
 package ftpd
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -17,6 +19,7 @@ import (
 	"net"
 	"os"
 	"path"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -33,9 +36,16 @@ type Mount struct {
 	RO   bool   // cards: nothing may be changed
 }
 
+// Inbox is what a camera sees instead of the drives: one folder to put photos into.
+type Inbox struct {
+	Dir  func() (string, error) // the folder, made if needed; an error is told to the camera
+	Took func(path string)      // a file is there completely
+}
+
 // Config wires the server to the box.
 type Config struct {
 	Mounts   func() []Mount
+	Inbox    func(user string) *Inbox // nil for users that see the drives
 	Auth     func(user, pass string) bool
 	Log      *log.Logger
 	MaxConns int           // default 4
@@ -126,6 +136,8 @@ type session struct {
 	rnfr   string
 	rest   int64
 	pasv   net.Listener
+	active string // where an active client waits
+	inbox  *Inbox
 	fails  int
 }
 
@@ -169,7 +181,10 @@ func (x *session) dispatch(cmd, arg string) bool {
 			return true
 		}
 		if x.s.cfg.Auth != nil && x.s.cfg.Auth(x.user, arg) {
-			x.authed = true
+			x.authed, x.cwd, x.inbox = true, "/", nil
+			if x.s.cfg.Inbox != nil {
+				x.inbox = x.s.cfg.Inbox(x.user)
+			}
 			x.reply("230 Logged in")
 			return true
 		}
@@ -216,7 +231,7 @@ func (x *session) dispatch(cmd, arg string) bool {
 	case "MODE", "STRU":
 		x.reply("200 OK")
 	case "PORT", "EPRT":
-		x.reply("502 Active mode is not supported, use passive")
+		x.port(cmd == "EPRT", arg)
 	case "PASV":
 		x.passive(false)
 	case "EPSV":
@@ -225,6 +240,10 @@ func (x *session) dispatch(cmd, arg string) bool {
 		n, err := strconv.ParseInt(arg, 10, 64)
 		if err != nil || n < 0 {
 			x.reply("501 Bad offset")
+			break
+		}
+		if x.inbox != nil && n > 0 { // a photo is taken whole or not at all
+			x.reply("502 Send the whole file")
 			break
 		}
 		x.rest = n
@@ -311,6 +330,14 @@ func (x *session) virt(arg string) string {
 // resolve maps a virtual path to a real path inside a drive. The virtual root gives ("", nil, nil).
 func (x *session) resolve(arg string) (string, *Mount, error) {
 	v := x.virt(arg)
+	if x.inbox != nil {
+		d, err := x.inbox.Dir()
+		if err != nil {
+			return "", nil, err
+		}
+		p, err := files.Jail(d, strings.TrimPrefix(v, "/"))
+		return p, &Mount{Path: d}, err
+	}
 	if v == "/" {
 		return "", nil, nil
 	}
@@ -349,8 +376,32 @@ func (x *session) closePasv() {
 	}
 }
 
+// port notes where an active client waits. Only its own address counts, whatever it writes.
+func (x *session) port(ext bool, arg string) {
+	n, ok := 0, false
+	if ext { // |1|132.235.1.2|6275|
+		if l := strings.Split(arg, "|"); len(l) == 5 {
+			v, err := strconv.Atoi(l[3])
+			n, ok = v, err == nil
+		}
+	} else if l := strings.Split(arg, ","); len(l) == 6 {
+		a, e1 := strconv.Atoi(strings.TrimSpace(l[4]))
+		b, e2 := strconv.Atoi(strings.TrimSpace(l[5]))
+		n, ok = a<<8+b, e1 == nil && e2 == nil && a >= 0 && a < 256 && b >= 0 && b < 256
+	}
+	if !ok || n < 1024 || n > 65535 { // no camera waits on a port of a service
+		x.reply("501 Bad address")
+		return
+	}
+	x.closePasv()
+	host, _, _ := net.SplitHostPort(x.c.RemoteAddr().String())
+	x.active = net.JoinHostPort(host, strconv.Itoa(n))
+	x.reply("200 OK")
+}
+
 func (x *session) passive(ext bool) {
 	x.closePasv()
+	x.active = ""
 	host, _, _ := net.SplitHostPort(x.c.LocalAddr().String())
 	ln, err := net.Listen("tcp", net.JoinHostPort(host, "0"))
 	if err != nil {
@@ -374,6 +425,14 @@ func (x *session) passive(ext bool) {
 
 // data waits for the client to connect to the passive port; only the control client's address is accepted.
 func (x *session) data() (net.Conn, error) {
+	if to := x.active; to != "" {
+		x.active = ""
+		c, err := net.DialTimeout("tcp", to, 15*time.Second)
+		if err != nil {
+			x.reply("425 No data connection")
+		}
+		return c, err
+	}
 	ln := x.pasv
 	if ln == nil {
 		x.reply("425 Use PASV or EPSV first")
@@ -420,6 +479,9 @@ func (x *session) list(cmd, arg string) {
 			return
 		}
 		for _, de := range des {
+			if x.inbox != nil && strings.HasPrefix(de.Name(), ".incoming-") {
+				continue
+			}
 			if info, err := de.Info(); err == nil {
 				ents = append(ents, entry{name: de.Name(), dir: info.IsDir(), size: info.Size(), mod: info.ModTime()})
 			}
@@ -512,7 +574,105 @@ func (x *session) retr(arg string) {
 	x.reply("226 Done")
 }
 
+// take receives a photo from a camera. It gets its name only when it is complete, and never the name of another photo:
+// cameras start again at 0001 one day.
+func (x *session) take(arg string) {
+	x.rest = 0
+	p, m, err := x.resolve(arg)
+	if err != nil || p == m.Path {
+		x.reply("550 Cannot write there")
+		return
+	}
+	f, err := os.CreateTemp(filepath.Dir(p), ".incoming-*")
+	if err != nil {
+		x.reply("550 %s", errText(err))
+		return
+	}
+	tmp := f.Name()
+	defer os.Remove(tmp) // gone already when all went well
+	defer f.Close()
+	dc, err := x.data()
+	if err != nil {
+		return
+	}
+	x.reply("150 Ready to receive")
+	_, err = copyIdle(f, dc, dc)
+	dc.Close()
+	if err == nil {
+		err = f.Sync()
+	}
+	if err == nil {
+		err = f.Chmod(0o644)
+	}
+	if err == nil {
+		p, err = place(tmp, p)
+	}
+	if err != nil {
+		x.reply("451 %s", errText(err))
+		return
+	}
+	x.reply("226 Done")
+	if x.inbox.Took != nil {
+		x.inbox.Took(p)
+	}
+}
+
+// place gives the file its name, or name_2, name_3 if another photo has it. The same photo sent twice is kept once.
+func place(tmp, p string) (string, error) {
+	ext := filepath.Ext(p)
+	base, to := strings.TrimSuffix(p, ext), p
+	for n := 2; n < 10000; n++ {
+		st, err := os.Lstat(to)
+		if os.IsNotExist(err) {
+			return to, os.Rename(tmp, to)
+		}
+		if err == nil && st.Mode().IsRegular() && alike(tmp, to) {
+			return to, nil
+		}
+		to = fmt.Sprintf("%s_%d%s", base, n, ext)
+	}
+	return "", errors.New("too many files with this name")
+}
+
+func alike(a, b string) bool {
+	x, e1 := os.Stat(a)
+	y, e2 := os.Stat(b)
+	if e1 != nil || e2 != nil || x.Size() != y.Size() {
+		return false
+	}
+	f, e1 := os.Open(a)
+	g, e2 := os.Open(b)
+	if e1 == nil {
+		defer f.Close()
+	}
+	if e2 == nil {
+		defer g.Close()
+	}
+	if e1 != nil || e2 != nil {
+		return false
+	}
+	p, q := make([]byte, 256<<10), make([]byte, 256<<10)
+	for {
+		n, e1 := io.ReadFull(f, p)
+		m, e2 := io.ReadFull(g, q)
+		if n != m || !bytes.Equal(p[:n], q[:m]) {
+			return false
+		}
+		if e1 != nil || e2 != nil {
+			return (e1 == io.EOF || e1 == io.ErrUnexpectedEOF) && e1 == e2
+		}
+	}
+}
+
 func (x *session) stor(arg string, appendMode bool) {
+	if x.inbox != nil {
+		if appendMode {
+			x.reply("502 Send the whole file")
+			return
+		}
+		x.take(arg)
+		return
+	}
 	p, m, err := x.resolve(arg)
 	if err != nil || m == nil || p == m.Path {
 		x.reply("550 Cannot write there")
@@ -561,6 +721,10 @@ func (x *session) stor(arg string, appendMode bool) {
 }
 
 func (x *session) remove(arg string, dir bool) {
+	if x.inbox != nil {
+		x.reply("550 Photos on the box cannot be deleted from here")
+		return
+	}
 	p, m, err := x.resolve(arg)
 	if err != nil || m == nil || p == m.Path {
 		x.reply("550 Cannot remove this")
@@ -596,7 +760,7 @@ func (x *session) mkd(arg string) {
 		x.reply("550 This drive is read-only")
 		return
 	}
-	if err := os.Mkdir(p, 0o755); err != nil {
+	if err := os.Mkdir(p, 0o755); err != nil && !(x.inbox != nil && os.IsExist(err)) {
 		x.reply("550 %s", errText(err))
 		return
 	}

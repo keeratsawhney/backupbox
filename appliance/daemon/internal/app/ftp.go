@@ -54,10 +54,10 @@ func (f *ftpState) apply(s settings.Settings) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.err = ""
-	if f.srv != nil && (!s.FTPEnabled || f.port != s.FTPPort) {
+	if f.srv != nil && (!s.FTPEnabled && !s.CameraFTP || f.port != s.FTPPort) {
 		f.stopLocked()
 	}
-	if !s.FTPEnabled || f.srv != nil {
+	if !s.FTPEnabled && !s.CameraFTP || f.srv != nil {
 		return
 	}
 	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", s.FTPPort))
@@ -66,7 +66,7 @@ func (f *ftpState) apply(s settings.Settings) {
 		f.a.Log.Printf("FTP server could not start: %v", err)
 		return
 	}
-	srv := ftpd.New(ftpd.Config{Mounts: f.a.ftpMounts, Auth: f.a.ftpAuth})
+	srv := ftpd.New(ftpd.Config{Mounts: f.a.ftpMounts, Inbox: f.a.cameraInbox, Auth: f.a.ftpAuth, MaxConns: 10})
 	f.srv, f.port = srv, s.FTPPort
 	go srv.Serve(ln)
 	f.a.Log.Printf("FTP server listening on port %d", s.FTPPort)
@@ -74,6 +74,14 @@ func (f *ftpState) apply(s settings.Settings) {
 
 // ftpAuth: the same user and password as the file transfer share (shown on the box's own screen).
 func (a *App) ftpAuth(user, pass string) bool {
+	set := a.Settings.Get()
+	if user == cameraUser {
+		p := a.cameraPass()
+		return set.CameraFTP && p != "" && subtle.ConstantTimeCompare([]byte(pass), []byte(p)) == 1
+	}
+	if !set.FTPEnabled {
+		return false
+	}
 	id := a.Logins()
 	u := subtle.ConstantTimeCompare([]byte(user), []byte(id.SMBUser))
 	p := subtle.ConstantTimeCompare([]byte(pass), []byte(id.SMBPassword))

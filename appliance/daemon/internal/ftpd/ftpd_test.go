@@ -223,12 +223,96 @@ func TestCannotLeaveTheDrives(t *testing.T) {
 	c.expect("550", "CWD /nonexistent")
 }
 
-func TestActiveModeIsRefusedAndTooManyClients(t *testing.T) {
+func TestTooManyClients(t *testing.T) {
 	c, _, _, done := start(t)
 	defer done()
 	login(c)
-	c.expect("502", "PORT 127,0,0,1,4,1")
-	c.expect("502", "EPRT |1|127.0.0.1|1025|")
 	c.expect("425", "LIST") // no PASV first
 	c.expect("221", "QUIT")
+}
+
+func TestActiveModeOnlyToTheClientItself(t *testing.T) {
+	c, _, _, stop := start(t)
+	defer stop()
+	login(c)
+	c.expect("501", "PORT 127,0,0,1,0,22")
+	c.expect("501", "PORT rubbish")
+	for _, cmd := range []string{"PORT 8,8,8,8,%d,%d", "EPRT |1|8.8.8.8|%d|"} { // a foreign address: the box still comes to us
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := ln.Addr().(*net.TCPAddr).Port
+		if strings.HasPrefix(cmd, "PORT") {
+			c.expect("200", cmd, p>>8, p&255)
+		} else {
+			c.expect("200", cmd, p)
+		}
+		got := make(chan string)
+		go func() { d, _ := ln.Accept(); b, _ := io.ReadAll(d); got <- string(b) }()
+		c.expect("150", "NLST /")
+		c.final("226")
+		if len(<-got) == 0 {
+			t.Fatal("no listing")
+		}
+		ln.Close()
+	}
+}
+
+func TestCameraInbox(t *testing.T) {
+	dir := t.TempDir()
+	var took []string
+	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	s := New(Config{Mounts: func() []Mount { return []Mount{{Name: "SECRET", Path: t.TempDir()}} }, Auth: func(u, p string) bool { return p == "pw" },
+		Inbox: func(u string) *Inbox {
+			if u != "camera" {
+				return nil
+			}
+			return &Inbox{Dir: func() (string, error) { return dir, nil }, Took: func(p string) { took = append(took, p) }}
+		}})
+	go s.Serve(ln)
+	defer s.Close()
+	conn, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &client{t, conn, bufio.NewReader(conn)}
+	c.read()
+	c.expect("331", "USER camera")
+	c.expect("230", "PASS pw")
+	put := func(name, data, want string) {
+		t.Helper()
+		d := c.dataConn()
+		c.expect("150", "STOR %s", name)
+		io.WriteString(d, data)
+		if want == "" { // the camera is gone in the middle
+			d.(*net.TCPConn).SetLinger(0)
+			d.Close()
+			c.final("451")
+			return
+		}
+		d.Close()
+		c.final("226")
+		if b, _ := os.ReadFile(filepath.Join(dir, want)); string(b) != data {
+			t.Fatalf("%s: %q", want, b)
+		}
+	}
+	c.expect("257", "MKD /DCIM")
+	c.expect("257", "MKD /DCIM") // the camera makes its folder every time
+	c.expect("250", "CWD DCIM")
+	put("DSC0001.ARW", "one", "DCIM/DSC0001.ARW")
+	put("DSC0001.ARW", "one", "DCIM/DSC0001.ARW")
+	put("DSC0001.ARW", "two", "DCIM/DSC0001_2.ARW")
+	put("DSC0002.ARW", "half", "")
+	c.expect("550", "DELE DSC0001.ARW")
+	c.expect("502", "APPE DSC0001.ARW")
+	c.expect("502", "REST 2")
+	c.expect("550", "RNFR /")
+	if c.cmd("CWD /../../SECRET")[0] != '5' {
+		t.Fatal("a camera leaves its folder")
+	}
+	l, _ := os.ReadDir(filepath.Join(dir, "DCIM"))
+	if len(l) != 2 || len(took) != 3 {
+		t.Fatal(l, took)
+	}
 }

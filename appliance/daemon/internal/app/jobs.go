@@ -343,6 +343,9 @@ func (a *App) runBackup(ctx context.Context, job *Job, card, drv media.Device, i
 		job.State = "done"
 	}
 	job.mu.Unlock()
+	if rep.Complete {
+		a.cloudBackup(drv, folder)
+	}
 	a.Log.Printf("backup finished: %d copied, %d already there, %d missing", rep.Copied, rep.Already, len(rep.Missing))
 
 	mirrorOK := true
