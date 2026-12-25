@@ -283,9 +283,10 @@ Items marked `deferred` are not started and are **not** claimed as removed. They
 | R38 | Message after an update, also when the new version did not stay | tested (`TestMessageAfterTheUpdate`, `control.e2e.js`) |
 | R39 | Clock trusted when the box's own clock kept the time through a restart | tested (`TestClockKeptThroughARestart`); **needs the real clock** |
 | R40 | An installed update survives power off and power cuts | tested (`TestAnInstalledUpdateSurvivesSwitchingOff`, `TestSwitchingOffKeepsAVersionThatWorks`, `boot-qemu.py --switch-off`); **needs the real bootloader** |
-| R41 | Power use on battery in the log (screen on, copying, asleep) (kernel options for longer sleep: `linux-power.fragment`, not built in yet) | log tested (`TestPowerLogKeepsWhatTheBoxDoesApart`); the saving **needs readings from the real box** |
+| R41 | Power use on battery in the log (screen on, copying, asleep) | log tested (`TestPowerLogKeepsWhatTheBoxDoesApart`); the saving **needs readings from the real box** |
 | R42 | Files as large, normal, small or list; sort by type; remembered | tested (`looks.e2e.js`, `TestSortByType`) |
 | R43 | Cloud: finished backups and camera photos to OneDrive, Google Drive, Dropbox; queue goes on after restarts and lost connections; hash of every file compared where the service gives one | tested against a stand-in (`internal/cloud`, `cloud_test.go`, `cloud.e2e.js`); **needs real accounts and app keys** (`docs/cloud-setup.md`) |
 | R44 | Cameras send photos over Wi-Fi (FTP, passive and active), own login, own folder, cannot delete or replace | tested (`TestCameraInbox`, `TestActiveModeOnlyToTheClientItself`); **needs a real Sony, Nikon and Canon** |
+| R45 | Failsafe kernel: hardware watchdog from the start, panic on lockups, less waking; processor speed by need | start and update in the emulator; `TestPace`, `TestAnUncleanEndIsNoted`; **watchdog, power use, heat and picture need the real box** |
 | R30 | NEW badge also after "Copy to", names kept as soon as typed, crews read from the drive | **done+tested** - TestCopyReportsOneProgressAndCanBeStopped, `wizard.e2e.js` |
 | R26 | System user `bbx` for Samba (missing up to 2026.12.5: cable transfer could not work) | **done, needs hardware confirmation** - user in the image, login with a renamed user tried against a real smbd |

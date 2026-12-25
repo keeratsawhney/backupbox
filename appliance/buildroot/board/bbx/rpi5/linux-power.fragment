@@ -1,4 +1,3 @@
-# Not built in yet: comes with its own update, after a test of the start on a real box.
 # power: idle cores are left asleep (deferred kernel work waits for a core that is awake anyway), and nothing that is
 # only for developers or virtual machines runs in every function call
 CONFIG_WQ_POWER_EFFICIENT_DEFAULT=y
@@ -13,3 +12,18 @@ CONFIG_NR_CPUS=4
 # CONFIG_SCHEDSTATS is not set
 # CONFIG_VIRTUALIZATION is not set
 # CONFIG_PM_DEBUG is not set
+# failsafe: whatever hangs ends in a restart, and a new version that never gets going ends in the old one.
+# The hardware timer runs from the kernel's start (patches/linux) and user space has to take it over within a minute.
+CONFIG_WATCHDOG_HANDLE_BOOT_ENABLED=y
+CONFIG_WATCHDOG_OPEN_TIMEOUT=60
+CONFIG_PANIC_ON_OOPS=y
+CONFIG_PANIC_TIMEOUT=10
+# a core that no longer switches tasks, or no longer takes interrupts (each core is watched by its neighbour)
+CONFIG_SOFTLOCKUP_DETECTOR=y
+CONFIG_BOOTPARAM_SOFTLOCKUP_PANIC=y
+CONFIG_HARDLOCKUP_DETECTOR=y
+CONFIG_HARDLOCKUP_DETECTOR_PREFER_BUDDY=y
+CONFIG_BOOTPARAM_HARDLOCKUP_PANIC=y
+# a task that waits long is only noted: a dying drive or card must not restart the box
+CONFIG_DETECT_HUNG_TASK=y
+# CONFIG_BOOTPARAM_HUNG_TASK_PANIC is not set

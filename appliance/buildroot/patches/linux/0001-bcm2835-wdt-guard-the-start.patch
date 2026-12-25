@@ -1,0 +1,20 @@
+The hardware watchdog runs from the start of the kernel, so a start that hangs ends in a reset.
+
+--- a/drivers/watchdog/bcm2835_wdt.c
++++ b/drivers/watchdog/bcm2835_wdt.c
+@@ -204,6 +204,15 @@
+ 		 * the device, updating the timeout.
+ 		 */
+ 		set_bit(WDOG_HW_RUNNING, &bcm2835_wdt_wdd.status);
++	} else {
++		/*
++		 * Backup Box: guard the start as well. The framework feeds
++		 * the timer until user space takes over, at most for
++		 * CONFIG_WATCHDOG_OPEN_TIMEOUT seconds; then the box resets
++		 * and the bootloader starts the version that worked.
++		 */
++		bcm2835_wdt_start(&bcm2835_wdt_wdd);
++		set_bit(WDOG_HW_RUNNING, &bcm2835_wdt_wdd.status);
+ 	}
+ 
+ 	watchdog_set_restart_priority(&bcm2835_wdt_wdd, 128);

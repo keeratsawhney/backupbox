@@ -1,6 +1,10 @@
 #!/bin/sh
 # Resets the box when the whole system hangs for 15 seconds.
 case "$1" in
-start) [ -c /dev/watchdog ] && watchdog -t 5 -T 15 /dev/watchdog ;;
+start)
+	# look for stuck cores every 8 seconds instead of every 4: fewer wake-ups
+	[ -w /proc/sys/kernel/watchdog_thresh ] && echo 20 > /proc/sys/kernel/watchdog_thresh
+	[ -c /dev/watchdog ] && watchdog -t 5 -T 15 /dev/watchdog
+	;;
 esac
 exit 0

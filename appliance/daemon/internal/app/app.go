@@ -97,6 +97,7 @@ type App struct {
 	leaving           atomic.Bool
 	screenUp          atomic.Bool
 	powerLog          powerLog
+	pace              pace
 	lastPower         power.State
 	updStart          sync.Mutex
 	pairing           string
@@ -156,6 +157,7 @@ func New(cfg Config) (*App, error) {
 	}
 	a.Hub = NewHub()
 	a.Tasks = NewTasks(a.Hub)
+	a.pace.sys = cfg.SysRoot
 	a.speed = &speed{sys: cfg.SysRoot, proc: cfg.ProcRoot, iface: cfg.EthIface}
 	a.Settings = settings.Open(filepath.Join(cfg.DataDir, "settings.json"))
 	a.Cards = cards.Open(filepath.Join(cfg.DataDir, "cards.json"))
@@ -256,6 +258,9 @@ func (a *App) Run(ctx context.Context) {
 	a.FTP.apply(a.Settings.Get())
 	go a.Cloud.Run(ctx)
 	go func() { <-ctx.Done(); a.FTP.stop() }()
+	if a.Cfg.RealPower {
+		a.noteStart()
+	}
 	if !a.resumeUpdate() {
 		a.noteVersion()
 	}
@@ -335,6 +340,13 @@ func (a *App) tick(now time.Time, n int) {
 		a.keepBootLogo()
 	}
 	running := a.job != nil && a.job.running()
+	if a.Cfg.RealPower {
+		temp, _ := a.Sys.CPUTemp()
+		b := a.batteryStatus()
+		if l := a.pace.Set(running || a.Tasks.Busy() || a.Meter.Active(), b != nil && b.State == "discharging", temp); l != "" {
+			a.Log.Printf("%s", l)
+		}
+	}
 	in := power.Inputs{BackupRunning: running, TaskRunning: a.Tasks.Busy(), TransferActive: a.Meter.Active(), Online: a.Cloud.Sending() || a.cameraActive(now)}
 	a.Power.Update(now, in)
 	a.tellPower(now)
