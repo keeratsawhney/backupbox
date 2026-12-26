@@ -4,7 +4,7 @@ Format: `## <version> (<date>)`, then one line per change: `- **Title**: what it
 
 ## 2026.12.12 (2026-12-26)
 - **Cloud**: finished backups and photos from cameras go to OneDrive, Google Drive or Dropbox by themselves when the box is online; also by hand with Copy to in Files
-- **Camera**: Sony, Nikon and Canon cameras with FTP send their photos to the box over Wi-Fi
+- **Camera**: Sony, Nikon and Canon cameras with FTP send their photos to the box over Wi-Fi, each one into its own folder if you like
 
 ## 2026.12.11 (2026-12-26)
 - **Files: New folder** button, also in the window of Copy to

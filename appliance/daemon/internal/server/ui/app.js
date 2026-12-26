@@ -1390,6 +1390,7 @@ function cameraDlg() {
       d.on && !d.drive ? note('warn', t('camNoDrive')) : null, S.ftp && d.on && S.ftp.error ? note('bad', S.ftp.error) : null,
       d.on ? h('div', { class: 'card pairs' }, kv(t('camServer'), ((S.ips || []).join(', ')) || t('noConn')), kv(t('camPort'), d.port), kv(t('camUser'), d.user), kv(t('camPass'), d.password), kv(t('camMode'), 'FTP'), kv(t('camPassive'), t('camYes'))) : null,
       d.on ? h('div', { class: 'small muted' }, 'Sony, Nikon, Canon: ' + t('camSteps')) : null,
+      d.on ? h('div', { class: 'small muted' }, t('camOwn')) : null,
       d.received ? note('good', d.received + ' ' + t('camGot') + ' · ' + d.file) : null];
   });
 }

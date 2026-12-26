@@ -66,7 +66,7 @@ func (f *ftpState) apply(s settings.Settings) {
 		f.a.Log.Printf("FTP server could not start: %v", err)
 		return
 	}
-	srv := ftpd.New(ftpd.Config{Mounts: f.a.ftpMounts, Inbox: f.a.cameraInbox, Auth: f.a.ftpAuth, MaxConns: 10})
+	srv := ftpd.New(ftpd.Config{Mounts: f.a.ftpMounts, Inbox: f.a.cameraInbox, Auth: f.a.ftpAuth, MaxConns: 24})
 	f.srv, f.port = srv, s.FTPPort
 	go srv.Serve(ln)
 	f.a.Log.Printf("FTP server listening on port %d", s.FTPPort)
@@ -75,7 +75,7 @@ func (f *ftpState) apply(s settings.Settings) {
 // ftpAuth: the same user and password as the file transfer share (shown on the box's own screen).
 func (a *App) ftpAuth(user, pass string) bool {
 	set := a.Settings.Get()
-	if user == cameraUser {
+	if _, ok := cameraName(user); ok {
 		p := a.cameraPass()
 		return set.CameraFTP && p != "" && subtle.ConstantTimeCompare([]byte(pass), []byte(p)) == 1
 	}

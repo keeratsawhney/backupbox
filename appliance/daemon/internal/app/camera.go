@@ -6,6 +6,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -18,6 +19,21 @@ import (
 // drive, Camera/<day>, where they can only add.
 
 const cameraUser = "camera"
+
+var cameraRe = regexp.MustCompile(`^camera(?:([0-9]{1,3})|[-_ ]([a-z0-9][a-z0-9-]{0,19}))?$`)
+
+// cameraName: every camera can have a folder of its own. It logs in as "camera2" or "camera-a7m4" with the same password
+// and its photos go to Camera/<day>/camera2 or Camera/<day>/a7m4; plain "camera" goes to Camera/<day>.
+func cameraName(user string) (folder string, ok bool) {
+	m := cameraRe.FindStringSubmatch(strings.ToLower(strings.TrimSpace(user)))
+	if m == nil {
+		return "", false
+	}
+	if m[1] != "" {
+		return "camera" + m[1], true
+	}
+	return m[2], true
+}
 
 type cameraState struct {
 	mu   sync.Mutex
@@ -91,10 +107,11 @@ func (a *App) backupDevice() (media.Device, bool) {
 }
 
 func (a *App) cameraInbox(user string) *ftpd.Inbox {
-	if user != cameraUser {
+	name, ok := cameraName(user)
+	if !ok {
 		return nil
 	}
-	folder := func() string { return "Camera/" + a.localNow().Format("2006-01-02") }
+	folder := func() string { return filepath.Join("Camera", a.localNow().Format("2006-01-02"), name) }
 	return &ftpd.Inbox{Dir: func() (string, error) {
 		d, ok := a.backupDevice()
 		if !ok || a.leaving.Load() {

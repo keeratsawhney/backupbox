@@ -19,7 +19,7 @@ func (a *App) SetLogins(l identity.Logins) error {
 	a.identMu.Lock()
 	old := *a.Identity
 	id, err := old.With(l)
-	if err == nil && id.SMBUser == cameraUser {
+	if _, cam := cameraName(id.SMBUser); err == nil && cam {
 		err = errors.New("this name is reserved for cameras")
 	}
 	if err == nil && id != old {
