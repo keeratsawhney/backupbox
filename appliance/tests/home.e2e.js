@@ -18,6 +18,11 @@ const STATES = {
   twocards: { cards: [card('C', 'EOS_DIGITAL'), card('D', 'NIKON Z 9')], transfer: Object.assign({}, link, { active: true, mbps: 112, direction: 'from' }) },
   copying: { cards: [card('C', 'EOS_DIGITAL')], running: true, job: { state: 'copying', card: 'C', folder, progress: { percent: 43.2, speed: 184e6, done_files: 812, total_files: 1890, eta: 4120, current: 'DCIM/100EOS5D/IMG_4412.CR3' } } },
   done: { cards: [card('C', 'EOS_DIGITAL', { preview: { state: 'ready', new: 0, already: 1890 }, known: { known: true } })], mirror_drive: md, mirror_ready: true, job: { state: 'done', card: 'C', folder, report: rep(true), mirror: { state: 'ok' } } },
+  stoppedout: { cards: [], job: { state: 'stopped', card: 'C', folder, report: rep(false) } },
+  stoppedejected: { cards: [card('C', 'EOS_DIGITAL', { mounted: false })], job: { state: 'stopped', card: 'C', folder, report: rep(false) } },
+  stoppedin: { cards: [card('C', 'EOS_DIGITAL')], job: { state: 'stopped', card: 'C', folder, report: rep(false) } },
+  goeson: { cards: [card('C', 'EOS_DIGITAL', { preview: { state: 'ready', new: 1211, new_bytes: 41e9, already: 188 }, known: { known: true, client: 'Keerat', crew: 'Samir', card: 'Card 1', unfinished: { client: 'Keerat', event: 'Engagement', crew: 'Samir', card: 'Card 1', folder } } })], job: null },
+  failedout: { cards: [], job: { state: 'failed', card: 'C', folder, report: rep(false) } },
   failed: { cards: [card('C', 'EOS_DIGITAL', { preview: { state: 'ready', new: 0, already: 1890 }, known: { known: true } })], job: { state: 'failed', card: 'C', folder, report: rep(false) } },
   error: { cards: [card('C', 'EOS_DIGITAL')], job: { state: 'failed', card: 'C', folder, error: 'The backup drive was unplugged while files were being copied. Connect it again and start the backup once more; files already copied are kept.' } },
   newcard: { cards: [card('D', 'NIKON Z 9')], job: { state: 'done', card: 'C', folder, report: rep(true) } },
@@ -44,6 +49,9 @@ const STATES = {
       const eject = await p.locator('[data-act=eject].primary').count();
       if ((['failed', 'error', 'ready', 'counting', 'twocards', 'newcard'].includes(n)) && eject) errs.push(at + ': Eject is highlighted');
       if (['safe', 'done'].includes(n) && !eject) errs.push(at + ': Eject is not highlighted');
+      if (/^(stopped|failedout)/.test(n) && !!await p.locator('.result').count() !== ['stoppedin', 'failedout'].includes(n)) errs.push(at + ': the result is ' + (n === 'stoppedin' || n === 'failedout' ? 'gone' : 'still there'));
+      if (n === 'stoppedejected' && await p.locator('[data-act=eject]').count()) errs.push(at + ': eject for an ejected card');
+      if (await p.locator('[data-act=continue].primary').count() !== (n === 'goeson' ? 1 : 0)) errs.push(at + ': Continue backup');
       if (n === 'newcard' && await p.locator('.result').count()) errs.push(at + ': an old result hides the new card');
       if (OUT && (language === 'en' || (language === 'de' && theme === 'dark'))) await p.screenshot({ path: `${OUT}/home-${vp}-${theme}-${language}-${n}.png` });
     }

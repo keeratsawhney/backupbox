@@ -107,7 +107,7 @@ func (a *App) trustClock() {
 		}
 	}
 	if best == 0 {
-		// The last right time is nearer to the truth than 1970. The page shows no time until the right one is known.
+		// The last right time is nearer to the truth than 1970. The page shows it with "Check clock" until the right one is known.
 		if now < good && a.setSystem != nil {
 			_ = a.setSystem(time.Unix(good, 0))
 		}
@@ -142,6 +142,6 @@ func (a *App) rememberClock() {
 			a.rtcNext = a.Now().Add(6 * time.Hour)
 			_ = clock.HwclockWrite()
 		}
-		_ = os.WriteFile(a.clockFile(), []byte(strconv.FormatInt(a.Now().Unix(), 10)), 0o600)
+		_ = writeSynced(a.clockFile(), []byte(strconv.FormatInt(a.Now().Unix(), 10)))
 	}
 }

@@ -120,6 +120,7 @@ func (a *App) Status() StatusDoc {
 		case media.KindCard:
 			if d.Mount != "" {
 				kc, _, _ := a.Known(d)
+				kc.Unfinished = a.unfinished(kc.ID)
 				s.Known = &kc
 				s.Preview = a.Preview(d.ID)
 			}

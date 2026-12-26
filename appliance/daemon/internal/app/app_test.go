@@ -218,6 +218,27 @@ func TestStopKeepsCopiedFilesAndNextRunContinues(t *testing.T) {
 	if err := a.StopBackup(); err == nil {
 		t.Fatal("nothing to stop")
 	}
+	// the card is known as unfinished, also by a box that was switched off in between, and goes on with the same names
+	if j.State == "stopped" {
+		b, err := New(a.Cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.Media.Poll()
+		u := b.Status().Cards[0].Known.Unfinished
+		if u == nil || u.Event != "E" || u.Card != "Card 1" || u.Folder != j.Folder {
+			t.Fatalf("not offered again: %+v", u)
+		}
+		if _, err := b.StartBackup(StartRequest{CardID: card.ID, Client: u.Client, Event: u.Event, Crew: u.Crew, Card: u.Card}); err != nil {
+			t.Fatal(err)
+		}
+		if k := (&env{b, e.root}).wait(t); k.State != "done" || !k.Report.Complete || k.Folder != j.Folder {
+			t.Fatalf("%+v", k)
+		}
+		if b.Status().Cards[0].Known.Unfinished != nil {
+			t.Fatal("finished, but still offered")
+		}
+	}
 	// the same card again: the box knows it and asks only for the event, the copy goes on in the same folder
 	if kc, _, _ := a.Known(card); !kc.Known || kc.Event != "E" || kc.Card != "Card 1" {
 		t.Fatalf("a stopped card is not remembered: %+v", kc)

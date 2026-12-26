@@ -74,6 +74,9 @@ function ico(name, size) {
 }
 const KIOSK = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) || /[?&]kiosk=1/.test(location.search);
 let S = null;          // last status
+const cardsIn = () => ((S && S.cards) || []).filter(c => c.mounted !== false); // an ejected card stays in the list until it is pulled out
+// How long the result of a backup is shown: a stopped one only while its card is in. A finished or failed one also without the card, until another one comes.
+const jobStays = j => { const there = !j.card || [...cardsIn(), ...S.drives.filter(d => d.mounted !== false)].some(c => c.id === j.card); return there || j.state !== 'stopped' && !cardsIn().length; };
 let CFG = {};          // settings
 let lang = 'en';
 const t = k => (I18N[lang] && I18N[lang][k]) || I18N.en[k] || k;
@@ -105,7 +108,7 @@ const mbps = v => (v / 1e6).toFixed(v >= 1e8 ? 0 : 1);
 function dur(s) { if (s == null || s < 0) return '–'; const m = Math.floor(s / 60); return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ':' + String(s % 60).padStart(2, '0'); }
 let clockBase = null;
 function clockText() {
-  if (!clockBase || S && S.clock.suspect && S.uptime) return '--:--'; // no time is better than a wrong one
+  if (!clockBase || clockBase.unix < 1.7e9) return '--:--'; // never known. Without internet and clock battery it goes on from the last time the box was used, with "Check clock"
   const ms = (clockBase.unix + clockBase.offset) * 1000 + (Date.now() - clockBase.at);
   const d = new Date(ms); let hh = d.getUTCHours(); const mm = String(d.getUTCMinutes()).padStart(2, '0');
   if (CFG.clock_24h) return String(hh).padStart(2, '0') + ':' + mm;
@@ -461,7 +464,7 @@ function fillTop(p, offline, lvl) {
   if (S.pairing && KIOSK) p.append(h('span', { class: 'pill good', 'data-pairing': S.pairing }, ico('bluetooth'), ' ' + t('btCode') + ' ' + S.pairing.slice(0, 3) + ' ' + S.pairing.slice(3)));
   { const j = S.job, busy = S.running || (j && ['planning', 'copying', 'verifying', 'mirror'].includes(j.state));
     // when a backup is over its result stays until the card is taken out
-    const over = !busy && j && ['done', 'failed', 'stopped'].includes(j.state) && (!j.card || S.cards.some(c => c.id === j.card));
+    const over = !busy && j && ['done', 'failed', 'stopped'].includes(j.state) && jobStays(j);
     const good = over && j.state === 'done' && j.report && j.report.complete, st = busy ? 'busy' : !over ? 'ready' : good ? 'done' : j.state === 'stopped' ? 'stopped' : 'failed';
     if (st === 'ready' && lvl >= 4 && !pillTask()) return fillRest(p, lvl);
     const pc = j && j.progress && j.progress.percent ? ' ' + Math.round(j.progress.percent) + '%' : '';
@@ -644,25 +647,27 @@ VIEWS.home = function (root) {
   }
   const tile = (icon, cls, key, val, fn, id) => h('button', { class: 'tile ' + cls, 'data-tile': id, onclick: fn }, h('span', { class: 'k' }, ico(icon), h('span', { class: 'trunc' }, key)), h('span', { class: 'v trunc' }, val));
   function draw() {
-    const j = S.job, c0 = S.cards[0], many = S.cards.length > 1, bd = S.backup_drive, can = !!(c0 && bd && !S.running);
+    const j = S.job, cs = cardsIn(), c0 = cs[0], many = cs.length > 1, bd = S.backup_drive, can = !!(c0 && bd && !S.running);
     // the result of the last run stays until another card is put in
-    const over = j && ['done', 'failed', 'stopped'].includes(j.state) && (!c0 || !j.card || [...S.cards, ...S.drives].some(c => c.id === j.card));
+    const over = j && ['done', 'failed', 'stopped'].includes(j.state) && jobStays(j);
     const pv0 = c0 && c0.preview && c0.preview.state === 'ready' ? c0.preview : null;
     // A card with nothing new on it: the next thing to do is to take it out. Never after a backup that failed or
     // was stopped (then the card must stay), and not while there are more cards.
     const broken = over && !(j.state === 'done' && j.report && j.report.complete);
-    const nothingNew = can && !many && !broken && pv0 && pv0.new === 0 && pv0.already > 0;
-    const title = nothingNew ? t('allSafe') : can ? t('readyTo') : !bd ? t('noDrive') : t('noCard');
+    const nothingNew = can && !many && !(c0.known && c0.known.unfinished) && !broken && pv0 && pv0.new === 0 && pv0.already > 0;
+    const un = can && !many && !(over && j.state === 'done') && c0.known && c0.known.unfinished || null; // stopped or cut short before: go on with the same names
+    const title = un ? t('wasStopped') : nothingNew ? t('allSafe') : can ? t('readyTo') : !bd ? t('noDrive') : t('noCard');
     // the steps, one below the other: 1 where to, 2 what from
     const step = (ok, label, name, small, btn) => h('div', { class: 'check' }, h('i', { class: 'tick ' + (ok ? 'ok' : 'no') }, ico(ok ? 'check' : 'warn', 1.3)),
       h('div', { class: 'grow' }, h('div', { class: 'small muted trunc' }, label), h('div', { class: 'nmrow' }, h('span', { class: ok ? 'nm trunc' : 'hint' }, name), small ? h('span', { class: 'num' }, small) : null)), btn || null);
-    const cardText = !c0 ? null : many ? null : pv0 ? (pv0.new ? pv0.new + ' ' + t('newShort') + ' · ' + bytes(pv0.new_bytes) : t('nothingNew')) : bytes(c0.used) + ' ' + t('used');
+    const cardText = !c0 ? null : many ? null : pv0 ? (pv0.new ? pv0.new + ' ' + t('newShort') + ' · ' + bytes(pv0.new_bytes) : t('nothingNew')) + (un && pv0.new ? ' ' + t('left_') : '') : bytes(c0.used) + ' ' + t('used');
     const drives = () => { SYS.part = 'drives'; go('system'); };
     const hero = () => [h('div', { class: 'heroT trunc' }, title),
       step(!!bd, '1 · ' + t('backupDrive') + (bd && bd.cards_left != null ? ' · ' + cardsLeft(bd) : ''), bd ? bd.name : t('noDriveHint'), bd ? bytes(bd.free) + ' ' + t('free') : null, bd ? h('button', { class: 'btn small', 'data-act': 'drive', onclick: drives }, t('change')) : null),
-      step(!!c0, '2 · ' + t('memCard') + (many ? ' · ' + S.cards.length + ' ' + t('cards_') : pv0 && pv0.already && pv0.new ? ' · ' + pv0.already + ' ' + t('alreadyDone') : ''), c0 ? S.cards.map(c => c.name).join(', ') : t('cardHintShort'), cardText)];
+      step(!!c0, '2 · ' + t('memCard') + (many ? ' · ' + cs.length + ' ' + t('cards_') : pv0 && pv0.already && pv0.new ? ' · ' + pv0.already + ' ' + t('alreadyDone') : ''), c0 ? cs.map(c => c.name).join(', ') : t('cardHintShort'), cardText)];
     const again = c0 && !many && c0.known && c0.known.known;
-    const btns = h('div', { class: 'bigbtns' + (c0 ? '' : ' one') },
+    const goOn = async e => { const b = e.currentTarget; b.disabled = true; try { await api('backup/start', { card_id: c0.id, client: un.client, event: un.event, crew: un.crew, card: un.card }); await refresh(); } catch (x) { b.disabled = false; fail(x); } };
+    const btns = h('div', { class: 'bigbtns' + (c0 ? '' : ' one') }, un ? h('button', { class: 'btn xl primary', 'data-act': 'continue', onclick: goOn }, ico('play', 1.6), h('span', { class: 'trunc' }, t('continueBackup'), h('small', { class: 'trunc' }, [un.event, un.card].join(' / ')))) :
       h('button', { class: 'btn xl' + (nothingNew ? '' : ' primary'), 'data-act': 'start', disabled: c0 && !can, onclick: () => many || !c0 ? go('backup') : startWizard(c0.id) }, ico(c0 ? 'play' : 'plus', 1.6), h('span', { class: 'trunc' }, t(c0 ? 'startBackup' : 'newBackup'), again ? h('small', { class: 'trunc' }, [c0.known.client, c0.known.crew, c0.known.card].filter(Boolean).join(' / ') || t('knownShort')) : can && !many ? h('small', { class: 'trunc' }, '→ ' + bd.name) : null)),
       c0 ? h('button', { class: 'btn xl' + (nothingNew ? ' primary' : ''), 'data-act': 'eject', onclick: () => many ? ejectDlg() : confirmEject(c0) }, ico('eject', 1.4), h('span', null, t('ejectCard'))) : null);
     const lb = S.last_backup, tr = S.transfer || {}, tiles = h('div', { class: 'tiles' });
@@ -686,7 +691,7 @@ VIEWS.home = function (root) {
       h('div', { class: 'addr' }, tr.share || tr.smb_url || tr.addr || '–'), tr.link && tr.link_mbps ? h('div', { class: 'small muted' }, t('cableSpeed') + ': ' + Math.round(tr.link_mbps / 8) + ' MB/s') : null), closeBtn, { center: true });
   }
   function ejectDlg() {
-    const s = sheet(t('ejectCard'), h('div', { class: 'list' }, S.cards.map(c => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('b', { class: 'trunc blk' }, c.name), h('div', { class: 'small muted' }, bytes(c.used) + ' ' + t('used'))),
+    const s = sheet(t('ejectCard'), h('div', { class: 'list' }, cardsIn().map(c => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('b', { class: 'trunc blk' }, c.name), h('div', { class: 'small muted' }, bytes(c.used) + ' ' + t('used'))),
       h('button', { class: 'btn', onclick: () => { s.close(); confirmEject(c); } }, ico('eject'), t('eject'))))), closeBtn, { center: true });
   }
   return { status };
@@ -718,7 +723,7 @@ VIEWS.backup = function (root) {
   if (S && S.running) { go('home'); return; }
   const sc = scroller(); root.append(sc);
   let how = '', src = null, key = ''; // the method that is open, and the USB drive that was picked
-  const usb = () => [...S.drives.filter(d => d.kind !== 'backup'), ...cs_()].filter((d, i, a) => d.mounted && a.findIndex(x => x.id === d.id) === i), cs_ = () => S.cards || [];
+  const usb = () => [...S.drives.filter(d => d.kind !== 'backup'), ...cs_()].filter((d, i, a) => d.mounted && a.findIndex(x => x.id === d.id) === i), cs_ = cardsIn;
   const draw = () => {
     if (how === 'card') return cards();
     if (how === 'usb') return usbPage();
@@ -757,7 +762,7 @@ VIEWS.backup = function (root) {
   return { status: () => { if (S.running) return go('home'); if (sig() !== key) { key = sig(); draw(); } } };
 };
 function wizard(root, cardId, from) {
-  const card = (S.cards || []).find(c => c.id === cardId);
+  const card = cardsIn().find(c => c.id === cardId);
   if (!card) { go('home'); return {}; }
   const known = card.known && card.known.known ? card.known : null;
   const v = { card_id: cardId, client: known ? known.client : '', event: '', crew: known ? known.crew : '', card: known ? known.card : '' };
@@ -825,7 +830,7 @@ function wizard(root, cardId, from) {
     }
   }
   draw();
-  return { status: () => { if (!(S.cards || []).some(c => c.id === cardId)) { toast(t('mediumGone')); go('home'); } } };
+  return { status: () => { if (!cardsIn().some(c => c.id === cardId)) { toast(t('mediumGone')); go('home'); } } };
 }
 
 // Two round buttons over a long page: to its first and its last line.
@@ -1491,7 +1496,7 @@ function ccBuild() {
   let key = '';
   const draw = () => {
     const w = S.wifi || {}, tr = S.transfer || {}, b = S.battery, light = document.documentElement.dataset.theme === 'light';
-    const k = JSON.stringify([w, tr.link, tr.active, S.cards.map(c => c.id), light, CFG.hotspot_fallback, S.running, S.tasks.length, lang]);
+    const k = JSON.stringify([w, tr.link, tr.active, cardsIn().map(c => c.id), light, CFG.hotspot_fallback, S.running, S.tasks.length, lang]);
     if (k !== key) {
       key = k;
       tiles.replaceChildren(...[
@@ -1501,7 +1506,7 @@ function ccBuild() {
         } : null, w.available ? away(wifiDlg) : null),
         tile('own', 'globe', t('ccOwn'), w.hotspot ? t('ccOnNow') : t(CFG.hotspot_fallback ? 'ccAuto' : 'ccOff'), CFG.hotspot_fallback, () => setCfg('hotspot_fallback', !CFG.hotspot_fallback).then(draw)),
         tile('theme', 'sun', t('look'), t(light ? 'light' : 'dark'), light, () => setCfg('theme', light ? 'dark' : 'light').then(draw)),
-        S.cards.length ? tile('eject', 'eject', t('ejectCard'), S.cards.length > 1 ? S.cards.length + ' ' + t('cards_') : S.cards[0].name, false, away(() => S.cards.length > 1 ? go('home') : confirmEject(S.cards[0]))) : tile('files', 'folder', t('files'), '', false, away(() => go('files'))),
+        cardsIn().length ? tile('eject', 'eject', t('ejectCard'), cardsIn().length > 1 ? cardsIn().length + ' ' + t('cards_') : cardsIn()[0].name, false, away(() => cardsIn().length > 1 ? go('home') : confirmEject(cardsIn()[0]))) : tile('files', 'folder', t('files'), '', false, away(() => go('files'))),
         KIOSK ? tile('sleep', 'clock', t('sleepNow'), '', false, away(() => setTimeout(() => api('power', { action: 'sleep' }).then(refresh).catch(fail), 350))) : null,
         tile('update', 'bolt', t('update'), S.version, false, away(updateDlg)),
         tile('restart', 'restart', t('restart'), '', false, away(askRestart)), tile('off', 'power', t('powerOff'), '', false, away(askOff))].filter(Boolean));

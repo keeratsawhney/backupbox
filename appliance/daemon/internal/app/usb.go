@@ -49,12 +49,7 @@ func (a *App) noteUSB(c USBCopy) {
 		l = l[len(l)-500:]
 	}
 	b, _ := json.Marshal(l)
-	tmp := a.usbFile() + ".new"
-	err := os.WriteFile(tmp, b, 0o600)
-	if err == nil {
-		err = os.Rename(tmp, a.usbFile())
-	}
-	if err != nil {
+	if err := writeSynced(a.usbFile(), b); err != nil {
 		a.Log.Printf("could not remember the USB copy: %v", err)
 	}
 }

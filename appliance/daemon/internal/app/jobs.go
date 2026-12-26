@@ -105,6 +105,8 @@ type KnownCard struct {
 	Card   string `json:"card,omitempty"`
 	Last   int64  `json:"last,omitempty"`
 	ID     string `json:"id,omitempty"`
+	// the last backup of this card did not get to its end, and can go on
+	Unfinished *Unfinished `json:"unfinished,omitempty"`
 }
 
 // LastBackup is shown on the home screen for a day.
@@ -312,8 +314,13 @@ func (a *App) runBackup(ctx context.Context, job *Job, card, drv media.Device, i
 	a.Log.Printf("plan: %d new, %d already backed up, %d MB to copy", plan.NewFiles(), len(plan.Already), plan.TotalBytes>>20)
 	// from now on: a card that is stopped or pulled out halfway goes on where it was when it comes back
 	a.rememberCard(id, card, drv, folder, req)
+	key, _ := a.Cards.Find(id)
+	if plan.NewFiles() > 0 {
+		a.noteUnfinished(key, &Unfinished{Drive: drv.ID, Folder: folder, Client: req.Client, Event: req.Event, Crew: req.Crew, Card: req.Card})
+	}
 	rep, err := backup.Run(ctx, plan, func(p backup.Progress) { a.setProgress(job, p.Phase, p) })
 	if err != nil {
+		go a.computePreview(card.ID) // how much is left
 		switch {
 		case errors.Is(err, context.Canceled):
 			job.mu.Lock()
@@ -332,6 +339,9 @@ func (a *App) runBackup(ctx context.Context, job *Job, card, drv media.Device, i
 		}
 	}
 	a.rememberCard(id, card, drv, folder, req)
+	if rep.Complete {
+		a.noteUnfinished(key, nil)
+	}
 	_ = a.History.Append(backup.Record{Time: a.Now().Unix(), Client: req.Client, Event: req.Event, Crew: req.Crew, Card: req.Card, Folder: folder, Medium: drv.ID,
 		Files: rep.SourceFiles, Bytes: rep.SourceBytes, New: rep.Copied, Already: rep.Already, Missing: len(rep.Missing), Complete: rep.Complete, Full: rep.Full, Seconds: int(rep.Finished.Sub(rep.Started).Seconds())})
 	lb := &LastBackup{Folder: folder, Time: a.Now().Unix(), Complete: rep.Complete, Files: rep.SourceFiles, Bytes: rep.SourceBytes, New: rep.Copied, Already: rep.Already,

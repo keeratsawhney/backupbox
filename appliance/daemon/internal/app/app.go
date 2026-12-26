@@ -87,6 +87,7 @@ type App struct {
 	previews          map[string]*Preview
 	lastBackup        *LastBackup
 	usbMu             sync.Mutex // the list of USB copies
+	unfMu             sync.Mutex // the list of unfinished backups
 	battery           *battery.Chip
 	smooth            battery.Smoother
 	batStatus         *battery.Status
