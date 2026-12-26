@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"bbxd/internal/clock"
@@ -67,21 +68,47 @@ func (a *App) netTime(ctx context.Context) {
 
 func (a *App) clockSet() bool { a.mu.Lock(); defer a.mu.Unlock(); return a.clockManual }
 
-// The box's own clock keeps the time through a restart, and without power too when it has a battery. What it shows can be
-// trusted when it was right before and has not lost the time since: without power and battery it starts in 1970.
+// The box's own clocks keep the time through a restart, and without power too when they have a battery. The Pi has one
+// inside, a battery board often brings a second one, and either may be the one with a battery. A clock can be trusted when
+// it is not behind the last time that was right: without power and battery it starts in 1970.
 func (a *App) trustClock() {
-	rtc, err := strconv.ParseInt(read1(filepath.Join(a.Cfg.SysRoot, "class/rtc/rtc0/since_epoch")), 10, 64)
-	if err != nil {
-		return
-	}
 	good, err := strconv.ParseInt(read1(a.clockFile()), 10, 64)
 	if err != nil {
 		return // it never was right
 	}
-	if d := a.Now().Unix() - rtc; rtc >= good && d > -120 && d < 120 {
-		a.clockKept.Store(true)
+	fs, _ := filepath.Glob(filepath.Join(a.Cfg.SysRoot, "class/rtc/rtc*/since_epoch"))
+	now, best, said := a.Now().Unix(), int64(0), []string{}
+	for _, f := range fs {
+		t, err := strconv.ParseInt(read1(f), 10, 64)
+		if err != nil {
+			continue
+		}
+		said = append(said, filepath.Base(filepath.Dir(f))+" "+time.Unix(t, 0).UTC().Format("2006-01-02 15:04:05"))
+		// a few minutes behind is a clock that runs slow, not one that lost the time
+		if t >= good-600 && t < good+5*365*86400 && (best == 0 || abs64(t-now) < abs64(best-now)) {
+			best = t
+		}
+	}
+	if best == 0 {
+		a.Log.Printf("clock: waiting for the internet, no clock in the box kept the time (%s; last right %s)", strings.Join(said, ", "), time.Unix(good, 0).UTC().Format("2006-01-02 15:04:05"))
+		return
+	}
+	if abs64(best-now) >= 120 { // the system started with the clock that has no battery
+		if a.setSystem == nil || a.setSystem(time.Unix(best, 0)) != nil {
+			return
+		}
+		a.Log.Printf("clock: taken from the clock with a battery (%s)", strings.Join(said, ", "))
+	} else {
 		a.Log.Printf("clock: kept through the restart")
 	}
+	a.clockKept.Store(true)
+}
+
+func abs64(v int64) int64 {
+	if v < 0 {
+		return -v
+	}
+	return v
 }
 
 func (a *App) clockFile() string { return filepath.Join(a.Cfg.DataDir, "clock-good") }
@@ -89,6 +116,11 @@ func (a *App) clockFile() string { return filepath.Join(a.Cfg.DataDir, "clock-go
 // rememberClock notes every minute that the time was right.
 func (a *App) rememberClock() {
 	if !a.ClockStatus().Suspect {
+		// the kernel keeps only the first clock right; the one with the battery may be another
+		if a.Cfg.RealPower && (clock.KernelSynced() || a.clockSet()) && a.Now().After(a.rtcNext) {
+			a.rtcNext = a.Now().Add(6 * time.Hour)
+			_ = clock.HwclockWrite()
+		}
 		_ = os.WriteFile(a.clockFile(), []byte(strconv.FormatInt(a.Now().Unix(), 10)), 0o600)
 	}
 }

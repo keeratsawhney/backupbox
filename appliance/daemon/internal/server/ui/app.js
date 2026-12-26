@@ -431,7 +431,8 @@ function warnings() {
   if (S.under_voltage) w.push({ id: 'power', bad: true, icon: 'bolt', text: t('lowPower'), hint: t('lowPowerHint') });
   if (S.temp > 75) w.push({ id: 'hot', bad: true, icon: 'warn', text: t('tooHot'), hint: t('tooHotHint') });
   if (full.length) w.push({ id: 'full', bad: false, icon: 'drive', text: t('driveFull'), hint: full.map(d => d.name + ': ' + bytes(d.free)).join(', ') + '. ' + t('driveFullHint') });
-  if (S.clock.suspect) w.push({ id: 'clock', bad: false, icon: 'clock', text: t('checkClock'), hint: t('clockHint') });
+  // right after the start the box is still asking the internet; only a backup, whose folder gets the date, needs to know at once
+  if (S.clock.suspect && (!S.clock.asking || tab === 'backup')) w.push({ id: 'clock', bad: false, icon: 'clock', text: t('checkClock'), hint: t('clockHint') });
   return w;
 }
 $('#pills').addEventListener('click', e => {

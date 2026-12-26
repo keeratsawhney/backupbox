@@ -91,6 +91,8 @@ type App struct {
 	batStatus         *battery.Status
 	cdPoweroff        func()
 	clockManual       bool
+	setSystem         func(time.Time) error // sets the time of the system, only on the box
+	rtcNext           time.Time
 	clockKept         atomic.Bool // the box's own clock kept the time through the restart
 	health            map[string]sysinfo.DriveHealth
 	bootLook          splash.Look
@@ -264,6 +266,9 @@ func (a *App) Run(ctx context.Context) {
 	}
 	if !a.resumeUpdate() {
 		a.noteVersion()
+	}
+	if a.Cfg.RealPower {
+		a.setSystem = clock.SetSystemTime
 	}
 	a.trustClock()
 	go a.markGoodLater(ctx, 90*time.Second)
@@ -444,7 +449,9 @@ func (a *App) onMedia(e media.Event) {
 
 // ClockStatus returns the clock state.
 func (a *App) ClockStatus() clock.Status {
-	return clock.Get(a.Now(), a.Settings.Get().Timezone, clock.KernelSynced(), a.clockSet() || a.clockKept.Load())
+	s := clock.Get(a.Now(), a.Settings.Get().Timezone, clock.KernelSynced(), a.clockSet() || a.clockKept.Load())
+	s.Asking = s.Suspect && a.Cfg.RealPower && a.Sys.Uptime() < 90*time.Second
+	return s
 }
 
 // SetClock sets the time (from the UI or from a phone) and the time zone.

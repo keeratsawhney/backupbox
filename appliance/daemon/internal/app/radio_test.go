@@ -169,3 +169,39 @@ func TestFirstStartAfterAnUpdate(t *testing.T) {
 		t.Fatal("the program hangs, or says nothing about the update")
 	}
 }
+
+// The clock with the battery is the second one: the system started in 1970 and is set from it.
+func TestTheClockWithABatteryIsUsed(t *testing.T) {
+	a := newEnv(t).a
+	right := time.Now()
+	now := right
+	a.Now = func() time.Time { return now }
+	a.clockManual = true
+	a.rememberClock()
+	a.clockManual = false
+	put := func(n string, at time.Time) {
+		d := filepath.Join(a.Cfg.SysRoot, "class/rtc", n)
+		os.MkdirAll(d, 0o755)
+		os.WriteFile(filepath.Join(d, "since_epoch"), []byte(fmt.Sprintln(at.Unix())), 0o644)
+	}
+	later := right.Add(8 * time.Hour)
+	now = time.Unix(5, 0)
+	put("rtc0", now)
+	var set time.Time
+	a.setSystem = func(v time.Time) error { set, now = v, v; return nil }
+	a.trustClock()
+	if a.clockKept.Load() || !set.IsZero() {
+		t.Fatal("no clock kept the time")
+	}
+	put("rtc1", later)
+	if a.trustClock(); !a.clockKept.Load() || set.Unix() != later.Unix() {
+		t.Fatal(set)
+	}
+	// one that never was set right does not count
+	a.clockKept.Store(false)
+	now = time.Unix(5, 0)
+	put("rtc1", right.AddDate(-1, 0, 0))
+	if a.trustClock(); a.clockKept.Load() {
+		t.Fatal("a year behind")
+	}
+}

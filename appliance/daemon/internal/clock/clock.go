@@ -18,6 +18,7 @@ type Status struct {
 	Offset   int       `json:"offset"` // seconds east of UTC
 	Synced   bool      `json:"synced"`
 	Suspect  bool      `json:"suspect"` // not synchronised and not set: the date may be wrong
+	Asking   bool      `json:"asking"`  // just started: the box is still getting the time from the internet
 }
 
 // Earliest is the oldest plausible date (the build date of this software).
@@ -79,11 +80,20 @@ func (s *Setter) SetTimezone(tz string) error {
 	return os.Rename(tmp, s.LocaltimeTo)
 }
 
-// HwclockWrite runs `hwclock -w` when it exists.
+// HwclockWrite writes the time to every clock chip of the box.
 func HwclockWrite() error {
 	p, err := exec.LookPath("hwclock")
 	if err != nil {
 		return err
 	}
-	return exec.Command(p, "-w", "-u").Run()
+	fs, _ := filepath.Glob("/dev/rtc[0-9]*")
+	if len(fs) == 0 {
+		return exec.Command(p, "-w", "-u").Run()
+	}
+	for _, f := range fs {
+		if e := exec.Command(p, "-w", "-u", "-f", f).Run(); e != nil {
+			err = e
+		}
+	}
+	return err
 }
