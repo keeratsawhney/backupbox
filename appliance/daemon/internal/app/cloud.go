@@ -235,6 +235,16 @@ func (c *Cloud) brief() *CloudBrief {
 	return &b
 }
 
+// active tells whether a signed in service gets the finished backups.
+func (c *Cloud) active() bool {
+	for _, s := range c.Doc().Services {
+		if s.In && s.On {
+			return true
+		}
+	}
+	return false
+}
+
 // Sending tells whether a file is on its way.
 func (c *Cloud) Sending() bool { c.mu.Lock(); defer c.mu.Unlock(); return c.stop != nil }
 

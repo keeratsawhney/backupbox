@@ -20,17 +20,20 @@ import (
 
 // JobView is the part of a job that goes to the UI.
 type JobView struct {
-	ID       string          `json:"id"`
-	State    string          `json:"state"` // planning, copying, verifying, mirror, done, failed, stopped
-	Card     string          `json:"card"`
-	CardName string          `json:"card_name"`
-	Folder   string          `json:"folder"`
-	Progress backup.Progress `json:"progress"`
-	Plan     *PlanInfo       `json:"plan,omitempty"`
-	Report   *backup.Report  `json:"report,omitempty"`
-	Mirror   *MirrorState    `json:"mirror,omitempty"`
-	Error    string          `json:"error,omitempty"`
-	Started  int64           `json:"started"`
+	ID         string          `json:"id"`
+	State      string          `json:"state"` // planning, copying, verifying, mirror, done, failed, stopped
+	Card       string          `json:"card"`
+	CardName   string          `json:"card_name"`
+	Method     string          `json:"method,omitempty"` // "usb": a whole stick or drive, see usb.go; empty: a memory card
+	Target     string          `json:"target,omitempty"` // the drive it goes to, empty: the backup drive
+	TargetName string          `json:"target_name,omitempty"`
+	Folder     string          `json:"folder"`
+	Progress   backup.Progress `json:"progress"`
+	Plan       *PlanInfo       `json:"plan,omitempty"`
+	Report     *backup.Report  `json:"report,omitempty"`
+	Mirror     *MirrorState    `json:"mirror,omitempty"`
+	Error      string          `json:"error,omitempty"`
+	Started    int64           `json:"started"`
 }
 
 // Job is the running (or last finished) backup.

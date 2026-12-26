@@ -53,6 +53,7 @@ type StatusDoc struct {
 	Bluetooth  *BTNote         `json:"bluetooth,omitempty"`
 	FTP        FTPStatus       `json:"ftp"`
 	Cloud      *CloudBrief     `json:"cloud,omitempty"`
+	Camera     CameraNote      `json:"camera"`
 	Update     UpdateNote      `json:"update"`
 	Battery    *battery.Status `json:"battery"`
 	Temp       *float64        `json:"temp"`
@@ -153,6 +154,8 @@ func (a *App) Status() StatusDoc {
 	doc.Tasks = a.Tasks.Running()
 	doc.FTP = a.FTP.status()
 	doc.Cloud = a.Cloud.brief()
+	c := a.Camera()
+	doc.Camera = CameraNote{On: c.On, Received: c.Today, Cloud: a.Cloud.active()}
 	doc.Update = a.updateNote()
 	if a.PowerSys.BrightnessAvailable() {
 		p := a.PowerSys.Brightness()
@@ -177,6 +180,13 @@ func (a *App) pairingCode() (string, time.Time) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.pairing, a.pairingEnd
+}
+
+// CameraNote is the camera method on the Backup page.
+type CameraNote struct {
+	On       bool `json:"on"`
+	Received int  `json:"received"`
+	Cloud    bool `json:"cloud"` // a cloud is signed in and gets the backups
 }
 
 // BTNote is the Bluetooth in the top bar.

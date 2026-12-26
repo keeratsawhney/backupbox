@@ -86,6 +86,7 @@ type App struct {
 	job               *Job
 	previews          map[string]*Preview
 	lastBackup        *LastBackup
+	usbMu             sync.Mutex // the list of USB copies
 	battery           *battery.Chip
 	smooth            battery.Smoother
 	batStatus         *battery.Status

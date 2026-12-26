@@ -635,7 +635,7 @@ VIEWS.home = function (root) {
     set('speed', mbps(p.speed || 0) + ' ' + t('speed'));
     set('files', (p.done_files || 0) + ' ' + t('of') + ' ' + (p.total_files || 0) + ' ' + t('files_'));
     set('eta', p.eta >= 0 ? dur(p.eta) + ' ' + t('eta') : '');
-    set('folder', folderName(j.folder)); set('drive', S.backup_drive ? S.backup_drive.name + ' · ' + bytes(S.backup_drive.free) + ' ' + t('free') : '');
+    set('folder', folderName(j.folder)); { const d = [...S.drives, S.backup_drive].find(x => x && x.id === j.target) || (j.target ? null : S.backup_drive); set('drive', d ? d.name + ' · ' + bytes(d.free) + ' ' + t('free') : j.target_name || ''); }
     // the files, the one that is copied now first
     if (p.current && p.current !== names[0]) { names = [p.current].concat(names).slice(0, 3); card.querySelector('[data-j=names]').replaceChildren(...names.map(x => h('div', { class: 'trunc' }, x.split('/').pop()))); }
   }
@@ -643,7 +643,7 @@ VIEWS.home = function (root) {
   function draw() {
     const j = S.job, c0 = S.cards[0], many = S.cards.length > 1, bd = S.backup_drive, can = !!(c0 && bd && !S.running);
     // the result of the last run stays until another card is put in
-    const over = j && ['done', 'failed', 'stopped'].includes(j.state) && (!c0 || !j.card || S.cards.some(c => c.id === j.card));
+    const over = j && ['done', 'failed', 'stopped'].includes(j.state) && (!c0 || !j.card || [...S.cards, ...S.drives].some(c => c.id === j.card));
     const pv0 = c0 && c0.preview && c0.preview.state === 'ready' ? c0.preview : null;
     // A card with nothing new on it: the next thing to do is to take it out. Never after a backup that failed or
     // was stopped (then the card must stay), and not while there are more cards.
@@ -674,7 +674,7 @@ VIEWS.home = function (root) {
   const closeBtn = c => [h('button', { class: 'btn', onclick: c }, t('close'))];
   function lastDlg() {
     const lb = S.last_backup;
-    sheet(t('lastBackup'), h('div', { class: 'pairs' }, note(lb.complete ? 'good' : 'bad', lb.complete ? t('complete') : t('incomplete')), kv(t('client'), lb.client), kv(t('event'), lb.event), kv(t('crew'), lb.crew), kv(t('cardName'), lb.card),
+    sheet(t('lastBackup'), h('div', { class: 'pairs' }, note(lb.complete ? 'good' : 'bad', lb.complete ? t('complete') : t('incomplete')), lb.client ? [kv(t('client'), lb.client), kv(t('event'), lb.event), kv(t('crew'), lb.crew)] : null, kv(t(lb.client ? 'cardName' : 'fromDrive'), lb.card),
       kv(t('date'), fmtDate(lb.time)), kv(t('newFiles'), lb.new + ' (' + bytes(lb.bytes) + ')'), kv(t('alreadyDone'), lb.already), lb.missing ? kv(t('missN'), lb.missing) : null), c => [S.backup_drive ? h('button', { class: 'btn', 'data-act': 'check', onclick: () => { c(); openFiles(S.backup_drive.id, lb.folder); } }, ico('grid'), t('checkFiles')) : null, h('button', { class: 'btn', onclick: c }, t('close'))].filter(Boolean), { center: true });
   }
   function transferDlg() {
@@ -692,9 +692,9 @@ function resultCard(j) {
   const r = j.report, ok = j.state === 'done' && r && r.complete;
   const title = j.state === 'stopped' ? t('stopped') : ok ? t('finished') : t('failedBackup');
   return h('div', { class: 'card result ' + (ok ? 'good' : 'bad') },
-    h('div', { class: 'row between' }, h('div', { class: 'big trunc' }, ico(ok ? 'check' : 'warn'), ' ' + title), S.backup_drive && j.folder && j.state !== 'failed' ? h('button', { class: 'btn small', 'data-act': 'check', onclick: () => openFiles(S.backup_drive.id, j.folder) }, ico('grid'), t('files')) : null),
+    h('div', { class: 'row between' }, h('div', { class: 'big trunc' }, ico(ok ? 'check' : 'warn'), ' ' + title), (j.target || S.backup_drive) && j.folder && j.state !== 'failed' ? h('button', { class: 'btn small', 'data-act': 'check', onclick: () => openFiles(j.target || S.backup_drive.id, j.folder) }, ico('grid'), t('files')) : null),
     h('div', { class: 'clamp' }, folderName(j.folder)),
-    r ? h('div', null, h('div', { class: 'clamp' }, ok ? t('safeFormat') : '', (r.missing && r.missing.length) ? t('missN') + ': ' + r.missing.length + '. ' + t('dontFormat') + ' ' : '', (r.errors && r.errors.length) ? t('errN') + ': ' + r.errors.length + '. ' : ''),
+    r ? h('div', null, h('div', { class: 'clamp' }, ok ? t(j.method === 'usb' ? 'usbSafe' : 'safeFormat') : '', (r.missing && r.missing.length) ? t('missN') + ': ' + r.missing.length + '. ' + t('dontFormat') + ' ' : '', (r.errors && r.errors.length) ? t('errN') + ': ' + r.errors.length + '. ' : ''),
       h('div', { class: 'small muted' }, r.copied + ' ' + t('copiedN') + ' (' + bytes(r.copied_bytes) + ')' + (r.already ? ' · ' + r.already + ' ' + t('alreadyDone') : ''))) : (j.error ? h('div', { class: 'clamp' }, j.error) : null));
 }
 const cardsLeft = d => t('cardsLeft').replace('{n}', d.cards_left);
@@ -709,16 +709,51 @@ function storageRow(d) {
 function confirmEject(c) { confirmDlg(t('ejectCard') + '?', c.name + '. ' + t('ejectText'), t('eject'), false, () => api('drives/eject', { id: c.id }).then(() => { toast(t('ejected')); refresh(); }).catch(fail)); }
 
 // ---------- BACKUP wizard ----------
-function startWizard(cardId) { tab = 'backup'; drawTabs(); const v = $('#view'); v.replaceChildren(); view = wizard(v, cardId); }
+// `from` is the page behind its first Back button
+function startWizard(cardId, from) { tab = 'backup'; drawTabs(); const v = $('#view'); v.replaceChildren(); view = wizard(v, cardId, from || 'home'); }
 VIEWS.backup = function (root) {
-  const cs = (S && S.cards) || [];
   if (S && S.running) { go('home'); return; }
-  if (cs.length === 1) return wizard(root, cs[0].id);
   const sc = scroller(); root.append(sc);
-  if (!cs.length) sc.append(h('div', { class: 'empty' }, h('b', null, ico('card', 2.4)), h('div', { class: 'big' }, t('noCard')), h('div', null, t('noCardHint'))));
-  else { sc.append(h('h2', null, t('pickCard'))); sc.append(h('div', { class: 'card list' }, cs.map(c => h('div', { class: 'item tap', onclick: () => startWizard(c.id) }, h('div', { class: 'grow' }, h('b', null, c.name), h('div', { class: 'small muted' }, bytes(c.used))), '›')))); }
+  let how = '', src = null, key = ''; // the method that is open, and the USB drive that was picked
+  const usb = () => [...S.drives.filter(d => d.kind !== 'backup'), ...cs_()].filter((d, i, a) => d.mounted && a.findIndex(x => x.id === d.id) === i), cs_ = () => S.cards || [];
+  const draw = () => {
+    if (how === 'card') return cards();
+    if (how === 'usb') return usbPage();
+    const us = usb(), c = S.camera || {}, names = l => l.map(x => x.name).join(', ');
+    const row = (id, icon, name, hint, on, fn) => h('button', { class: 'method', 'data-method': id, onclick: fn }, h('span', { class: 'mhead' }, h('i', { class: 'mico' + (on ? ' on' : '') }, ico(icon, 1.3)), h('b', null, name)), h('span', { class: 'mhint small' + (on ? ' on' : '') }, hint));
+    sc.replaceChildren(h('h2', { class: 'mtitle' }, t('howBackup')), h('div', { class: 'methods' },
+      row('card', 'card', t('memCard'), cs_().length ? names(cs_()) : t('cardHintShort'), cs_().length, () => { if (cs_().length === 1) startWizard(cs_()[0].id, 'backup'); else { how = 'card'; draw(); } }),
+      row('usb', 'drive', t('anyUSB'), us.length ? names(us) : t('usbHint'), us.length, () => { how = 'usb'; src = us.length === 1 ? us[0].id : null; draw(); }),
+      row('camera', 'camera', t('mCamera'), c.on ? t('mCameraOn') + (c.received ? ' · ' + c.received + ' ' + t('files_') : '') : t('mCameraOff'), c.on, cameraDlg),
+      row('cloud', 'cloud', t('mCloud'), c.cloud ? t('mCloudOn') : t('mCloudOff'), c.cloud, cloudDlg)));
+  };
+  const top_ = (title, back) => h('div', { class: 'row between askrow' }, h('button', { class: 'btn small', 'data-act': 'back', onclick: back }, '‹ ' + t('back')), h('h2', { class: 'ask grow' }, title));
+  const home_ = () => { how = ''; src = null; draw(); };
+  const cards = () => { const cs = cs_();
+    if (!cs.length) sc.replaceChildren(top_(t('memCard'), home_), h('div', { class: 'empty' }, h('b', null, ico('card', 2.4)), h('div', { class: 'big' }, t('noCard')), h('div', null, t('noCardHint'))));
+    else sc.replaceChildren(top_(t('pickCard'), home_), h('div', { class: 'card list' }, cs.map(c => h('div', { class: 'item tap', onclick: () => startWizard(c.id, 'backup') }, h('div', { class: 'grow' }, h('b', null, c.name), h('div', { class: 'small muted' }, bytes(c.used))), '›')))); };
+  let target = null, turn = 0;
+  const usbPage = () => {
+    const us = usb(), my = ++turn, s0 = us.find(d => d.id === src), bd = S.backup_drive;
+    if (!us.length) return sc.replaceChildren(top_(t('anyUSB'), home_), h('div', { class: 'empty' }, h('b', null, ico('drive', 2.4)), h('div', { class: 'big' }, t('noUSB')), h('div', null, t('noCardHint'))));
+    if (!s0) return sc.replaceChildren(top_(t('pickUSB'), home_), h('div', { class: 'card list' }, us.map(d => h('div', { class: 'item tap', 'data-src': d.id, onclick: () => { src = d.id; draw(); } }, h('div', { class: 'grow' }, h('b', null, d.name), h('div', { class: 'small muted' }, bytes(d.used) + ' ' + t('used'))), '›'))));
+    const to = [bd, ...S.drives].filter((d, i, a) => d && d.id !== src && d.mounted && !d.read_only && a.findIndex(x => x && x.id === d.id) === i);
+    if (!to.some(d => d.id === target)) target = to.length ? to[0].id : null;
+    const count = h('div', { class: 'count' }, target ? t('counting') : t('noDriveHint')), start = h('button', { class: 'btn primary', id: 'go', disabled: !target }, ico('play', 1.2), t('startBackup'));
+    start.onclick = async () => { start.disabled = true; try { await api('backup/usb', { source: src, target }); await refresh(); go('home'); } catch (e) { start.disabled = false; fail(e); } };
+    const where = h('b', { class: 'trunc' }, 'USB › …');
+    sc.replaceChildren(h('div', { class: 'card usbcard' }, count, h('div', { class: 'pairs' }, h('div', { class: 'pair' }, h('span', null, t('fromDrive')), h('b', { class: 'trunc' }, s0.name)), h('div', { class: 'pair' }, h('span', null, t('folder')), where)),
+      h('div', { class: 'setlabel' }, t('toDrive')), h('div', { class: 'chips' }, to.map(d => h('button', { class: 'chip' + (d.id === target ? ' on' : ''), 'data-to': d.id, onclick: () => { target = d.id; draw(); } }, d.name, h('small', { class: 'muted' }, ' · ' + bytes(d.free) + ' ' + t('free')))))),
+      h('div', { class: 'navbtns' }, h('button', { class: 'btn', 'data-act': 'back', onclick: () => us.length > 1 ? (src = null, draw()) : home_() }, '‹ ' + t('back')), start));
+    if (target) api('backup/usb/preview?source=' + encodeURIComponent(src) + '&target=' + encodeURIComponent(target)).then(p => { if (my !== turn) return;
+      where.textContent = folderName(p.folder); if (!p.fits || !p.new) start.disabled = true;
+      count.replaceChildren(h('b', { class: 'num' }, p.new), h('div', null, h('div', null, t('willCopy') + ' (' + bytes(p.new_bytes) + ')'), h('div', { class: 'small ' + (p.fits ? 'muted' : 'warntext') }, p.fits ? p.already + ' ' + t('alreadyDone') : t('noRoom')))); }).catch(e => { if (my === turn) { count.textContent = e.message; start.disabled = true; } });
+  };
+  const sig = () => JSON.stringify([S.running, usb().map(d => [d.id, d.name]), S.backup_drive && S.backup_drive.id, how ? 0 : S.camera, lang]);
+  draw(); key = sig();
+  return { status: () => { if (S.running) return go('home'); if (sig() !== key) { key = sig(); draw(); } } };
 };
-function wizard(root, cardId) {
+function wizard(root, cardId, from) {
   const card = (S.cards || []).find(c => c.id === cardId);
   if (!card) { go('home'); return {}; }
   const known = card.known && card.known.known ? card.known : null;
@@ -726,7 +761,7 @@ function wizard(root, cardId) {
   let steps = known ? ['event'] : ['client', 'event', 'crew', 'card'];
   let i = 0, lists = { clients: [], events: [], crews: [] };
   const sc = scroller(); root.append(sc);
-  const back = () => { if (i === 0) go('home'); else { i--; draw(); } };
+  const back = () => { if (i === 0) go(from); else { i--; draw(); } };
   let sug0 = null;
   async function load() { try { lists = (await api('projects?client=' + encodeURIComponent(v.client || '') + '&event=' + encodeURIComponent(v.event || '') + '&crew=' + encodeURIComponent(v.crew || ''))).lists; } catch (e) {} }
   async function draw() {

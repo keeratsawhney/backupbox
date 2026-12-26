@@ -161,6 +161,33 @@ func (s *Server) routes() {
 		}
 		ok(w, j.Snapshot())
 	}))
+	// a whole USB stick or drive to the backup drive or another drive
+	m.HandleFunc("/api/v1/backup/usb/preview", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		p, err := a.PreviewUSB(r.Context(), app.USBRequest{Source: q.Get("source"), Target: q.Get("target")})
+		if err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		ok(w, p)
+	})
+	m.HandleFunc("/api/v1/backup/usb", s.post(func(w http.ResponseWriter, r *http.Request) {
+		var req app.USBRequest
+		if decode(r, &req) != nil {
+			fail(w, 400, "bad request")
+			return
+		}
+		j, err := a.StartUSB(req)
+		if err != nil {
+			code := 400
+			if errors.Is(err, app.ErrBusy) {
+				code = 409
+			}
+			fail(w, code, err.Error())
+			return
+		}
+		ok(w, j.Snapshot())
+	}))
 	m.HandleFunc("/api/v1/backup/stop", s.post(func(w http.ResponseWriter, r *http.Request) {
 		if err := a.StopBackup(); err != nil {
 			fail(w, 400, err.Error())

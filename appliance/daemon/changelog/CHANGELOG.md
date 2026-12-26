@@ -2,6 +2,10 @@
 
 Format: `## <version> (<date>)`, then one line per change: `- **Title**: what it does`.
 
+## 2026.12.14 (2026-12-26)
+- **Backup page**: all ways to back up in one place: memory card, any USB, camera over Wi-Fi (FTP) and cloud
+- **Any USB**: copies a whole stick, hard drive or card to the SSD or another drive and checks every file. The same drive again copies only what is new, a copy that was cut short goes on where it was
+
 ## 2026.12.13 (2026-12-26)
 - **Start**: the logo comes sooner, because the kernel starts the touch screen itself. Tap OK after this update, otherwise the previous version comes back
 - **Safer updates**: a new version whose screen does not work no longer stays, also after a restart by hand

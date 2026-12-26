@@ -30,7 +30,7 @@ const { chromium } = require('playwright'); const errs = [], U = process.env.BBX
     await tap('.f:has-text("a.jpg")'); await wait(500); fs.renameSync(c, away); await wait(3000);
     ok(await p.locator('.full').count() === 0, 'the photo stays open without its card'); ok(await p.locator('.subtabs .chip:has-text("EOS_DIGITAL")').count() === 0, 'the pulled card is still listed'); await shot('pulled');
     fs.renameSync(away, c); await wait(3000); ok(await p.locator('.subtabs .chip:has-text("EOS_DIGITAL")').count() === 1, 'the card that was put back is not listed');
-    await tap('[data-tab=backup]'); await wait(600); ok(await p.locator('#nm').count() === 1, 'no backup steps'); fs.renameSync(c, away); await wait(3000);
+    await tap('[data-tab=backup]'); await p.waitForTimeout(300); await tap('[data-method=card]'); await wait(600); ok(await p.locator('#nm').count() === 1, 'no backup steps'); fs.renameSync(c, away); await wait(3000);
     ok(await p.locator('#nm').count() === 0, 'the backup steps stay without a card'); fs.renameSync(away, c); await wait(300);
   }
   await b.close(); console.log(errs.length ? 'FAIL\n' + errs.join('\n') : 'VIEW OK'); process.exit(errs.length ? 1 : 0);

@@ -8,7 +8,7 @@ import (
 )
 
 // Folder pretends that sub folders of a directory are devices: <root>/cards/<name> are cards,
-// <root>/backup is the backup drive, <root>/mirror (optional) a second drive. For development and
+// <root>/backup is the backup drive, <root>/mirror (optional) a second drive, <root>/usb/<name> more drives. For development and
 // tests on a machine without card readers.
 type Folder struct{ Root string }
 
@@ -29,6 +29,12 @@ func (f Folder) List() ([]Device, error) {
 	}
 	if st, err := os.Stat(filepath.Join(f.Root, "mirror")); err == nil && st.IsDir() {
 		add(filepath.Join(f.Root, "mirror"), "mirror", KindDrive, false)
+	}
+	usb, _ := os.ReadDir(filepath.Join(f.Root, "usb")) // more drives
+	for _, e := range usb {
+		if e.IsDir() {
+			add(filepath.Join(f.Root, "usb", e.Name()), e.Name(), KindDrive, false)
+		}
 	}
 	entries, _ := os.ReadDir(filepath.Join(f.Root, "cards"))
 	names := []string{}

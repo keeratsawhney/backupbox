@@ -45,6 +45,6 @@ const { chromium } = require('playwright'); const errs = [], ok = (c, w) => { if
   await tap('.result [data-act=check]'); await wait(700); await shot('check'); ok((await names()).includes('IMG_0001.txt'), 'check files: ' + (await names()).slice(0, 3));
   await tap('[data-tab=system]'); await tap('[data-part=status]'); await wait(300); await shot('status'); ok(/192\.168\.1\.20/.test(await p.textContent('#view')) && /2 h 10 min/.test(await p.textContent('#view')), 'address or battery time');
   await tap('[data-part=drives]'); await wait(300); await shot('health'); ok(/84% worn/.test(await p.textContent('#view')) && /about 12 cards left/.test(await p.textContent('#view')), 'health or cards left');
-  await tap('[data-tab=backup]'); await wait(600); await shot('same'); await tap('[data-same]'); await wait(600); await shot('same2'); ok(/Smith/.test(await p.textContent('.trail')) && await p.inputValue('#nm') === 'Card 1', 'same as last time');
+  await tap('[data-tab=backup]'); await p.waitForTimeout(300); await tap('[data-method=card]'); await wait(600); await shot('same'); await tap('[data-same]'); await wait(600); await shot('same2'); ok(/Smith/.test(await p.textContent('.trail')) && await p.inputValue('#nm') === 'Card 1', 'same as last time');
   await b.close(); console.log(errs.length ? 'FAIL\n' + errs.join('\n') : 'FILES OK'); process.exit(errs.length ? 1 : 0);
 })().catch(e => { console.log('FAIL', e.message, errs); process.exit(1); });

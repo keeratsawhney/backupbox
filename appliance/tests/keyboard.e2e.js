@@ -12,7 +12,7 @@ const tap=async s=>{const r=await p.locator(s).first().boundingBox();
 
 await p.goto(U);
   await p.waitForTimeout(700);
-  await tap('[data-tab=backup]');
+  await tap('[data-tab=backup]'); await p.waitForTimeout(300); await tap('[data-method=card]');
   await p.waitForTimeout(500);
   await tap('#nm');
   await p.waitForTimeout(400);

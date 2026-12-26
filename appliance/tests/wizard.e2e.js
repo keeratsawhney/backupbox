@@ -5,7 +5,7 @@ const { chromium } = require('playwright'); const errs = [], ok = (c, w) => { if
   const b = await chromium.launch(), p = await (await b.newContext({ viewport: { width: 533, height: 320 }, deviceScaleFactor: 1.5, hasTouch: true })).newPage(); p.on('pageerror', e => errs.push(e.message)); p.setDefaultTimeout(6000);
   const wait = n => p.waitForTimeout(n); let n = 0; const shot = x => OUT && p.screenshot({ path: `${OUT}/files-${n++}-${x}.png` });
   const tap = async s => { const l = p.locator(s).first(); await l.scrollIntoViewIfNeeded(); const r = await l.boundingBox(); await p.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2); await wait(250); };
-  await p.goto(process.env.BBX_URL); await wait(700); await tap('[data-tab=backup]'); await wait(400); await shot('client');
+  await p.goto(process.env.BBX_URL); await wait(700); await tap('[data-tab=backup]'); await p.waitForTimeout(300); await tap('[data-method=card]'); await wait(400); await shot('client');
   await tap('.chip:has-text("Smith")'); await wait(300); await shot('event'); ok(/Wedding.*2 cards/.test(await p.textContent('#view .chips')), 'cards of the event: ' + await p.textContent('#view .chips'));
   await tap('[data-act=date]'); await shot('date'); const day = Number(await p.textContent('.sheet [data-pick=day] b')); await tap('.sheet [data-pick=day] .btn[aria-label="+"]'); await tap('.sheet [data-pick=year] .btn[aria-label="+"]');
   ok(Number(await p.textContent('.sheet [data-pick=day] b')) !== day, 'the day does not change'); await tap('.sheet [data-act=setdate]');
