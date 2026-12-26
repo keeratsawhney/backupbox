@@ -3,6 +3,8 @@
 Format: `## <version> (<date>)`, then one line per change: `- **Title**: what it does`.
 
 ## 2026.12.13 (2026-12-26)
+- **Start**: the logo comes sooner, because the kernel starts the touch screen itself. Tap OK after this update, otherwise the previous version comes back
+- **Safer updates**: a new version whose screen does not work no longer stays, also after a restart by hand
 - **Clock**: the box also uses the clock of a battery board, so the time is right at once after switching on; Check clock no longer shows while the box is still asking the internet
 - **Log** says what the start time counts, and which clock kept the time
 

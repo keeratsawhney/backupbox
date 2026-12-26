@@ -102,7 +102,7 @@ func TestMessageAfterTheUpdate(t *testing.T) {
 	if n := start("2026.12.8"); !n.Updated {
 		t.Fatal("nobody has read it yet")
 	}
-	a.UpdateSeen()
+	a.UpdateSeen(true)
 	if n := start("2026.12.8"); n.Updated || n.Back {
 		t.Fatalf("read: %+v", n)
 	}
@@ -111,7 +111,7 @@ func TestMessageAfterTheUpdate(t *testing.T) {
 	if n := start("2026.12.8"); !n.Back || n.Updated || n.Other != "2026.12.9" {
 		t.Fatalf("%+v", n)
 	}
-	a.UpdateSeen()
+	a.UpdateSeen(true)
 	// it never came as far as this program
 	a.updNote.Latest = "2026.12.9"
 	a.MarkUpdateInstalled()

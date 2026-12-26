@@ -516,7 +516,9 @@ func (s *Server) routes() {
 		ok(w, update.WhatsNew(update.ParseChangelog(strings.NewReader(changelog.Text)), a.Status().Update.Other, 8))
 	})
 	m.HandleFunc("/api/v1/update/seen", s.post(func(w http.ResponseWriter, r *http.Request) {
-		a.UpdateSeen()
+		var b struct{ OK bool }
+		_ = decode(r, &b)
+		a.UpdateSeen(b.OK && isLocal(r))
 		ok(w, nil)
 	}))
 	m.HandleFunc("/api/v1/update/install", s.post(func(w http.ResponseWriter, r *http.Request) {

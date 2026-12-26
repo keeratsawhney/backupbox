@@ -1,0 +1,16 @@
+# The official touch screen is started by the kernel itself: its power-up and the panel's waiting times run while the
+# rest of the kernel starts, not after it. A version that changes this has to raise screenDrivers in
+# daemon/internal/app/autoupdate.go, so that it stays only when somebody taps OK on the screen.
+CONFIG_DRM=y
+CONFIG_DRM_RP1_DSI=y
+CONFIG_DRM_PANEL_SIMPLE=y
+CONFIG_DRM_TOSHIBA_TC358762=y
+CONFIG_BACKLIGHT_CLASS_DEVICE=y
+CONFIG_REGULATOR_RASPBERRYPI_TOUCHSCREEN_ATTINY=y
+CONFIG_I2C_DESIGNWARE_CORE=y
+CONFIG_I2C_DESIGNWARE_PLATFORM=y
+CONFIG_I2C_MUX=y
+CONFIG_I2C_MUX_PINCTRL=y
+# the other drivers load faster when they need not be unpacked; the update file is packed anyway
+CONFIG_MODULE_COMPRESS_NONE=y
+# CONFIG_MODULE_COMPRESS_XZ is not set

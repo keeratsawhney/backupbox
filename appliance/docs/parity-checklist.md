@@ -291,5 +291,6 @@ Items marked `deferred` are not started and are **not** claimed as removed. They
 | R46 | Top bar: clock and signs keep their place, pills shorten by importance | `tests/topbar.e2e.js` (4 languages, box and phone) |
 | R47 | Files: New folder in the bar and in "Copy to", refuses names a drive cannot take, shows the new folder | `TestMkdirNames`, `tests/files.e2e.js` |
 | R48 | Time right at once: every clock chip is asked and written, the one that kept the time wins; no "Check clock" in the first 90 s except for a backup | `TestTheClockWithABatteryIsUsed`, `TestClockKeptThroughARestart`; **which chip has a battery needs the real box** |
+| R49 | Touch screen started by the kernel itself; a version with other screen drivers stays only after OK on the box | `TestADarkScreenBringsTheOldVersionBack`, `tests/eyes.e2e.js`; **picture, touch and time need the real box** |
 | R30 | NEW badge also after "Copy to", names kept as soon as typed, crews read from the drive | **done+tested** - TestCopyReportsOneProgressAndCanBeStopped, `wizard.e2e.js` |
 | R26 | System user `bbx` for Samba (missing up to 2026.12.5: cable transfer could not work) | **done, needs hardware confirmation** - user in the image, login with a renamed user tried against a real smbd |

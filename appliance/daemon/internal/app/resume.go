@@ -91,7 +91,7 @@ func (a *App) keepOnLeave() {
 }
 
 func (a *App) keepNow() bool {
-	return a.onTrial() && a.triedVersion() != a.Cfg.Version && (a.screenUp.Load() || !a.hasScreen())
+	return a.onTrial() && a.triedVersion() != a.Cfg.Version && a.screenProven()
 }
 
 func (a *App) markGood() {

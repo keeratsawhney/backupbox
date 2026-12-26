@@ -1552,7 +1552,8 @@ async function tellUpdate() {
   const n = S.update || {}; if (toldUpdate || !(n.updated || n.back) || cc || $('#layer').childNodes.length || !osk.hidden) return;
   toldUpdate = true;
   const list = n.updated ? await api('update/news').catch(() => []) || [] : [];
-  sheet(t(n.updated ? 'updDone' : 'updBack') + (n.updated ? ' ' + S.version : ''), h('div', { 'data-told': n.updated ? 'updated' : 'back' }, n.updated ? (list.length ? news(list) : h('div', { class: 'muted' }, t('upToDate'))) : h('div', { class: 'muted' }, t('updBackText').replace('%', n.other || ''))), c => [h('button', { class: 'btn primary', onclick: c }, t('ok'))], { center: true, onclose: () => api('update/seen', {}).catch(() => { }) });
+  let okd = false; // a new way to start the screen: only the button counts, not a blind tap beside it
+  sheet(t(n.updated ? 'updDone' : 'updBack') + (n.updated ? ' ' + S.version : ''), h('div', { 'data-told': n.updated ? 'updated' : 'back' }, n.updated && n.eyes ? note('warn', t('updEyes')) : null, n.updated ? (list.length ? news(list) : h('div', { class: 'muted' }, t('upToDate'))) : h('div', { class: 'muted' }, t('updBackText').replace('%', n.other || ''))), c => [h('button', { class: 'btn primary', onclick: () => { okd = true; c(); } }, t('ok'))], { center: true, onclose: () => { if (n.eyes && !(okd && KIOSK)) { if (KIOSK) toldUpdate = false; return; } api('update/seen', { ok: okd }).catch(() => { }); } });
 }
 function news(list) {
   const by = new Map(); for (const e of list) { if (!by.has(e.version)) by.set(e.version, []); by.get(e.version).push(e); }

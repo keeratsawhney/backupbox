@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -89,5 +90,41 @@ func TestLeavingMarksGoodBeforeTheDataIsClosed(t *testing.T) {
 	keep, close := strings.Index(string(b), "a.keepOnLeave()"), strings.Index(string(b), "a.closeDrives(")
 	if keep < 0 || close < 0 || keep > close {
 		t.Fatal("keepOnLeave must come before closeDrives")
+	}
+}
+
+// A version with other screen drivers stays only after a tap on the box's own screen: a dark screen cannot be noticed otherwise.
+func TestADarkScreenBringsTheOldVersionBack(t *testing.T) {
+	a := newEnv(t).a
+	os.MkdirAll(a.Cfg.ProcRoot, 0o755)
+	os.WriteFile(filepath.Join(a.Cfg.ProcRoot, "cmdline"), []byte("root=/dev/mmcblk0p6 ro\n"), 0o644)
+	ctx := context.Background()
+	if !a.trialPassed(ctx) {
+		t.Fatal("a box without a screen gets no updates any more")
+	}
+	os.WriteFile(filepath.Join(a.Cfg.DataDir, "boot-logo.raw"), []byte("x"), 0o600)
+	if a.trialPassed(ctx) || a.keepNow() {
+		t.Fatal("the screen is gone and nobody minds")
+	}
+	a.screenUp.Store(true) // the page is drawn, but the screen may be dark
+	if a.trialPassed(ctx) || a.keepNow() || !a.needsEyes() {
+		t.Fatal("kept although nobody has seen it")
+	}
+	a.UpdateSeen(false) // on a phone
+	if a.keepNow() {
+		t.Fatal("a phone does not count")
+	}
+	a.UpdateSeen(true)
+	if !a.trialPassed(ctx) || !a.keepNow() || a.needsEyes() {
+		t.Fatal("tapped, but not kept")
+	}
+	// the next version starts the screen in the same way: the drawn page is enough again
+	a.screenUp.Store(false)
+	if a.trialPassed(ctx) {
+		t.Fatal("no page, but kept")
+	}
+	a.screenUp.Store(true)
+	if !a.trialPassed(ctx) {
+		t.Fatal("refused")
 	}
 }

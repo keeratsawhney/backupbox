@@ -21,6 +21,7 @@ type UpdateNote struct {
 	Updated   bool   `json:"updated,omitempty"` // this version is new here, until somebody has read it
 	Back      bool   `json:"back,omitempty"`    // the new version did not stay, the old one runs again
 	Other     string `json:"other,omitempty"`   // the version before, or the one that did not stay
+	Eyes      bool   `json:"eyes,omitempty"`    // it stays only after OK on the box's own screen
 }
 
 const (
@@ -32,6 +33,7 @@ func (a *App) updateNote() UpdateNote {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	n := a.updNote
+	n.Eyes = n.Updated && a.needsEyes()
 	n.Pending = a.updPending
 	return n
 }
@@ -152,7 +154,16 @@ func (a *App) noteVersion() {
 }
 
 // UpdateSeen: the message about the update was read.
-func (a *App) UpdateSeen() {
+func (a *App) UpdateSeen(onTheBox bool) {
+	if a.needsEyes() {
+		if !onTheBox {
+			return // a phone does not show whether the box's screen works
+		}
+		if err := os.WriteFile(a.screenFile(), []byte(screenDrivers), 0o600); err != nil {
+			a.Log.Printf("screen: %v", err)
+		}
+		a.Log.Printf("screen: seen and tapped, this version may stay")
+	}
 	a.keepOnLeave() // somebody read it on the screen and tapped: no need to wait for the trial time
 	_ = os.Remove(filepath.Join(a.Cfg.DataDir, "update-message"))
 	a.mu.Lock()
@@ -200,18 +211,21 @@ func (a *App) autoRestart(now time.Time, s settings.Settings) {
 	}
 }
 
-// trialPassed tells whether a freshly started update may stay. The box restarted into it by itself while
-// it was online, so the new version has to get online as well: a version that breaks the network could
-// never be repaired from afar. The page must also have opened on the box's own screen, when there is one. Everything else (a manual restart, later starts) passes.
+// trialPassed tells whether a freshly started update may stay. When the box restarted into it by itself, while it was
+// online, the new version has to get online as well: a version that breaks the network could never be repaired from
+// afar. The screen has to work in every case, see screenProven.
 func (a *App) trialPassed(ctx context.Context) bool {
-	if a.Cfg.ManifestURL == "" || a.triedVersion() != a.Cfg.Version || !a.onTrial() {
+	if !a.onTrial() {
 		return true
 	}
-	for i := 0; i < 14; i++ { // about 7 minutes; bbx-trial restarts the box after 10
-		cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-		st := a.Updater.Check(cctx)
-		cancel()
-		if st.Online && (a.screenUp.Load() || !a.hasScreen()) {
+	online := a.Cfg.ManifestURL == "" || a.triedVersion() != a.Cfg.Version
+	for i := 0; i < 17; i++ { // about 8 minutes; bbx-trial restarts the box after 10
+		if !online {
+			cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+			online = a.Updater.Check(cctx).Online
+			cancel()
+		}
+		if online && a.screenProven() {
 			return true
 		}
 		select {
@@ -221,6 +235,30 @@ func (a *App) trialPassed(ctx context.Context) bool {
 		}
 	}
 	return false
+}
+
+// screenDrivers is raised when a version starts the screen in another way. Such a version stays only when somebody taps
+// OK on the box's own screen: the software cannot see that a screen is dark.
+const screenDrivers = "2"
+
+func (a *App) screenFile() string { return filepath.Join(a.Cfg.DataDir, "screen-seen") }
+
+// hadScreen: this box has shown its start picture before, so no screen at all is a fault and not a box without one.
+func (a *App) hadScreen() bool {
+	st, err := os.Stat(filepath.Join(a.Cfg.DataDir, "boot-logo.raw"))
+	return err == nil && st.Size() > 0
+}
+
+// needsEyes: the update waits for a tap on the box's own screen.
+func (a *App) needsEyes() bool {
+	return a.hadScreen() && read1(a.screenFile()) != screenDrivers && a.onTrial()
+}
+
+func (a *App) screenProven() bool {
+	if a.needsEyes() {
+		return false
+	}
+	return a.screenUp.Load() || !a.hasScreen() && !a.hadScreen()
 }
 
 func (a *App) trialPause() time.Duration {

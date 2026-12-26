@@ -1,8 +1,7 @@
 #!/bin/sh
 # First thing at boot: the logo on the screen. Later init scripts move the progress line with bbx-splash.
-# The screen's drivers are modules that would only be loaded with everything else, seconds later. The whole chain of the
-# official touch screen is named here, one missing link and there is no picture: the DSI output, the I2C bus, the
-# screen's power and light, the panel and its bridge chip.
+# The official touch screen is started by the kernel (linux-screen.fragment). Its chain is named here as well, for a kernel
+# that has it as modules: the DSI output, the I2C bus, the screen's power and light, the panel and its bridge chip.
 SCREEN="drm-rp1-dsi i2c-designware-platform i2c-mux-pinctrl rpi-panel-attiny-regulator panel-simple tc358762"
 FB=/sys/class/graphics/fb0
 
@@ -20,10 +19,16 @@ quick() {
 	[ -s /run/bbx/boot-logo.raw ] && IFS=, read -r _ h < $FB/virtual_size && read -r stride < $FB/stride || return 1
 	[ "$(stat -c %s /run/bbx/boot-logo.raw)" = $((stride * h)) ] && cat /run/bbx/boot-logo.raw > /dev/fb0
 }
+# the little controller on the screen's board did not answer when the kernel asked: ask again
+again() {
+	for d in /sys/bus/i2c/devices/*-0045; do
+		[ -e "$d" ] && [ ! -e "$d/driver" ] && echo "${d##*/}" > /sys/bus/i2c/drivers/rpi_touchscreen_attiny/bind
+	done
+} 2>/dev/null
 case "$1" in
 start)
 	# shellcheck disable=SC2086
-	modprobe -abq $SCREEN 2>/dev/null
+	[ -e /dev/fb0 ] || modprobe -abq $SCREEN 2>/dev/null
 	# what the owner chose (name, logo); read-only, the disk is checked and opened for real in the next script
 	mkdir -p /run/bbx/peek
 	if mount -t ext4 -o ro,noload /dev/mmcblk0p7 /run/bbx/peek 2>/dev/null; then
@@ -34,6 +39,7 @@ start)
 	i=0
 	while [ ! -e /dev/fb0 ] && [ "$i" -lt 40 ]; do
 		[ $((i % 8)) = 3 ] && coldplug
+		[ $((i % 12)) = 11 ] && again
 		[ -e /dev/fb0 ] && break
 		i=$((i + 1)); sleep 0.05
 	done
