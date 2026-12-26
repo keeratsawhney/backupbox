@@ -44,3 +44,17 @@ func TestScreenIsNoticed(t *testing.T) {
 		t.Fatal("the screen is not seen")
 	}
 }
+
+func TestBootChipIsOnlyReadInParts(t *testing.T) {
+	d := t.TempDir()
+	p := filepath.Join(d, "bus/nvmem/devices/rmem0")
+	_ = os.MkdirAll(filepath.Join(p, "of_node"), 0o755)
+	_ = os.WriteFile(filepath.Join(p, "of_node/compatible"), []byte("raspberrypi,bootloader-config\x00nvmem-rmem\x00"), 0o644)
+	_ = os.WriteFile(filepath.Join(p, "nvmem"), []byte("[all]\nBOOT_UART=1\nBOOT_ORDER=0xf461\nSECRET=x\n\x00\x00"), 0o644)
+	if got := bootChip(d); got != "BOOT_UART=1, BOOT_ORDER=0xf461" {
+		t.Fatal(got)
+	}
+	if bootChip(t.TempDir()) != "" {
+		t.Fatal("none")
+	}
+}

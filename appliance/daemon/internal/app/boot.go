@@ -50,5 +50,34 @@ func (a *App) ScreenOpened() {
 			logo = strconv.FormatFloat(before+v, 'f', 1, 64) + " s"
 		}
 	}
-	a.Log.Printf("start, counted from power on: system %.1f s, logo %s, app %.1f s", before, logo, before+up)
+	// The processor's counter only starts when the Pi's own start program has done part of its work: on the real box it said
+	// 0.2 s where seconds had gone by. So this is not the time from power on.
+	a.Log.Printf("start, without the seconds the Pi itself needs first: system %.1f s, logo %s, app %.1f s", before, logo, before+up)
+	if c := bootChip(a.Cfg.SysRoot); c != "" {
+		a.Log.Printf("start chip of the Pi: %s", c)
+	}
+}
+
+// bootChip reads the settings of the Pi's start chip that decide how long it searches for a system. It only reads.
+func bootChip(sys string) string {
+	fs, _ := filepath.Glob(filepath.Join(sys, "bus/nvmem/devices/*/nvmem"))
+	for _, f := range fs {
+		if !strings.Contains(read1(filepath.Join(filepath.Dir(f), "of_node/compatible")), "bootloader-config") && !strings.Contains(read1(filepath.Join(filepath.Dir(f), "device/of_node/compatible")), "bootloader-config") {
+			continue
+		}
+		b, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		var out []string
+		for _, l := range strings.Split(strings.Trim(string(b), "\x00"), "\n") {
+			l = strings.TrimSpace(l)
+			switch k, _, _ := strings.Cut(l, "="); k { // the rest is nobody's business in a log
+			case "BOOT_ORDER", "BOOT_UART", "PCIE_PROBE", "NET_INSTALL_AT_POWER_ON", "HDMI_DELAY", "POWER_OFF_ON_HALT", "SD_BOOT_MAX_RETRIES", "USB_MSD_PWR_OFF_TIME":
+				out = append(out, l)
+			}
+		}
+		return strings.Join(out, ", ")
+	}
+	return ""
 }
