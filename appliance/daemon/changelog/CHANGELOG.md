@@ -3,7 +3,7 @@
 Format: `## <version> (<date>)`, then one line per change: `- **Title**: what it does`.
 
 ## 2026.12.17 (2026-12-26)
-- **Start and end**: no outline around the logo any more, and no dark moment between the logo and Home
+- **Start and end**: no flickering box around the logo any more, and Home fades in behind the logo instead of after a black screen
 
 ## 2026.12.16 (2026-12-26)
 - **Start and end**: the logo comes alive while the box starts and opens into Home; when it is switched off, everything fades into the logo and then to black
