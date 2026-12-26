@@ -62,7 +62,7 @@ const ICON_PATHS = {
   folderplus: '<path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M12 10v6M9 13h6"/>',
   totop: '<path d="M12 20V8m0 0l-5 5m5-5l5 5M5 4h14"/>',
   toend: '<path d="M12 4v12m0 0l-5-5m5 5l5-5M5 20h14"/>',
-  up: '<path d="M10 7l-5 5 5 5M5 12h14"/>',
+  up: '<path d="M10 7l-5 5 5 5M5 12h14"/>', above: '<path d="M7 10l5-5 5 5M12 5v14"/>',
   empty: '<circle cx="12" cy="12" r="9"/><path d="M6 18L18 6"/>',
 };
 function ico(name, size) {
@@ -567,6 +567,7 @@ function drawTabs() {
 }
 const VIEWS = {};
 function go(id) {
+  if (id === 'files' && tab !== 'files') { FS.from = tab; FS.hist = []; FS.loc = null; }
   tab = id; view = null; drawTabs();
   const v = $('#view'); v.replaceChildren();
   v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter');
@@ -885,7 +886,7 @@ VIEWS.log = function (root) {
 };
 
 // ---------- FILES ----------
-const FS = { medium: null, path: '', sort: 'name', desc: false, find: '', select: false, sel: new Set() }, PAGE = 200;
+const FS = { medium: null, path: '', sort: 'name', desc: false, find: '', select: false, sel: new Set(), hist: [], loc: null, from: 'home' }, PAGE = 200;
 // How Files looks: the box keeps its own choice, a phone or computer keeps its own.
 const keep = (k, v) => { if (KIOSK) return setCfg(k, v); try { localStorage.setItem(k, v); } catch (e) {} }, kept = k => { if (KIOSK) return CFG[k]; try { return localStorage.getItem(k); } catch (e) { return null; } };
 const FVIEWS = [['large', 'one'], ['grid', 'grid'], ['small', 'dots'], ['list', 'rows']];
@@ -907,13 +908,14 @@ VIEWS.files = function (root) {
     const ms = media(), my = ++turn;
     if (!ms.length) { sc.replaceChildren(h('div', { class: 'empty' }, h('b', null, ico('card', 2.4)), t('noDrive'))); return; }
     if (!FS.medium || !ms.find(m => m.id === FS.medium)) { FS.medium = ms[0].id; FS.path = ''; }
+    { const o = FS.loc; if (o && (o.m !== FS.medium || o.p !== FS.path)) { FS.hist.push(o); if (FS.hist.length > 60) FS.hist.shift(); } if (!o || o.m !== FS.medium || o.p !== FS.path) FS.loc = { m: FS.medium, p: FS.path }; }
     let l;
     try { l = await ask(offset || 0, PAGE); }
-    catch (e) { fail(e); FS.path = ''; l = { entries: [], total: 0 }; }
+    catch (e) { fail(e); FS.path = ''; FS.loc = { m: FS.medium, p: '' }; l = { entries: [], total: 0 }; }
     if (my !== turn || !sc.isConnected) return;
     entries = l.entries || []; total = l.total || 0; when = l.mtime; start = l.offset || 0; entries.forEach(e => seen.set(e.name, e));
     g.replaceChildren(...entries.map(tile)); draw();
-    if (to === 'end') sc.scrollTop = sc.scrollHeight; else if (to == null) sc.scrollTop = 0; else show(to);
+    if (to === 'end') sc.scrollTop = sc.scrollHeight; else if (to == null) sc.scrollTop = 0; else if (to.at != null) { const f = tileOf(to.at); sc.scrollTop = 0; if (f && f.getBoundingClientRect().bottom > sc.getBoundingClientRect().bottom - 8) show(to.at); else if (f) f.classList.add('hit'); } else show(to);
     fillUp();
   }
   async function more(d) { // d: 1 the files after the loaded ones, -1 the ones before
@@ -966,6 +968,13 @@ VIEWS.files = function (root) {
     try { const l = await ask(0, 1, v); if (FS.find !== v) return; matches = l.matches || []; found(); match(0); } catch (e) { fail(e); }
   }
   const up = () => { FS.path = FS.path.split('/').slice(0, -1).join('/'); FS.sel.clear(); clearFind(); load(); };
+  // Back: the folder shown before this one, with the place in it; before the first one the page Files was opened from
+  function back() {
+    const there = media(); let o; while ((o = FS.hist.pop()) && !there.some(m => m.id === o.m)); // a drive that is gone is left out
+    if (!o) { go(FS.from || 'home'); return; }
+    FS.loc = o; FS.medium = o.m; FS.path = o.p; FS.sel.clear(); clearFind();
+    load(o.at > 0 ? Math.max(0, o.at - 30) : 0, o.at >= 0 ? { at: o.at } : undefined);
+  }
   const clearFind = () => { FS.find = ''; matches = []; input.value = ''; };
   const input = h('input', { type: 'search', placeholder: t('search'), value: '' });
   FS.find = '';
@@ -973,7 +982,7 @@ VIEWS.files = function (root) {
   input.addEventListener('keydown', e => { if (e.key === 'Enter') match(at + 1); });
   input.addEventListener('blur', () => setTimeout(() => { if (FS.find && matches.length) show(matches[at]); }, 200)); // the keyboard is gone: there is room
   function crumbs() {
-    const parts = FS.path.split('/'), c = h('div', { class: 'crumbs' }, h('button', { class: 'btn small', 'data-up': 1, 'aria-label': t('back'), onclick: up }, ico('up')), h('button', { onclick: () => { FS.path = ''; FS.sel.clear(); clearFind(); load(); } }, name()));
+    const parts = FS.path.split('/'), c = h('div', { class: 'crumbs' }, h('button', { class: 'btn small', 'data-up': 1, 'aria-label': t('folderUp'), onclick: up }, ico('above')), h('button', { onclick: () => { FS.path = ''; FS.sel.clear(); clearFind(); load(); } }, name()));
     let acc = '';
     parts.forEach(p => { acc = acc ? acc + '/' + p : p; const to = acc; c.append(h('span', null, '›'), h('button', { onclick: () => { FS.path = to; FS.sel.clear(); clearFind(); load(); } }, p)); });
     c.append(h('span', { class: 'cnt num' }, total || ''));
@@ -984,10 +993,10 @@ VIEWS.files = function (root) {
   function tools() { // the field stays the same one, so that the keyboard stays open
     btns.replaceChildren(...(FS.find
       ? [h('span', { class: 'fcount num' }), h('button', { class: 'btn small', 'data-find': 'prev', onclick: () => match(at - 1) }, '‹'), h('button', { class: 'btn small', 'data-find': 'next', onclick: () => match(at + 1) }, '›'), h('button', { class: 'btn small', 'data-find-close': 1, onclick: () => { input.value = ''; search(''); } }, ico('close'))]
-      : [h('button', { class: 'btn small', 'data-newfolder': 1, 'aria-label': t('newFolder'), onclick: () => newFolder(FS.medium, FS.path, reveal) }, ico('folderplus', 1.3)), h('button', { class: 'btn small', 'data-view': 1, onclick: viewDlg }, ico('grid'), t('view')), h('button', { class: 'btn small', onclick: () => pickMode(true) }, ico('select'), t('selectMode')), h('button', { class: 'btn small', 'data-info': 1, onclick: hereInfo }, ico('info'), t('infoBtn'))]));
+      : [h('button', { class: 'btn small', 'data-newfolder': 1, 'aria-label': t('newFolder'), onclick: () => newFolder(FS.medium, FS.path, reveal) }, ico('folderplus', 1.3)), h('button', { class: 'btn small', 'data-view': 1, onclick: viewDlg }, ico('grid'), t('view')), h('button', { class: 'btn small', onclick: () => pickMode(true) }, ico('select'), t('selectMode')), h('button', { class: 'btn small', 'data-info': 1, 'aria-label': t('infoBtn'), onclick: hereInfo }, ico('info'), h('span', null, t('infoBtn')))]));
     found();
   }
-  const row = h('div', { class: 'row tools' }, h('div', { class: 'grow' }, input), btns);
+  const row = h('div', { class: 'row tools' }, h('button', { class: 'btn small fback', 'data-back': 1, 'aria-label': t('back'), onclick: back }, ico('up'), h('span', null, t('back'))), h('div', { class: 'grow' }, input), btns);
   function pickMode(on, first) { FS.select = on; FS.sel.clear(); if (first) FS.sel.add(first); g.querySelectorAll('.f').forEach(f => f.classList.toggle('sel', FS.sel.has(f._n))); draw(); }
   async function selectAll() {
     if (FS.sel.size === total) { FS.sel.clear(); } else { try { const l = await ask(0, 1000000); (l.entries || []).forEach(e => { seen.set(e.name, e); FS.sel.add(e.name); }); } catch (e) { return fail(e); } }
@@ -1017,7 +1026,7 @@ VIEWS.files = function (root) {
     if (!en.dir && (en.kind === 'image' || en.kind === 'raw' || en.kind === 'video')) lazyThumb(th, rel(en));
     const f = h('div', { class: 'f' + (FS.sel.has(en.name) ? ' sel' : ''), 'data-kind': en.dir ? 'dir' : en.kind, onclick: () => {
       if (FS.select) { FS.sel.has(en.name) ? FS.sel.delete(en.name) : FS.sel.add(en.name); f.classList.toggle('sel', FS.sel.has(en.name)); draw(); return; }
-      if (en.dir) { FS.path = rel(en); clearFind(); load(); } else open(en);
+      if (en.dir) { if (FS.loc) FS.loc.at = start + entries.indexOf(en); FS.path = rel(en); clearFind(); load(); } else open(en);
     } }, th, h('div', { class: 'nm trunc' }, en.name), look === 'list' ? h('div', { class: 'inf num trunc' }, [en.dir ? t('folder') : (/\.([^.]+)$/.exec(en.name) || ['', ''])[1].toUpperCase(), en.dir ? '' : bytes(en.size), en.mtime > 0 ? fmtDate(en.mtime) : ''].filter(Boolean).join(' · ')) : null, en.new ? h('span', { class: 'tag' }, t('newTag')) : null, h('span', { class: 'ck' }, ico('check', 0.9)));
     f._n = en.name;
     const hold = e => { e.preventDefault(); if (!FS.select) pickMode(true, en.name); }; // a long press selects

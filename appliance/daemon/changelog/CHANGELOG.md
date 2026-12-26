@@ -2,6 +2,9 @@
 
 Format: `## <version> (<date>)`, then one line per change: `- **Title**: what it does`.
 
+## 2026.12.18 (2026-12-26)
+- **Files**: a Back button that goes to the folder or page you were on before. The arrow next to the path points up now and opens the folder above
+
 ## 2026.12.17 (2026-12-26)
 - **Start and end**: no flickering box around the logo any more, and Home fades in behind the logo instead of after a black screen
 

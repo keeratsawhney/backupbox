@@ -415,3 +415,4 @@ body.osk input{scroll-margin:6px}
 .bigstate.bye::after{opacity:1}.bigstate.bye .ilogo,.bigstate.bye .btext{transform:scale(.94);transition:transform .6s ease-in}.bigstate.bye .bline{transform:scaleX(0);transition:transform .35s ease-in}
 @keyframes bigin{from{opacity:0}}@keyframes bline{from{transform:translateX(0)}to{transform:translateX(150%)}}
 @keyframes arrive{from{opacity:0;transform:translateY(14px)}}@keyframes arriveL{from{opacity:0;transform:translateX(-16px)}}
+.fback{flex:none;gap:6px}@media (max-width:640px){.fback{padding:0 13px}.fback span,.fbtns [data-info] span{display:none}}
