@@ -222,6 +222,7 @@ func (a *App) runUSB(ctx context.Context, job *Job, p usbPlan, name string) {
 	job.State = "copying"
 	job.mu.Unlock()
 	if plan.NewFiles() > 0 {
+		a.markNew(p.dst.ID, p.folder)
 		a.noteUSB(note) // from now on a copy that is cut short goes on in this folder
 	}
 	rep, err := backup.Run(ctx, plan, func(q backup.Progress) { a.setProgress(job, q.Phase, q) })
@@ -254,8 +255,9 @@ func (a *App) runUSB(ctx context.Context, job *Job, p usbPlan, name string) {
 		if second {
 			mirrorOK = a.runMirror(ctx, job, p.dst, p.folder, lb)
 		}
-	} else if rep.Copied > 0 {
-		a.rememberCopy(FileOp{Dest: p.dst.ID, DestP: filepath.ToSlash(filepath.Dir(p.folder)), Paths: []string{filepath.Base(p.folder)}})
+	}
+	if rep.Copied > 0 {
+		a.markNew(p.dst.ID, p.folder)
 	}
 	a.Hub.Publish("job", job.Snapshot())
 	a.Power.BackupFinished(a.Now(), rep.Complete && mirrorOK)

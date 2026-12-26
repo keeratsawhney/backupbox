@@ -95,10 +95,6 @@ func TestCopyReportsOneProgressAndCanBeStopped(t *testing.T) {
 			t.Fatalf("badge on %q: %v", x.Name, x.New)
 		}
 	}
-	e.a.setLastBackup(&LastBackup{Folder: "Z/1", Time: e.a.Now().Unix() + 5})
-	if p := e.a.NewPaths(drv.ID); len(p) != 1 || p[0] != "Z/1" {
-		t.Fatalf("a newer backup takes the badge: %v", p)
-	}
 	started := make(chan struct{})
 	x := e.a.Tasks.StartCopy("copy", "x", func(ctx context.Context, _ func(backup.Progress)) (any, error) {
 		close(started)

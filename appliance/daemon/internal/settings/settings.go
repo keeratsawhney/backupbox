@@ -43,13 +43,7 @@ type Settings struct {
 	FTPEnabled        bool   `json:"ftp_enabled"`         // FTP server for the drives, off by default
 	CameraFTP         bool   `json:"camera_ftp"`          // cameras may send photos over Wi-Fi, off by default
 	FTPPort           int    `json:"ftp_port"`            // 21 unless changed
-	// what "Copy to" in Files made last; the newer one of this and the last backup carries the NEW tag
-	LastCopy struct {
-		Medium string   `json:"medium"`
-		Paths  []string `json:"paths"`
-		Time   int64    `json:"time"`
-	} `json:"last_copy"`
-	LastProject struct {
+	LastProject       struct {
 		Client string `json:"client"`
 		Event  string `json:"event"`
 		Crew   string `json:"crew"`

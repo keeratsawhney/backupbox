@@ -88,6 +88,9 @@ type App struct {
 	lastBackup        *LastBackup
 	usbMu             sync.Mutex // the list of USB copies
 	unfMu             sync.Mutex // the list of unfinished backups
+	newMu             sync.Mutex // the NEW badges
+	newItems          []NewItem
+	newRead           bool
 	battery           *battery.Chip
 	smooth            battery.Smoother
 	batStatus         *battery.Status

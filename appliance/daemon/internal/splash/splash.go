@@ -109,8 +109,8 @@ func Render(f Format, look Look, msg string, pct int) ([]byte, error) {
 	}
 	if logo != nil && err == nil {
 		// the logo alone, large; only the line below shows that the box is working
-		h := f.H * 64 / 100
-		drawLogo(logo, h, (f.W-h*logo.Bounds().Dx()/logo.Bounds().Dy())/2, f.H*13/100, px)
+		x, y, _, h := logoBox(f, logo)
+		drawLogo(logo, h, x, y, px)
 		barY = f.H * 88 / 100
 	} else {
 		for unit > 1 && len(look.Name)*6*unit > f.W {
@@ -130,28 +130,39 @@ func Render(f Format, look Look, msg string, pct int) ([]byte, error) {
 	return buf, nil
 }
 
-// drawLogo scales the logo to height h (averaging, so thin lines stay smooth) and lays it over the background.
+// drawLogo scales the logo to height h and lays it over the background.
 func drawLogo(img image.Image, h, x0, y0 int, px func(x, y int, c [3]uint8)) {
+	eachPixel(img, h, func(x, y, a int) {
+		var c [3]uint8
+		for i := range c {
+			c[i] = uint8((int(sage[i])*a + int(bg[i])*(255-a)) / 255)
+		}
+		px(x0+x, y0+y, c)
+	})
+}
+
+// eachPixel gives the pixels of the logo at height h that are not empty (averaged, so thin lines stay smooth).
+func eachPixel(img image.Image, h int, f func(x, y, alpha int)) {
 	b := img.Bounds()
 	w := h * b.Dx() / b.Dy()
+	grey, _ := img.(*image.Gray)
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; x++ {
 			sum, n := 0, 0
 			for sy := y * b.Dy() / h; sy <= ((y+1)*b.Dy()-1)/h; sy++ {
 				for sx := x * b.Dx() / w; sx <= ((x+1)*b.Dx()-1)/w; sx++ {
-					v, _, _, _ := img.At(b.Min.X+sx, b.Min.Y+sy).RGBA()
-					sum, n = sum+int(v>>8), n+1
+					if grey != nil {
+						sum += int(grey.GrayAt(b.Min.X+sx, b.Min.Y+sy).Y)
+					} else {
+						v, _, _, _ := img.At(b.Min.X+sx, b.Min.Y+sy).RGBA()
+						sum += int(v >> 8)
+					}
+					n++
 				}
 			}
-			a := sum / max(n, 1)
-			if a == 0 {
-				continue
+			if a := sum / max(n, 1); a > 0 {
+				f(x, y, a)
 			}
-			var c [3]uint8
-			for i := range c {
-				c[i] = uint8((int(sage[i])*a + int(bg[i])*(255-a)) / 255)
-			}
-			px(x0+x, y0+y, c)
 		}
 	}
 }

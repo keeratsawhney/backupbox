@@ -34,6 +34,9 @@ func (a *App) hasScreen() bool {
 	return false
 }
 
+// ScreenIsUp: the page on the box's own screen has been open since the start.
+func (a *App) ScreenIsUp() bool { return a.screenUp.Load() }
+
 // ScreenOpened is called when the page on the box's own screen is there. The first time it logs how long the start took.
 func (a *App) ScreenOpened() {
 	if a.screenUp.Swap(true) || !a.Cfg.RealPower {

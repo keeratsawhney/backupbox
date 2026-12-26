@@ -1,6 +1,7 @@
 package splash
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"testing"
@@ -103,5 +104,42 @@ func TestLogoIsDrawnAndTheChoiceIsRead(t *testing.T) {
 	_ = os.WriteFile(p, []byte(`{"brightness":50}`), 0o600) // settings from before this version
 	if l := ReadLook(p); l.Logo != "yws" || l.Name != "Backup Box" {
 		t.Fatal(l)
+	}
+}
+
+func TestAnimationBeginsAndEndsWithThePlainPicture(t *testing.T) {
+	for _, f := range []Format{{W: 800, H: 480, BPP: 32, Stride: 3264}, {W: 480, H: 320, BPP: 16}} {
+		look := Look{Name: "x", Logo: "yws"}
+		a, err := NewAnim(f, look, 5)
+		if err != nil {
+			t.Fatal(err)
+		}
+		first := append([]byte{}, a.Buf...)
+		a.Frame(0, 5)
+		if !bytes.Equal(first, a.Buf) {
+			t.Fatal("jumps at the beginning")
+		}
+		a.Frame(0.8, 40)
+		if bytes.Equal(first, a.Buf) {
+			t.Fatal("does not move")
+		}
+		s := a.F.Stride
+		if !bytes.Equal(first[:a.Top*s], a.Buf[:a.Top*s]) || !bytes.Equal(first[a.End*s:], a.Buf[a.End*s:]) {
+			t.Fatal("draws outside its rows")
+		}
+		a.Frame(0, 80)
+		if want, _ := Render(f, look, "", 80); !bytes.Equal(want, a.Buf) {
+			t.Fatal("jumps at the end")
+		}
+	}
+	if _, err := NewAnim(Format{W: 800, H: 480, BPP: 32}, Look{Logo: "none"}, 5); err == nil {
+		t.Fatal("no logo, but animated")
+	}
+}
+
+func BenchmarkFrame(b *testing.B) {
+	a, _ := NewAnim(Format{W: 800, H: 480, BPP: 32}, Look{Logo: "yws"}, 5)
+	for i := 0; i < b.N; i++ {
+		a.Frame(0.8, 40)
 	}
 }

@@ -16,7 +16,6 @@ import (
 	"bbxd/internal/files"
 	"bbxd/internal/media"
 	"bbxd/internal/power"
-	"bbxd/internal/settings"
 	"bbxd/internal/transfer"
 )
 
@@ -215,21 +214,6 @@ func (a *App) Root(medium string) (string, error) {
 	return d.Mount, nil
 }
 
-// NewPaths is what the last backup or the last copy made, whichever is newer, if it is on this medium.
-func (a *App) NewPaths(medium string) []string {
-	lb := a.LastBackup()
-	if c := a.Settings.Get().LastCopy; len(c.Paths) > 0 && (lb == nil || c.Time >= lb.Time) {
-		if c.Medium == medium {
-			return c.Paths
-		}
-		return nil
-	}
-	if d, ok := a.Media.BackupDrive(); ok && d.ID == medium && lb != nil {
-		return []string{lb.Folder}
-	}
-	return nil
-}
-
 // rememberCopy keeps what a finished copy made. Hundreds of single files count as their folder.
 func (a *App) rememberCopy(op FileOp) {
 	var made []string
@@ -239,9 +223,7 @@ func (a *App) rememberCopy(op FileOp) {
 	if len(made) > 50 && strings.Trim(op.DestP, "/") != "" {
 		made = []string{strings.Trim(op.DestP, "/")}
 	}
-	_ = a.Settings.Update(func(s *settings.Settings) {
-		s.LastCopy.Medium, s.LastCopy.Paths, s.LastCopy.Time = op.Dest, made, a.Now().Unix()
-	})
+	a.markNew(op.Dest, made...)
 }
 
 // StartSize counts a folder in the background; the UI polls the task.
@@ -281,7 +263,11 @@ func (a *App) DoFileOp(op FileOp) (*Task, error) {
 	}
 	switch op.Op {
 	case "mkdir":
-		return nil, files.Mkdir(root, op.Path, op.Name)
+		err := files.Mkdir(root, op.Path, op.Name)
+		if err == nil {
+			a.markNew(op.Medium, path.Join(op.Path, op.Name))
+		}
+		return nil, err
 	case "rename":
 		return nil, files.Rename(root, op.Path, op.Name)
 	case "delete":

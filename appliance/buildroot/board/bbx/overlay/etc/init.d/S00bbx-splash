@@ -50,6 +50,12 @@ start)
 		i=$((i + 1)); sleep 0.05
 	done
 	[ "$i" -eq 0 ] || quick 2>/dev/null || /usr/libexec/bbx-splash "Starting" 5
+	# from here on it moves, see bbx-splash; without the logo there is only the name and a line
+	if [ -e /dev/fb0 ] && ! grep -q '"logo": *"none"' /run/bbx/look.json 2>/dev/null; then
+		echo 5 > /run/bbx/splash-pct
+		nice -n 5 /usr/bin/bbxd splash -animate /run/bbx/splash-pct -pct 5 >/dev/null 2>&1 &
+		echo $! > /run/bbx/splash-pid
+	fi
 	[ -e /dev/fb0 ] && cut -d' ' -f1 /proc/uptime > /run/bbx/logo-at
 	# the 3D chip and HDMI, for the app
 	modprobe -abq vc4 v3d 2>/dev/null &

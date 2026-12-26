@@ -23,6 +23,12 @@ export COG_PLATFORM_FDO_VIEW_FULLSCREEN=1
 mkdir -p /run/bbx
 exec > "${KIOSK_LOG:-/run/bbx/kiosk.log}" 2>&1
 /usr/libexec/bbx-splash "Starting the app" 80
+# the moving start picture comes to rest: from here on the same picture is drawn by the compositor, then by the page
+if [ -s /run/bbx/splash-pid ]; then
+	splash=$(cat /run/bbx/splash-pid); rm -f /run/bbx/splash-pid
+	kill -TERM "$splash" 2>/dev/null
+	i=0; while kill -0 "$splash" 2>/dev/null && [ "$i" -lt 15 ]; do i=$((i + 1)); sleep 0.02; done
+fi
 # the logo stays behind the browser until the page is there (cage, patched, shows this picture)
 if [ -e /dev/fb0 ] && /usr/bin/bbxd splash -msg "Starting the app" -pct 80 -save /run/bbx/background.raw; then
 	export CAGE_BACKGROUND=/run/bbx/background.raw

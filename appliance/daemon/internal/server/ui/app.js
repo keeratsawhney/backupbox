@@ -399,6 +399,7 @@ function connectWS() {
     let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
     if (m.type === 'progress' && S && S.job) { S.job.progress = m.data.progress; S.job.state = m.data.state; if (!DARK() && view && view.status) view.status(); return; }
     if (m.type === 'taskprogress') { tellWork(m.data); return; }
+    if (m.type === 'power' && m.data && m.data.state === 'bye') { if (KIOSK) sayBye(); return; }
     if (m.type === 'power' && m.data && m.data.state) { showBig(m.data.state === 'reboot' ? t('restarting') : t('poweringOff')); return; }
     clearTimeout(wsTimer); wsTimer = setTimeout(refresh, 150);
   };
@@ -522,7 +523,16 @@ function drawPowerLayers() {
       h('div', { class: 'row end' }, h('button', { class: 'btn primary', onclick: () => api('power', { action: 'cancel' }).then(refresh).catch(fail) }, t('cancel')))));
   } else if (cdEl) { cdEl.remove(); cdEl = null; }
 }
-function showBig(text) { if (!bigEl) { bigEl = h('div', { class: 'bigstate' }); document.body.append(bigEl); } bigEl.replaceChildren(...(CFG.logo === 'yws' ? [h('i', { class: 'yws big' })] : []), h('div', null, text)); }
+function showBig(text) { if (!bigEl) { bigEl = h('div', { class: 'bigstate' }); document.body.append(bigEl); } if (bigEl.dataset.text === text) return; bigEl.dataset.text = text; bigEl.replaceChildren(...(CFG.logo === 'yws' ? [h('i', { class: 'ilogo' }, h('i'))] : []), h('div', { class: 'btext' }, text), h('i', { class: 'bline' }, h('i'))); }
+// Everything is closed: the logo goes out, then the power.
+function sayBye() { showBig((bigEl && bigEl.dataset.text) || t('poweringOff')); bigEl.classList.add('bye'); }
+// The start picture opens into Home: the line runs full, the logo flies to its place in the top bar. Nothing waits for it, the page can be used at once.
+function openIntro() {
+  const e = $('#intro'); if (!e) return; const l = e.querySelector('.ilogo'), m = $('#mark'), end = () => e.remove(); setTimeout(end, 2600);
+  e.classList.add('full');
+  setTimeout(() => { if (l && !m.hidden) { const a = l.getBoundingClientRect(), b = m.getBoundingClientRect(); l.style.transform = 'translate(' + (b.left + b.width / 2 - a.left - a.width / 2) + 'px,' + (b.top + b.height / 2 - a.top - a.height / 2) + 'px) scale(' + b.height / a.height + ')'; }
+    e.classList.add('open'); document.body.classList.add('arrive'); setTimeout(() => { end(); document.body.classList.remove('arrive'); }, 900); }, 380);
+}
 
 // ---------- tabs ----------
 const TABS = [['home', 'home'], ['backup', 'down'], ['log', 'list'], ['files', 'grid'], ['system', 'gear']];
@@ -874,7 +884,7 @@ VIEWS.files = function (root) {
   { const o = kept('files_sort') || 'name'; FS.sort = o.replace('-', ''); FS.desc = o[0] === '-'; }
   const seen = new Map(), g = h('div', { class: 'files', 'data-look': look }), head = h('div', { class: 'fhead' }), upper = h('div', { class: 'edge' }), lower = h('div', { class: 'edge' });
   const jump = jumper(root, sc, () => start > 0 ? load(0) : (sc.scrollTop = 0), () => start + entries.length < total ? load(Math.max(0, total - PAGE), 'end') : (sc.scrollTop = sc.scrollHeight));
-  const ask = (offset, limit, find) => api('files?medium=' + encodeURIComponent(FS.medium) + '&path=' + encodeURIComponent(FS.path) + '&sort=' + FS.sort + '&desc=' + (FS.desc ? 1 : 0) + '&offset=' + offset + '&limit=' + limit + (find ? '&find=' + encodeURIComponent(find) : ''));
+  const ask = (offset, limit, find) => api('files?opened=1&medium=' + encodeURIComponent(FS.medium) + '&path=' + encodeURIComponent(FS.path) + '&sort=' + FS.sort + '&desc=' + (FS.desc ? 1 : 0) + '&offset=' + offset + '&limit=' + limit + (find ? '&find=' + encodeURIComponent(find) : ''));
   const name = () => (media().find(m => m.id === FS.medium) || {}).name || '/';
   let ab = new AbortController(); const drop = () => { ab.abort(); ab = new AbortController(); }; // small pictures nobody waits for any more must not hold up the next folder
   async function load(offset, to) {
@@ -1660,6 +1670,7 @@ async function boot() {
   drawTabs();
   await refresh();
   go('home');
+  openIntro();
   connectWS();
   poll();
   if (KIOSK) document.addEventListener('pointerdown', touched, true);

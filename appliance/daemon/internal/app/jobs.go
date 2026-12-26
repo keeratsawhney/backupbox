@@ -316,6 +316,7 @@ func (a *App) runBackup(ctx context.Context, job *Job, card, drv media.Device, i
 	a.rememberCard(id, card, drv, folder, req)
 	key, _ := a.Cards.Find(id)
 	if plan.NewFiles() > 0 {
+		a.markNew(drv.ID, folder) // also when it is stopped
 		a.noteUnfinished(key, &Unfinished{Drive: drv.ID, Folder: folder, Client: req.Client, Event: req.Event, Crew: req.Crew, Card: req.Card})
 	}
 	rep, err := backup.Run(ctx, plan, func(p backup.Progress) { a.setProgress(job, p.Phase, p) })
@@ -347,6 +348,9 @@ func (a *App) runBackup(ctx context.Context, job *Job, card, drv media.Device, i
 	lb := &LastBackup{Folder: folder, Time: a.Now().Unix(), Complete: rep.Complete, Files: rep.SourceFiles, Bytes: rep.SourceBytes, New: rep.Copied, Already: rep.Already,
 		Missing: len(rep.Missing), Client: req.Client, Event: req.Event, Crew: req.Crew, Card: req.Card, Report: rep.ReportFile}
 	a.setLastBackup(lb)
+	if rep.Copied > 0 {
+		a.markNew(drv.ID, folder) // somebody may have looked at it while it was copied
+	}
 	mirrorNext := set.MirrorAuto && rep.Complete
 	job.mu.Lock()
 	job.Report = rep
@@ -416,6 +420,9 @@ func (a *App) runMirror(ctx context.Context, job *Job, drv media.Device, folder 
 		})
 	}
 	ok = err == nil && rep != nil && rep.Complete
+	if rep != nil && rep.Copied > 0 {
+		a.markNew(m.ID, folder)
+	}
 	job.mu.Lock()
 	job.Mirror.Report = rep
 	if ok {

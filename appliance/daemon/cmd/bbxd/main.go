@@ -22,6 +22,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -170,12 +171,23 @@ func splashMain(args []string) int {
 	msg := fs.String("msg", "", "progress line")
 	pct := fs.Int("pct", -1, "progress 0-100, -1 hides the bar")
 	save := fs.String("save", "", "write the picture to this file instead")
+	anim := fs.String("animate", "", "keep the picture moving until SIGTERM; this file says the progress")
 	if fs.Parse(args) != nil {
 		return 2
 	}
 	look := splash.ReadLook("/data/settings.json", "/run/bbx/look.json")
 	if *save != "" {
 		if _, err := splash.Save(*save, *sys, look, *msg, *pct); err != nil {
+			fmt.Fprintln(os.Stderr, "splash:", err)
+			return 1
+		}
+		return 0
+	}
+	if *anim != "" {
+		stop := make(chan os.Signal, 1)
+		signal.Notify(stop, syscall.SIGTERM, os.Interrupt)
+		runtime.GOMAXPROCS(1)
+		if err := splash.Animate(*dev, *sys, *anim, look, *pct, stop, 45*time.Second); err != nil {
 			fmt.Fprintln(os.Stderr, "splash:", err)
 			return 1
 		}

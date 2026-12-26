@@ -15,6 +15,10 @@ func (a *App) leave(end func()) {
 		_ = os.Remove(a.runningFile())
 		a.keepOnLeave() // first: afterwards the box's own data is read-only and nothing can be noted any more
 		a.closeDrives(10*time.Second, 4*time.Second)
+		// the page on the box's own screen fades to black, then the power goes
+		if a.Hub.Publish("power", map[string]any{"state": "bye"}); a.Cfg.RealPower && a.screenUp.Load() {
+			time.Sleep(700 * time.Millisecond)
+		}
 		end()
 	}()
 }

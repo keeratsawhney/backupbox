@@ -1,4 +1,9 @@
 #!/bin/sh
 # usage: bbx-splash "text" percent   - moves the boot progress line. Never fails and never waits long.
+# The moving start picture reads the percentage from a file; without it the picture is painted here.
+if [ -s /run/bbx/splash-pid ] && kill -0 "$(cat /run/bbx/splash-pid)" 2>/dev/null; then
+	echo "${2:-5}" > /run/bbx/splash-pct
+	exit 0
+fi
 /usr/bin/bbxd splash -msg "${1:-}" -pct "${2:--1}" >/dev/null 2>&1
 exit 0

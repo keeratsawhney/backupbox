@@ -86,7 +86,7 @@ type ListOpts struct {
 	Offset   int
 	Limit    int      // 0 = 400
 	Find     string   // jump to the first name that contains it
-	NewPaths []string // what the newest backup or copy made: it and its parents carry the NEW tag
+	NewPaths []string // what is new: it and its parents carry the NEW tag
 }
 
 // Listing is the answer.

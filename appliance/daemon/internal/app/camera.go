@@ -131,6 +131,7 @@ func (a *App) cameraInbox(user string) *ftpd.Inbox {
 		a.Hub.Publish("camera", nil)
 		if d, ok := a.backupDevice(); ok {
 			if r, err := filepath.Rel(d.Mount, p); err == nil { // Camera/<day>
+				a.markNew(d.ID, filepath.Dir(r))
 				if l := strings.Split(filepath.ToSlash(r), "/"); len(l) > 2 {
 					a.cloudBackup(d, l[0]+"/"+l[1])
 				}

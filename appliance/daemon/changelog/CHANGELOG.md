@@ -2,6 +2,10 @@
 
 Format: `## <version> (<date>)`, then one line per change: `- **Title**: what it does`.
 
+## 2026.12.16 (2026-12-26)
+- **Start and end**: the logo comes alive while the box starts and opens into Home; when it is switched off, everything fades into the logo and then to black
+- **NEW badge**: every new folder has it until you open it: client, event, crew and card, camera photos, USB copies, the second copy and folders made by hand
+
 ## 2026.12.15 (2026-12-26)
 - **Copying**: the list of files shows whole lines only, and long names keep their end with the number
 - **Continue backup**: a card whose backup was stopped or cut short offers to go on when it is put in again, also after the box was switched off

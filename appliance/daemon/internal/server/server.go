@@ -6,6 +6,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"crypto/subtle"
 	"embed"
@@ -282,6 +283,9 @@ func (s *Server) routes() {
 				fail(w, 404, err.Error())
 			}
 			return
+		}
+		if q.Get("opened") == "1" { // the page Files shows it, not a choice of where to copy to
+			a.OpenedFolder(q.Get("medium"), q.Get("path"))
 		}
 		ok(w, l)
 	})
@@ -563,7 +567,7 @@ func (s *Server) routes() {
 
 	// ----- app compatibility -----
 	m.HandleFunc("/touch-api.php", s.compat)
-	m.HandleFunc("/touch.php", func(w http.ResponseWriter, r *http.Request) { serveIndex(w, r) })
+	m.HandleFunc("/touch.php", func(w http.ResponseWriter, r *http.Request) { serveIndex(w, false, false) })
 
 	// ----- UI -----
 	ui, _ := fs.Sub(uiFS, "ui")
@@ -575,18 +579,28 @@ func (s *Server) routes() {
 			firstPage.Do(func() {
 				a.Log.Printf("boot: first page requested %.1f s after the kernel started", a.Sys.Uptime().Seconds())
 			})
-			serveIndex(w, r)
+			q := r.URL.Query()
+			serveIndex(w, isLocal(r) && (a.Cfg.RealPower && !a.ScreenIsUp() || q.Get("intro") == "1"), a.Settings.Get().Logo == "yws")
 			return
 		}
 		fsrv.ServeHTTP(w, r)
 	})
 }
 
-func serveIndex(w http.ResponseWriter, r *http.Request) {
+// serveIndex sends the page. The first time after the start, on the box's own screen, it begins with the start picture that is
+// on the screen already, which then opens into Home.
+func serveIndex(w http.ResponseWriter, intro, logo bool) {
 	b, err := uiFS.ReadFile("ui/index.html")
 	if err != nil {
 		http.Error(w, "no ui", 500)
 		return
+	}
+	if intro {
+		in := `<div id="intro"><i class="ibg"></i><i class="ilogo"><i></i></i><i class="ibar"><i></i></i></div>`
+		if !logo {
+			in = strings.Replace(in, `<i class="ilogo"><i></i></i>`, "", 1)
+		}
+		b = bytes.Replace(b, []byte(`<div id="layer">`), []byte(in+"\n"+`<div id="layer">`), 1)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Write(b)
