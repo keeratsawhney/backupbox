@@ -524,21 +524,9 @@ function drawPowerLayers() {
   } else if (cdEl) { cdEl.remove(); cdEl = null; }
 }
 function showBig(text) { if (!bigEl) { bigEl = h('div', { class: 'bigstate' }); document.body.append(bigEl); } if (bigEl.dataset.text === text) return; bigEl.dataset.text = text; bigEl.replaceChildren(...(CFG.logo === 'yws' ? [logoEl()] : []), h('div', { class: 'btext' }, text), h('i', { class: 'bline' }, h('i'))); }
-// The large logo with a light that passes over it. The picture has its colour already and the light is painted on the leaves only:
-// a coloured box cut out with a mask showed an outline on the real screen.
-function logoEl() { const e = h('i', { class: 'ilogo' }, h('img', { src: '/yws-sage.png', alt: '' })); shine(e); return e; }
-function shine(e) {
-  const m = e.querySelector('img'), c = h('canvas'), x = c.getContext('2d'), t0 = performance.now(); e.append(c);
-  const draw = now => {
-    if (!e.isConnected && now - t0 > 500) return; requestAnimationFrame(draw); if (!m.complete || !m.naturalWidth || !e.offsetWidth) return;
-    const w = Math.round(e.offsetWidth * devicePixelRatio), hh = Math.round(e.offsetHeight * devicePixelRatio); if (c.width !== w || c.height !== hh) { c.width = w; c.height = hh; }
-    const at = ((Math.max(0, now - t0) / 1000) % 2.6) / 1.5 * 1.8 - 0.4; x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, w, hh); if (at > 1.35) return;
-    x.drawImage(m, 0, 0, w, hh); x.globalCompositeOperation = 'source-in';
-    const g = x.createLinearGradient((at - 0.26) * w, 0, (at + 0.26) * w, 0.1 * hh); for (const [p, a] of [[0, 0], [0.25, 0.2], [0.5, 0.85], [0.75, 0.2], [1, 0]]) g.addColorStop(p, 'rgba(246,248,232,' + a + ')');
-    x.fillStyle = g; x.fillRect(0, 0, w, hh);
-  };
-  requestAnimationFrame(draw);
-}
+// The large logo: a plain picture that stands still. On the real screen a light cut out with a mask flickered as a white box and one
+// painted in a canvas made the whole screen flicker. The light belongs to the start picture before the page (splash/animate.go).
+const logoEl = () => h('i', { class: 'ilogo' }, h('img', { src: '/yws-sage.png', alt: '' }));
 // Everything is closed: the logo goes out, then the power.
 function sayBye() { showBig((bigEl && bigEl.dataset.text) || t('poweringOff')); bigEl.classList.add('bye'); }
 // The start picture opens into Home: the line runs full, the logo flies to its place in the top bar. Nothing waits for it, the page can be used at once.
@@ -546,7 +534,7 @@ function openIntro() {
   const e = $('#intro'); if (!e) return; const l = e.querySelector('.ilogo'), m = $('#mark'), end = () => e.remove(); setTimeout(end, 2600);
   e.classList.add('i-full');
   setTimeout(() => { if (l && !m.hidden) { const a = l.getBoundingClientRect(), b = m.getBoundingClientRect(); l.style.transform = 'translate(' + (b.left + b.width / 2 - a.left - a.width / 2) + 'px,' + (b.top + b.height / 2 - a.top - a.height / 2) + 'px) scale(' + b.height / a.height + ')'; }
-    e.classList.add('i-open'); document.body.classList.add('arrive'); setTimeout(() => { end(); document.body.classList.remove('arrive'); }, 900); }, 380);
+    e.classList.add('i-open'); setTimeout(end, 900); }, 380);
 }
 
 // ---------- tabs ----------
@@ -1681,7 +1669,6 @@ function updateDlg() { const s = sheet(null, h('div', { id: 'upddlg' }), null, {
 
 // ---------- start ----------
 async function boot() {
-  { const l = $('#intro .ilogo'); if (l) shine(l); }
   try { CFG = await api('settings'); theme(); lang = CFG.language || 'en'; document.documentElement.lang = lang; } catch (e) {}
   drawTabs();
   await refresh();

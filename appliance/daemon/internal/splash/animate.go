@@ -158,7 +158,7 @@ func Animate(dev, sysDir, pctFile string, look Look, pct int, stop <-chan os.Sig
 		}
 		line += (float64(pct) - line) * 0.09
 		a.Frame(time.Since(start).Seconds(), line)
-		if err := show(n%30 == 29); err != nil {
+		if err := show(false); err != nil {
 			return err
 		}
 	}
