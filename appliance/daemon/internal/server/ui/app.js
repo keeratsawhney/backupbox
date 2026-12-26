@@ -105,7 +105,7 @@ const mbps = v => (v / 1e6).toFixed(v >= 1e8 ? 0 : 1);
 function dur(s) { if (s == null || s < 0) return '–'; const m = Math.floor(s / 60); return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ':' + String(s % 60).padStart(2, '0'); }
 let clockBase = null;
 function clockText() {
-  if (!clockBase) return '--:--';
+  if (!clockBase || S && S.clock.suspect && S.uptime) return '--:--'; // no time is better than a wrong one
   const ms = (clockBase.unix + clockBase.offset) * 1000 + (Date.now() - clockBase.at);
   const d = new Date(ms); let hh = d.getUTCHours(); const mm = String(d.getUTCMinutes()).padStart(2, '0');
   if (CFG.clock_24h) return String(hh).padStart(2, '0') + ':' + mm;
@@ -552,17 +552,20 @@ const pillTask = () => workTask() || (S && S.tasks.find(x => x.kind === 'drive')
 const workName = x => x.kind === 'drive' ? (driveUI ? driveUI.text : t('driveBusy')) : t(x.kind === 'copy' ? 'copying' : 'deleting');
 // A window that is minimised flies into the pill in the top bar.
 function minimise(el) { const p = $('#pills').getBoundingClientRect(), b = el.getBoundingClientRect(); el.style.transition = 'transform .17s ease-in,opacity .17s ease-in'; el.style.transform = 'translate(' + (p.right - 60 - b.left - b.width / 2) + 'px,' + (p.top + p.height / 2 - b.top - b.height / 2) + 'px) scale(.12)'; el.style.opacity = '.2'; }
+// A long name in one line: the middle gives way, never the end with its number and ending.
+function midName(e, name, n) { if (e.dataset.n === name) return; e.dataset.n = name; const at = Math.max(0, name.length - n); e.classList.add('mid'); e.replaceChildren(h('span', { class: 'trunc' }, name.slice(0, at)), h('span', { class: 'tail' }, name.slice(at))); return e; }
+const lastPart = f => { const x = (f || '').split('/').pop(); return Math.min(24, x.length + 3); };
 const workViews = new Set(), watched = new Map();
 function workBox() {
   const el = (k, cls) => h('div', { class: cls, 'data-j': k });
   const e = h('div', { class: 'work', 'data-work': 1 }, h('div', { class: 'row between' }, el('label', 'heroT'), el('pct', 'pct num')), h('div', { class: 'bar thick' }, h('i', { 'data-j': 'bar' })),
-    h('div', { class: 'facts' }, el('speed', 'num'), el('files', 'num'), el('eta', 'num')), el('current', 'trunc'), el('size', 'small muted num'));
+    h('div', { class: 'facts' }, el('speed', 'num'), el('files', 'num'), el('eta', 'num')), el('current', ''), el('size', 'small muted num'));
   const set = (k, v) => { const x = e.querySelector('[data-j=' + k + ']'); if (x.textContent !== v) x.textContent = v; };
   e.show = x => {
     const p = x.progress || {}, pc = Math.min(100, x.percent || 0), copy = x.kind === 'copy';
     set('label', p.phase === 'verifying' ? t('verifying') : workName(x)); set('pct', Math.floor(pc) + '%'); e.querySelector('[data-j=bar]').style.transform = 'translateX(' + (pc - 100) + '%)';
     set('speed', copy ? mbps(p.speed || 0) + ' ' + t('speed') : ''); set('files', copy ? (p.done_files || 0) + ' ' + t('of') + ' ' + (p.total_files || 0) + ' ' + t('files_') : x.done + ' ' + t('of') + ' ' + x.total);
-    set('eta', copy && p.eta >= 0 ? dur(p.eta) + ' ' + t('eta') : ''); set('current', (p.current || '').split('/').pop()); set('size', copy && x.total ? bytes(x.done) + ' ' + t('of') + ' ' + bytes(x.total) : '');
+    set('eta', copy && p.eta >= 0 ? dur(p.eta) + ' ' + t('eta') : ''); midName(e.querySelector('[data-j=current]'), (p.current || '').split('/').pop(), 14); set('size', copy && x.total ? bytes(x.done) + ' ' + t('of') + ' ' + bytes(x.total) : '');
   };
   return e;
 }
@@ -623,7 +626,7 @@ VIEWS.home = function (root) {
         h('div', { class: 'row between' }, el('label', 'heroT'), el('pct', 'pct num')),
         h('div', { class: 'bar thick' }, h('i', { 'data-j': 'bar' })),
         h('div', { class: 'facts' }, el('speed', 'num'), el('files', 'num'), el('eta', 'num')),
-        el('folder', 'trunc'), h('div', { class: 'names', 'data-j': 'names' }), el('drive', 'small muted trunc'));
+        el('folder', ''), h('div', { class: 'names', 'data-j': 'names' }), el('drive', 'small muted trunc'));
       names = [];
       sc.append(card, h('div', { class: 'bigbtns one' }, h('button', { class: 'btn xl danger', 'data-act': 'stop', onclick: () => confirmDlg(t('confirmStop'), t('confirmStopText'), t('stopBackup'), true, () => api('backup/stop', {}).then(refresh).catch(fail)) }, ico('close', 1.4), h('span', null, t('stopBackup')))));
     }
@@ -635,9 +638,9 @@ VIEWS.home = function (root) {
     set('speed', mbps(p.speed || 0) + ' ' + t('speed'));
     set('files', (p.done_files || 0) + ' ' + t('of') + ' ' + (p.total_files || 0) + ' ' + t('files_'));
     set('eta', p.eta >= 0 ? dur(p.eta) + ' ' + t('eta') : '');
-    set('folder', folderName(j.folder)); { const d = [...S.drives, S.backup_drive].find(x => x && x.id === j.target) || (j.target ? null : S.backup_drive); set('drive', d ? d.name + ' · ' + bytes(d.free) + ' ' + t('free') : j.target_name || ''); }
+    midName(card.querySelector('[data-j=folder]'), folderName(j.folder), lastPart(j.folder)); { const d = [...S.drives, S.backup_drive].find(x => x && x.id === j.target) || (j.target ? null : S.backup_drive); set('drive', d ? d.name + ' · ' + bytes(d.free) + ' ' + t('free') : j.target_name || ''); }
     // the files, the one that is copied now first
-    if (p.current && p.current !== names[0]) { names = [p.current].concat(names).slice(0, 3); card.querySelector('[data-j=names]').replaceChildren(...names.map(x => h('div', { class: 'trunc' }, x.split('/').pop()))); }
+    if (p.current && p.current !== names[0]) { names = [p.current].concat(names).slice(0, 3); card.querySelector('[data-j=names]').replaceChildren(...names.map(x => midName(h('div'), x.split('/').pop(), 14))); }
   }
   const tile = (icon, cls, key, val, fn, id) => h('button', { class: 'tile ' + cls, 'data-tile': id, onclick: fn }, h('span', { class: 'k' }, ico(icon), h('span', { class: 'trunc' }, key)), h('span', { class: 'v trunc' }, val));
   function draw() {

@@ -287,25 +287,33 @@ func (m *Manager) Close(wait time.Duration) (int, []string) {
 	if m.mounter == nil {
 		return 0, nil
 	}
+	// All drives in turn until the time is over: one that is busy must not use up the time of the others.
 	n, end := 0, time.Now().Add(wait)
+	for {
+		busy := 0
+		for id, d := range m.devs {
+			if d.Mount == "" {
+				continue
+			}
+			if m.mounter.Unmount(d.Mount) != nil {
+				busy++
+				continue
+			}
+			d.Mount = ""
+			m.devs[id] = d
+			n++
+		}
+		if busy == 0 || !time.Now().Before(end) {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 	var stuck []string
 	for id, d := range m.devs {
-		if d.Mount == "" {
-			continue
-		}
-		err := m.mounter.Unmount(d.Mount)
-		for err != nil && time.Now().Before(end) {
-			time.Sleep(100 * time.Millisecond)
-			err = m.mounter.Unmount(d.Mount)
-		}
-		if err != nil {
+		if d.Mount != "" {
 			_ = m.mounter.Remount(d.Mount, true)
 			stuck = append(stuck, id)
-			continue
 		}
-		d.Mount = ""
-		m.devs[id] = d
-		n++
 	}
 	return n, stuck
 }

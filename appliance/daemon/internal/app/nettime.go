@@ -19,6 +19,7 @@ func (a *App) netTime(ctx context.Context) {
 	zoneFile := filepath.Join(a.Cfg.DataDir, "timezone-found")
 	_, err := os.Stat(zoneFile)
 	zoneDone, timeDone := err == nil, false
+	lastAddr, quick := "", 0
 	for !zoneDone || !timeDone {
 		if !timeDone {
 			if clock.KernelSynced() || a.clockSet() {
@@ -58,10 +59,26 @@ func (a *App) netTime(ctx context.Context) {
 				_ = os.WriteFile(zoneFile, nil, 0o600)
 			}
 		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(15 * time.Second):
+		// Again after 15 seconds, or at once when the box gets another address: then there is a new connection. The first
+		// tries after that come quickly, a router needs a moment.
+		addr := strings.Join(Addresses(), " ")
+		if addr != lastAddr {
+			lastAddr, quick = addr, 10
+		}
+		n := 15
+		if quick > 0 && addr != "" && !timeDone {
+			quick--
+			n = 2
+		}
+		for ; n > 0; n-- {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(time.Second):
+			}
+			if strings.Join(Addresses(), " ") != lastAddr {
+				break
+			}
 		}
 	}
 }
@@ -90,6 +107,10 @@ func (a *App) trustClock() {
 		}
 	}
 	if best == 0 {
+		// The last right time is nearer to the truth than 1970. The page shows no time until the right one is known.
+		if now < good && a.setSystem != nil {
+			_ = a.setSystem(time.Unix(good, 0))
+		}
 		a.Log.Printf("clock: waiting for the internet, no clock in the box kept the time (%s; last right %s)", strings.Join(said, ", "), time.Unix(good, 0).UTC().Format("2006-01-02 15:04:05"))
 		return
 	}

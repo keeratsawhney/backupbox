@@ -112,7 +112,11 @@ func (a *App) planUSB(req USBRequest) (p usbPlan, err error) {
 	if name == "" || name == ".." {
 		name = "USB drive"
 	}
-	base := "USB/" + a.localNow().Format("2006-01-02") + "/" + name
+	day := a.localNow().Format("2006-01-02")
+	if a.Cfg.RealPower && a.ClockStatus().Suspect {
+		day = "No date" // better than a wrong one
+	}
+	base := "USB/" + day + "/" + name
 	taken := map[string]bool{} // folders on this target that belong to another stick
 	last := USBCopy{Done: true}
 	for _, c := range a.usbCopies() {

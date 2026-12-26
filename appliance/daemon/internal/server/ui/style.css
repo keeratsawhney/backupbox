@@ -397,3 +397,7 @@ body.osk input{scroll-margin:6px}
 .usbcard .setlabel{margin-top:6px}
 .warntext{color:var(--text);font-weight:600}
 .mtitle{margin:2px 0 8px;font-size:20px}
+
+/* a name in one line that keeps its end; and only whole lines in the list of copied files: what does not fit wraps out of sight */
+.mid{display:flex;min-width:0;white-space:pre}.mid>.trunc{min-width:0;white-space:pre}.mid>.tail{flex:none}
+.job .names{display:flex;flex-flow:column wrap;align-content:flex-start}.job .names>div{width:100%;flex:none;height:20px}

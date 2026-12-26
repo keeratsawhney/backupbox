@@ -29,21 +29,37 @@ func get(ctx context.Context, url string) (*http.Response, error) {
 	return c.Do(req)
 }
 
-// NetTime reads the time from the Date header of the first server that answers with a plausible one.
+// NetTime reads the time from the Date header. All servers are asked at once, the first plausible answer counts.
 func NetTime(ctx context.Context) (time.Time, error) {
-	err := errors.New("no server")
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	type answer struct {
+		t   time.Time
+		err error
+	}
+	got := make(chan answer, len(TimeURLs))
 	for _, u := range TimeURLs {
-		r, e := get(ctx, u)
-		if e != nil {
-			err = e
-			continue
+		go func(u string) {
+			r, err := get(ctx, u)
+			if err != nil {
+				got <- answer{err: err}
+				return
+			}
+			r.Body.Close()
+			t, err := http.ParseTime(r.Header.Get("Date"))
+			if err != nil || !t.After(Earliest) {
+				err = fmt.Errorf("no date from %s", u)
+			}
+			got <- answer{t, err}
+		}(u)
+	}
+	err := errors.New("no server")
+	for range TimeURLs {
+		a := <-got
+		if a.err == nil {
+			return a.t, nil
 		}
-		r.Body.Close()
-		t, e := http.ParseTime(r.Header.Get("Date"))
-		if e == nil && t.After(Earliest) {
-			return t, nil
-		}
-		err = fmt.Errorf("no date from %s", u)
+		err = a.err
 	}
 	return time.Time{}, err
 }

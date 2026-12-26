@@ -190,9 +190,10 @@ func TestTheClockWithABatteryIsUsed(t *testing.T) {
 	var set time.Time
 	a.setSystem = func(v time.Time) error { set, now = v, v; return nil }
 	a.trustClock()
-	if a.clockKept.Load() || !set.IsZero() {
-		t.Fatal("no clock kept the time")
+	if a.clockKept.Load() || set.Unix() != right.Unix() {
+		t.Fatal("no clock kept the time: it must go on from the last right time, but not count as right", set)
 	}
+	now = time.Unix(5, 0)
 	put("rtc1", later)
 	if a.trustClock(); !a.clockKept.Load() || set.Unix() != later.Unix() {
 		t.Fatal(set)
