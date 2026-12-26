@@ -13,15 +13,13 @@ const { chromium } = require('playwright'); const errs = [], ok = (c, w) => { if
     ok(await p.evaluate(() => new Promise(done => { const t0 = Date.now(), f = () => { const e = document.querySelector('#intro'); if (!e) return done(true); if (getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)' || [...e.querySelectorAll('.ilogo')].some(x => getComputedStyle(x).backgroundColor !== 'rgba(0, 0, 0, 0)')) return done(false); Date.now() - t0 > 900 ? done(true) : requestAnimationFrame(f); }; f(); })), 'the start picture covers Home');
     if (OUT) for (let i = 1; i < 6; i++) { await p.waitForTimeout(40); await p.screenshot({ path: `${OUT}/i-${theme}-${i}.png` }); }
     await p.waitForFunction(() => !document.querySelector('#intro'), null, { timeout: 5000 }); ok(Date.now() - t0 < 4500, 'the start picture stays too long');
-    await p.waitForTimeout(700);  if (OUT) await p.screenshot({ path: `${OUT}/i-${theme}-6.png` });
+    await p.waitForTimeout(700); ok(!await p.evaluate(() => document.body.classList.contains('arrive')), 'arrive stays'); if (OUT) await p.screenshot({ path: `${OUT}/i-${theme}-6.png` });
     await p.close();
   }
-  // nothing that is drawn again and again by the page: it made the real screen flicker
   const q = await ctx.newPage(); await q.goto(U); await q.waitForSelector('.tile'); ok(await q.locator('#intro').count() === 0, 'the start picture on a normal visit');
   // switching off: the messages the box sends
   const w = await ctx.newPage(); let send; await w.routeWebSocket(/\/ws/, s => { send = m => s.send(JSON.stringify(m)); }); await w.goto(U); await w.waitForSelector('.tile'); await w.waitForTimeout(300);
   send({ type: 'power', data: { state: 'off' } }); await w.waitForTimeout(900); ok(/off/i.test(await w.textContent('.bigstate')), 'no text'); if (OUT) await w.screenshot({ path: `${OUT}/i-off-0.png` });
-  ok(await w.locator('canvas').count() === 0 && await w.evaluate(() => document.querySelector('.ilogo').getAnimations({ subtree: true }).length) === 0, 'the logo is animated by the page');
   const f = await w.evaluate(() => [...document.querySelectorAll('.bigstate>*')].every(e => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })); ok(f, 'the closing picture does not fit');
   send({ type: 'power', data: { state: 'bye' } }); await w.waitForTimeout(250); if (OUT) await w.screenshot({ path: `${OUT}/i-off-1.png` }); await w.waitForTimeout(450); if (OUT) await w.screenshot({ path: `${OUT}/i-off-2.png` });
   ok(await w.evaluate(() => getComputedStyle(document.querySelector('.bigstate'), '::after').opacity) > 0.95, 'not black at the end');

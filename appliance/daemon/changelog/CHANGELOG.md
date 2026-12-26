@@ -2,9 +2,6 @@
 
 Format: `## <version> (<date>)`, then one line per change: `- **Title**: what it does`.
 
-## 2026.12.18 (2026-12-26)
-- **Start and end**: calmer pictures, so that the screen no longer flickers: the light moves only while the box starts, the logo itself stands still when Home opens and when the box is switched off
-
 ## 2026.12.17 (2026-12-26)
 - **Start and end**: no flickering box around the logo any more, and Home fades in behind the logo instead of after a black screen
 
