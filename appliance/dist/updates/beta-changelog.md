@@ -2,6 +2,13 @@
 
 Format: `## <version> (<date>)`, then one line per change: `- **Title**: what it does`.
 
+## 2026.12.15 (2026-12-26)
+- **Copying**: the list of files shows whole lines only, and long names keep their end with the number
+- **Continue backup**: a card whose backup was stopped or cut short offers to go on when it is put in again, also after the box was switched off
+- **Home**: "Backup stopped" goes away when the card is ejected or taken out
+- **Switching off**: a busy drive no longer keeps the other drives from being ejected
+- **Clock**: the box sets its time by itself as soon as there is a network. Without one it goes on from the last time it was used
+
 ## 2026.12.14 (2026-12-26)
 - **Backup page**: all ways to back up in one place: memory card, any USB, camera over Wi-Fi (FTP) and cloud
 - **Any USB**: copies a whole stick, hard drive or card to the SSD or another drive and checks every file. The same drive again copies only what is new, a copy that was cut short goes on where it was
