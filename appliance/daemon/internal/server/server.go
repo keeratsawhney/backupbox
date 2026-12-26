@@ -10,6 +10,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"embed"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -596,10 +597,11 @@ func serveIndex(w http.ResponseWriter, intro, logo bool) {
 		return
 	}
 	if intro {
-		in := `<div id="intro"><i class="ibg"></i><i class="ilogo"><i></i></i><i class="ibar"><i></i></i></div>`
-		if !logo {
-			in = strings.Replace(in, `<i class="ilogo"><i></i></i>`, "", 1)
+		mark := "" // the picture is part of the page: with a second request there would be a dark moment before the logo
+		if png, err := uiFS.ReadFile("ui/yws-sage.png"); logo && err == nil {
+			mark = `<i class="ilogo"><img alt="" src="data:image/png;base64,` + base64.StdEncoding.EncodeToString(png) + `"></i>`
 		}
+		in := `<div id="intro"><i class="ibg"></i>` + mark + `<i class="ibar"><i></i></i></div>`
 		b = bytes.Replace(b, []byte(`<div id="layer">`), []byte(in+"\n"+`<div id="layer">`), 1)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

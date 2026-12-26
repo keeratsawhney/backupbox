@@ -2,6 +2,9 @@
 
 Format: `## <version> (<date>)`, then one line per change: `- **Title**: what it does`.
 
+## 2026.12.17 (2026-12-26)
+- **Start and end**: no outline around the logo any more, and no dark moment between the logo and Home
+
 ## 2026.12.16 (2026-12-26)
 - **Start and end**: the logo comes alive while the box starts and opens into Home; when it is switched off, everything fades into the logo and then to black
 - **NEW badge**: every new folder has it until you open it: client, event, crew and card, camera photos, USB copies, the second copy and folders made by hand

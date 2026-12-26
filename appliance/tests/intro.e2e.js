@@ -9,6 +9,8 @@ const { chromium } = require('playwright'); const errs = [], ok = (c, w) => { if
     const r = await p.locator('#intro .ilogo').boundingBox(); ok(Math.abs(r.y - 41.6) < 1.5 && Math.abs(r.height - 204.8) < 1.5 && Math.abs(r.x + r.width / 2 - 266.5) < 1.5, 'the logo is not where the start picture has it: ' + JSON.stringify(r));
     if (OUT) await p.screenshot({ path: `${OUT}/i-${theme}-0.png` });
     hold(); await p.waitForSelector('.tile'); const t0 = Date.now(); await p.locator('[data-tab=files]').tap(); await p.waitForTimeout(100); ok(await p.locator('[data-tab=files].on').count() === 1, 'the page cannot be used while the picture opens'); await p.locator('[data-tab=home]').tap();
+    // while the logo flies up, Home is behind it: nothing black in between, no box around the logo
+    ok(await p.evaluate(() => new Promise(done => { const t0 = Date.now(), f = () => { const e = document.querySelector('#intro'); if (!e) return done(true); if (getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)' || [...e.querySelectorAll('.ilogo')].some(x => getComputedStyle(x).backgroundColor !== 'rgba(0, 0, 0, 0)')) return done(false); Date.now() - t0 > 900 ? done(true) : requestAnimationFrame(f); }; f(); })), 'the start picture covers Home');
     if (OUT) for (let i = 1; i < 6; i++) { await p.waitForTimeout(40); await p.screenshot({ path: `${OUT}/i-${theme}-${i}.png` }); }
     await p.waitForFunction(() => !document.querySelector('#intro'), null, { timeout: 5000 }); ok(Date.now() - t0 < 4500, 'the start picture stays too long');
     await p.waitForTimeout(700); ok(!await p.evaluate(() => document.body.classList.contains('arrive')), 'arrive stays'); if (OUT) await p.screenshot({ path: `${OUT}/i-${theme}-6.png` });

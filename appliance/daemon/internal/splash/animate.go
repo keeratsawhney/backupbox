@@ -128,7 +128,11 @@ func Animate(dev, sysDir, pctFile string, look Look, pct int, stop <-chan os.Sig
 		return err
 	}
 	defer fb.Close()
-	show := func() error {
+	show := func(all bool) error {
+		if all { // also the edges, in case the system wrote something there
+			_, err := fb.WriteAt(a.Buf, 0)
+			return err
+		}
 		_, err := fb.WriteAt(a.Buf[a.Top*a.F.Stride:a.End*a.F.Stride], int64(a.Top*a.F.Stride))
 		return err
 	}
@@ -154,11 +158,11 @@ func Animate(dev, sysDir, pctFile string, look Look, pct int, stop <-chan os.Sig
 		}
 		line += (float64(pct) - line) * 0.09
 		a.Frame(time.Since(start).Seconds(), line)
-		if err := show(); err != nil {
+		if err := show(n%30 == 29); err != nil {
 			return err
 		}
 	}
 	want()
 	a.Frame(0, float64(pct))
-	return show()
+	return show(true)
 }

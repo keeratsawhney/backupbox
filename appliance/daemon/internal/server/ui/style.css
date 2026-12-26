@@ -405,14 +405,13 @@ body.osk input{scroll-margin:6px}
 /* switching on and off. The start picture stands exactly where the picture before the page stood (64 % high, 13 % from the top; line at 88 %) */
 #intro{position:fixed;inset:0;z-index:94;pointer-events:none;overflow:hidden}#intro i{display:block}
 .ibg{position:absolute;inset:0;background:#0f1115;transition:opacity .5s ease-out}
-.ilogo{position:relative;display:block;flex:none;width:67.84vh;height:64vh;overflow:hidden;background:#a9af90;-webkit-mask:url(/yws-logo.png) center/100% 100% no-repeat;mask:url(/yws-logo.png) center/100% 100% no-repeat}
-.ilogo>i{position:absolute;top:-10%;bottom:-10%;left:0;width:45%;background:linear-gradient(100deg,transparent,#f6f8e8 50%,transparent);transform:translateX(-120%);animation:isweep 2.6s linear infinite}
+.ilogo{position:relative;display:block;flex:none;width:67.84vh;height:64vh}.ilogo img,.ilogo canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
 #intro .ilogo{position:absolute;top:13vh;left:calc(50vw - 33.92vh);transition:transform .62s cubic-bezier(.5,0,.15,1),opacity .2s ease-in .62s}
 .ibar{position:absolute;top:88vh;left:33.33vw;width:33.33vw;height:2px;background:#2a2e35;overflow:hidden;transition:opacity .2s}.ibar>i{height:100%;background:#a9af90;transform:translateX(-20%);transition:transform .36s ease-out}
-#intro.full .ibar>i{transform:none}#intro.open .ibg,#intro.open .ibar,#intro.open .ilogo{opacity:0}
+#intro.i-full .ibar>i{transform:none}#intro.i-open .ibg,#intro.i-open .ibar,#intro.i-open .ilogo{opacity:0}
 .arrive #view{animation:arrive .55s cubic-bezier(.2,.7,.2,1) both}.arrive #tabs{animation:arriveL .5s cubic-bezier(.2,.7,.2,1) both}
 .bigstate .ilogo{width:58.3vh;height:55vh;max-width:70vw;max-height:66vw}.btext{letter-spacing:.02em;font-weight:600}.bline{display:block;width:120px;height:2px;border-radius:2px;background:#2a2e35;overflow:hidden}.bline>i{display:block;height:100%;width:40%;background:#a9af90;animation:bline 1.3s ease-in-out infinite alternate}
 .bigstate::after{content:"";position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .55s ease-in}
 .bigstate.bye::after{opacity:1}.bigstate.bye .ilogo,.bigstate.bye .btext{transform:scale(.94);transition:transform .6s ease-in}.bigstate.bye .bline{transform:scaleX(0);transition:transform .35s ease-in}
-@keyframes isweep{0%{transform:translateX(-120%)}58%,100%{transform:translateX(250%)}}@keyframes bigin{from{opacity:0}}@keyframes bline{from{transform:translateX(0)}to{transform:translateX(150%)}}
+@keyframes bigin{from{opacity:0}}@keyframes bline{from{transform:translateX(0)}to{transform:translateX(150%)}}
 @keyframes arrive{from{opacity:0;transform:translateY(14px)}}@keyframes arriveL{from{opacity:0;transform:translateX(-16px)}}
