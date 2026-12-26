@@ -2,6 +2,12 @@
 
 Format: `## <version> (<date>)`, then one line per change: `- **Title**: what it does`.
 
+## 2026.12.13 (2026-12-26)
+- **Start**: the logo comes sooner, because the kernel starts the touch screen itself. Tap OK after this update, otherwise the previous version comes back
+- **Safer updates**: a new version whose screen does not work no longer stays, also after a restart by hand
+- **Clock**: the box also uses the clock of a battery board, so the time is right at once after switching on; Check clock no longer shows while the box is still asking the internet
+- **Log** says what the start time counts, and which clock kept the time
+
 ## 2026.12.12 (2026-12-26)
 - **Cloud**: finished backups and photos from cameras go to OneDrive, Google Drive or Dropbox by themselves when the box is online; also by hand with Copy to in Files
 - **Camera**: Sony, Nikon and Canon cameras with FTP send their photos to the box over Wi-Fi, each one into its own folder if you like
