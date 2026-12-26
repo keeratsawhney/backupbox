@@ -384,3 +384,6 @@ body.osk input{scroll-margin:6px}
 /* cloud and cameras */
 .live{gap:10px}.signin{display:flex;flex-direction:column;gap:6px;align-items:center;text-align:center;padding:8px 0 2px;overflow-wrap:anywhere}.signin .code{letter-spacing:.08em;color:var(--accent);user-select:text}.signin .field{width:100%;margin:2px 0}.signin a.btn{text-decoration:none}
 .live .list .item{gap:10px}.live .item .bar{margin-top:6px}
+
+/* the message after an update: OK is always in reach, however long the list is */
+.sheet.told>.row.end{position:sticky;bottom:-16px;margin-bottom:-16px;padding:10px 0 16px;background:var(--panel)}

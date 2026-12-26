@@ -1553,6 +1553,7 @@ async function tellUpdate() {
   toldUpdate = true;
   const list = n.updated ? await api('update/news').catch(() => []) || [] : [];
   let okd = false; // a new way to start the screen: only the button counts, not a blind tap beside it
+  setTimeout(() => { const x = $('[data-told]'); if (x) x.closest('.sheet').classList.add('told'); });
   sheet(t(n.updated ? 'updDone' : 'updBack') + (n.updated ? ' ' + S.version : ''), h('div', { 'data-told': n.updated ? 'updated' : 'back' }, n.updated && n.eyes ? note('warn', t('updEyes')) : null, n.updated ? (list.length ? news(list) : h('div', { class: 'muted' }, t('upToDate'))) : h('div', { class: 'muted' }, t('updBackText').replace('%', n.other || ''))), c => [h('button', { class: 'btn primary', onclick: () => { okd = true; c(); } }, t('ok'))], { center: true, onclose: () => { if (n.eyes && !(okd && KIOSK)) { if (KIOSK) toldUpdate = false; return; } api('update/seen', { ok: okd }).catch(() => { }); } });
 }
 function news(list) {
